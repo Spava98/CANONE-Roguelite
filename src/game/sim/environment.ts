@@ -5,6 +5,26 @@ import { clamp } from '../../engine/math';
 import { runEffects } from '../effects/bus';
 import { hitEnemy, hurtPlayer } from './combat';
 
+/**
+ * Esaurisce tutte le onde senza toccare l'array: può essere chiamata mentre lo si sta scorrendo
+ * (per esempio quando un'onda uccide il boss), e la compattazione successiva le rimuove.
+ */
+export function clearWaves(w: World): void {
+  for (const wv of w.waves) {
+    wv.t = Math.max(wv.t, wv.warn);
+    wv.pos = 1e9;
+    wv.hitPlayer = true;
+  }
+}
+
+/** Come `clearWaves`, per gli attacchi ad area telegrafati. */
+export function clearHazards(w: World): void {
+  for (const h of w.hazards) {
+    h.hit = true;
+    h.t = Math.max(h.t, h.warn + h.act);
+  }
+}
+
 /** La corrente che contiene il punto, se c'è. */
 export function currentAt(w: World, x: number, y: number): Current | null {
   for (const c of w.currents) {

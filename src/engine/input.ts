@@ -4,7 +4,7 @@ import { angDiff } from './math';
 
 const MOVE_DEADZONE = 0.22;
 const AIM_DEADZONE = 0.35;
-const GAME_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'KeyE', 'ShiftLeft', 'Tab']);
+const GAME_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'KeyE', 'KeyF', 'KeyQ', 'ShiftLeft', 'Tab']);
 
 /** Pulsanti standard del gamepad. */
 export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
@@ -22,6 +22,8 @@ export class Input {
   private attackEdge = false;
   private dashEdge = false;
   private interactEdge = false;
+  private specialEdge = false;
+  private partituraEdge = false;
   private choose = -1;
   private padAttack = false;
   private padMoveX = 0;
@@ -46,6 +48,8 @@ export class Input {
       if (e.code === 'KeyJ') this.attackEdge = true;
       if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'KeyK') this.dashEdge = true;
       if (e.code === 'KeyE') this.interactEdge = true;
+      if (e.code === 'KeyF') this.specialEdge = true;
+      if (e.code === 'KeyQ') this.partituraEdge = true;
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => {
@@ -65,7 +69,7 @@ export class Input {
         this.mouseAttack = true;
         this.attackEdge = true;
       } else if (e.button === 2) {
-        this.dashEdge = true;
+        this.specialEdge = true;
       }
     });
     window.addEventListener('mouseup', (e) => {
@@ -105,7 +109,9 @@ export class Input {
     const edge = (i: number) => this.padEdges.includes(i);
     if (edge(PAD.RT) || edge(PAD.X)) this.attackEdge = true;
     if (edge(PAD.A) || edge(PAD.RB) || edge(PAD.LT)) this.dashEdge = true;
-    if (edge(PAD.Y) || edge(PAD.LB)) this.interactEdge = true;
+    if (edge(PAD.Y)) this.interactEdge = true;
+    if (edge(PAD.B)) this.specialEdge = true;
+    if (edge(PAD.LB)) this.partituraEdge = true;
     this.padAttack = !!(pressed[PAD.RT] || pressed[PAD.X]);
 
     const mx = pad.axes[0] ?? 0;
@@ -138,6 +144,7 @@ export class Input {
     let aimX = 0;
     let aimY = 0;
     let held = false;
+    let aimDist = 60;
 
     if (this.usingPad) {
       moveX = this.padMoveX;
@@ -198,6 +205,7 @@ export class Input {
         aimX = dx / d;
         aimY = dy / d;
       }
+      aimDist = d;
     }
 
     if (aimX !== 0 || aimY !== 0) {
@@ -207,7 +215,8 @@ export class Input {
     const frame: InputFrame = {
       moveX, moveY, aimX, aimY,
       attackPressed: this.attackEdge, attackHeld: held, dashPressed: this.dashEdge,
-      interactPressed: this.interactEdge, choose: this.choose,
+      interactPressed: this.interactEdge, specialPressed: this.specialEdge, partituraPressed: this.partituraEdge,
+      aimDist, choose: this.choose,
     };
     this.clearEdges();
     return frame;
@@ -217,6 +226,8 @@ export class Input {
     this.attackEdge = false;
     this.dashEdge = false;
     this.interactEdge = false;
+    this.specialEdge = false;
+    this.partituraEdge = false;
     this.choose = -1;
   }
 }

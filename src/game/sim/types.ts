@@ -16,14 +16,69 @@ export interface InputFrame {
   attackHeld: boolean;
   dashPressed: boolean;
   interactPressed: boolean;
+  /** Abilità speciale dello Strumento (parata, detonazione, campana, battuta). */
+  specialPressed: boolean;
+  partituraPressed: boolean;
+  /** Distanza del puntatore dal giocatore (posa delle campane). */
+  aimDist: number;
   /** Opzione scelta in un menu di scelta, -1 se nessuna. */
   choose: number;
 }
 
 export const NO_INPUT: InputFrame = {
   moveX: 0, moveY: 0, aimX: 0, aimY: 0,
-  attackPressed: false, attackHeld: false, dashPressed: false, interactPressed: false, choose: -1,
+  attackPressed: false, attackHeld: false, dashPressed: false, interactPressed: false,
+  specialPressed: false, partituraPressed: false, aimDist: 60, choose: -1,
 };
+
+/** Azioni di uno Strumento: il giocatore le avvia, le Voci le ripetono con lo stesso codice. */
+export type ActionKind = 'swing' | 'parry' | 'shoot' | 'detonate' | 'strike' | 'place' | 'beamOn' | 'beamOff' | 'battuta' | 'cancel';
+export interface ActionStart {
+  kind: ActionKind;
+  dx: number;
+  dy: number;
+  /** Indice della combo, carica dell'arco, distanza della campana... */
+  value: number;
+}
+
+/** Stato dell'arma di un attore (giocatore o Voce). */
+export interface WeaponState {
+  act: ActionKind | null;
+  t: number;
+  idx: number;
+  dx: number;
+  dy: number;
+  value: number;
+  /** 0 nessuna, 1 caricamento, 2 attivo, 3 recupero (per il disegno). */
+  phase: number;
+  hitSet: Set<number>;
+  /** Moltiplicatore dell'azione in corso (Ancia spezzata, Corona, parata riuscita). */
+  mult: number;
+  /** L'azione in corso genera un'onda d'urto al primo impatto (Corona). */
+  burst: boolean;
+  combo: number;
+  comboTimer: number;
+  charge: number;
+  charging: boolean;
+  parry: number;
+  cd: number;
+  beam: boolean;
+  beamTick: number;
+  streak: number;
+}
+
+/** Chi brandisce uno Strumento: il giocatore (src -1) o una Voce (src = indice). */
+export interface Actor {
+  src: number;
+  x: number;
+  y: number;
+  aimX: number;
+  aimY: number;
+  face: number;
+  ws: WeaponState;
+}
+
+export interface Bell { x: number; y: number; ring: number }
 
 /** Area giocabile della stanza in pixel. */
 export const ARENA = { x0: 16, y0: 22, x1: 464, y1: 254 };
@@ -38,35 +93,24 @@ export interface Pool { x: number; y: number; rx: number; ry: number }
 export interface Current { x: number; y: number; w: number; h: number; dx: number; dy: number; strength: number }
 export interface Door { x: number; nodeId: number }
 
-export interface Player {
-  x: number; y: number; px: number; py: number; vx: number; vy: number;
+export interface Player extends Actor {
+  px: number; py: number; vx: number; vy: number;
   hp: number; maxHp: number;
-  aimX: number; aimY: number; face: number;
-  state: 'free' | 'attack' | 'dash';
+  state: 'free' | 'dash';
   stateT: number;
-  /** Indice del prossimo colpo della combo. */
-  combo: number;
-  /** Indice del colpo in corso. */
-  swingIdx: number;
-  swingDX: number; swingDY: number;
-  /** 0 nessuno, 1 caricamento, 2 attivo, 3 recupero. */
-  swingPhase: number;
-  swingStart: boolean;
   dashStart: boolean;
-  hitSet: Set<number>;
   dashHit: Set<number>;
   dashDX: number; dashDY: number; dashCd: number;
   invuln: number; blink: number;
-  bufAttack: number; bufDash: number;
-  comboTimer: number;
-  /** Ancia spezzata: il prossimo colpo dopo uno scatto è potenziato. */
-  empowered: boolean;
+  bufAttack: number; bufDash: number; bufSpecial: number;
+  /** Azione avviata in questo tick (la registra il Recorder per le Voci). */
+  started: ActionStart | null;
+  /** Moltiplicatore e onda d'urto della prossima azione (Ancia, parata, Corona). */
+  nextMult: number;
+  nextBurst: boolean;
   /** Tick consecutivi da fermo e senza attaccare (Corona). */
   stillTicks: number;
-  /** Moltiplicatore del colpo in corso. */
-  swingMult: number;
-  /** Il colpo in corso genera un'onda d'urto al primo impatto. */
-  swingBurst: boolean;
+  fiato: number;
 }
 
 export type EnemyState = 'idle' | 'windup' | 'act' | 'recover';
@@ -99,6 +143,8 @@ export interface Enemy {
   parentId: number;
   summoned: boolean;
   boss: BossState | null;
+  /** Note conficcate dall'Arco, da far detonare. */
+  stuck: number;
   dead: boolean;
 }
 
@@ -106,8 +152,16 @@ export interface Projectile {
   x: number; y: number; px: number; py: number; vx: number; vy: number;
   r: number; damage: number; life: number;
   bounce: boolean;
-  /** Proiettile del giocatore (Fendente riflesso, nova): colpisce i nemici. */
+  /** Proiettile del giocatore (frecce, Fendente riflesso, nova): colpisce i nemici. */
   friendly: boolean;
+  /** Chi l'ha scoccato (-1 giocatore, 0..n Voce) e come conta il colpo. */
+  src: number;
+  kind: HitKind;
+  pierce: number;
+  /** Freccia dell'Arco: resta conficcata nel bersaglio. */
+  stick: boolean;
+  burst: boolean;
+  hitIds: Set<number> | null;
   dead: boolean;
 }
 
@@ -168,7 +222,16 @@ export interface Choice { timbro: TimbroId; options: BoonOption[] }
 /** `voice`: -1 = giocatore, 0..n = indice della Voce. */
 export type SimEvent =
   | { type: 'beat'; n: number; half: boolean }
-  | { type: 'swing'; x: number; y: number; dx: number; dy: number; combo: number; voice: number }
+  | { type: 'swing'; x: number; y: number; dx: number; dy: number; combo: number; voice: number; range: number; arc: number; heavy: boolean }
+  | { type: 'parryStart'; x: number; y: number; voice: number }
+  | { type: 'parry'; x: number; y: number }
+  | { type: 'fire'; x: number; y: number; dx: number; dy: number; voice: number; charge: number }
+  | { type: 'detonate'; x: number; y: number; count: number }
+  | { type: 'bellPlace'; x: number; y: number }
+  | { type: 'bellRing'; x: number; y: number; r: number; voice: number }
+  | { type: 'beam'; x: number; y: number; voice: number; on: boolean }
+  | { type: 'pulse'; x: number; y: number; dx: number; dy: number; len: number; voice: number; streak: number }
+  | { type: 'battuta'; x: number; y: number; r: number; voice: number }
   | { type: 'hit'; x: number; y: number; dx: number; dy: number; damage: number; kill: boolean; voice: number; heavy: boolean; shield: boolean; combo: number; crit: boolean; kind: HitKind; onBeat: boolean }
   | { type: 'chord'; x: number; y: number; r: number }
   | { type: 'dash'; x: number; y: number; dx: number; dy: number; voice: number }

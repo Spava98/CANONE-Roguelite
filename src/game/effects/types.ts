@@ -5,10 +5,13 @@ export type StatId =
   | 'damage' | 'echoDamage' | 'heavyDamage' | 'onBeatDamage' | 'critChance' | 'critMult'
   | 'speed' | 'dashCooldown' | 'maxHp' | 'damageTaken'
   | 'chordDamage' | 'chordRadius' | 'chordWindow' | 'voices' | 'echoDelayBeats'
-  | 'notesGain' | 'burnDamage' | 'burnDuration' | 'chainDamage' | 'chainJumps';
+  | 'notesGain' | 'burnDamage' | 'burnDuration' | 'chainDamage' | 'chainJumps'
+  | 'playerDamage' | 'weaponRange' | 'chargeSpeed' | 'arrowPierce' | 'detonateDamage'
+  | 'bellMax' | 'bellRadius' | 'bellDamage' | 'beamRange' | 'pulseDamage'
+  | 'fiatoGain' | 'partituraCost';
 
 /** Origine di un colpo: decide moltiplicatori, hitstop e probabilità di innesco degli effetti. */
-export type HitKind = 'melee' | 'dash' | 'chord' | 'effect' | 'status' | 'wave' | 'reflect';
+export type HitKind = 'weapon' | 'dash' | 'chord' | 'effect' | 'status' | 'wave' | 'reflect';
 
 /** Condizione valutata al momento dell'evento. Tutti i campi presenti devono essere veri. */
 export interface Condition {
@@ -32,7 +35,7 @@ export interface StatMod {
 
 export type Trigger =
   | 'hit' | 'kill' | 'dash' | 'dashEnd' | 'echoAct' | 'echoDash' | 'chord'
-  | 'damageTaken' | 'roomEnter' | 'roomClear' | 'beat';
+  | 'damageTaken' | 'roomEnter' | 'roomClear' | 'beat' | 'parry';
 
 /** Dove si centra un effetto: sulla posizione dell'evento o sul giocatore. */
 export type Place = 'event' | 'self';
@@ -61,7 +64,9 @@ export interface Reaction {
 }
 
 /** Regole speciali che cambiano il modo di giocare; interpretate in punti precisi del codice. */
-export type Flag = 'echoMirror' | 'chordAnyVoice' | 'reflectProjectiles' | 'waveRider' | 'dashEmpower' | 'fermata';
+export type Flag =
+  | 'echoMirror' | 'chordAnyVoice' | 'reflectProjectiles' | 'waveRider' | 'dashEmpower' | 'fermata'
+  | 'arrowSplit' | 'streakKeep';
 
 /** Lo scatto colpisce i nemici attraversati (anche quando lo ripete una Voce). */
 export interface DashStrike {

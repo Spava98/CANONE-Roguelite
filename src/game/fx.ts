@@ -18,6 +18,7 @@ export interface SwingArc { x: number; y: number; ang: number; range: number; ar
 export interface Beam { x1: number; y1: number; x2: number; y2: number; life: number; max: number; color: string }
 export interface Ghost { x: number; y: number; face: number; life: number; max: number; color: string }
 export interface Bolt { pts: number[]; life: number; max: number }
+export interface Pulse { x: number; y: number; dx: number; dy: number; len: number; life: number; max: number; color: string; width: number }
 
 /**
  * Tutto ciò che è solo presentazione: particelle, numeri, shake, flash, rallentatore, suoni.
@@ -32,6 +33,8 @@ export class Fx {
   beams: Beam[] = [];
   ghosts: Ghost[] = [];
   bolts: Bolt[] = [];
+  pulses: Pulse[] = [];
+  private bellSounds = 0;
   trauma = 0;
   slowmo = 0;
   beatPulse = 0;
@@ -97,6 +100,7 @@ export class Fx {
     this.beams.length = 0;
     this.ghosts.length = 0;
     this.bolts.length = 0;
+    this.pulses.length = 0;
   }
 
   /** Da chiamare dopo ogni tick di simulazione. */
@@ -111,12 +115,69 @@ export class Fx {
           if (!ev.half) this.beatPulse = 1;
           break;
         case 'swing': {
-          const s = w.weapon.combo[ev.combo];
           const mine = ev.voice < 0;
-          this.arcs.push({ x: ev.x, y: ev.y, ang: Math.atan2(ev.dy, ev.dx), range: s.range, arc: s.arc, life: 0.14, max: 0.14, color: mine ? '#fff6d8' : VOICE_COLORS[ev.voice % VOICE_COLORS.length] });
-          audio.play(ev.combo === w.weapon.combo.length - 1 ? SFX.swingHeavy : SFX.swing, mine ? 1 : 1.3, mine ? 1 : 0.45);
+          this.arcs.push({ x: ev.x, y: ev.y, ang: Math.atan2(ev.dy, ev.dx), range: ev.range, arc: ev.arc, life: 0.14, max: 0.14, color: mine ? '#fff6d8' : VOICE_COLORS[ev.voice % VOICE_COLORS.length] });
+          audio.play(ev.heavy ? SFX.swingHeavy : SFX.swing, mine ? 1 : 1.3, mine ? 1 : 0.45);
           break;
         }
+        case 'parryStart':
+          this.rings.push({ x: ev.x, y: ev.y - 3, r0: 14, r1: 8, life: 0.15, max: 0.15, color: '#ffffff' });
+          audio.play(SFX.parryStart);
+          break;
+        case 'parry':
+          this.flash('#ffffff', 0.35);
+          this.addTrauma(0.4);
+          this.rings.push({ x: ev.x, y: ev.y - 3, r0: 6, r1: 40, life: 0.3, max: 0.3, color: '#ffffff' });
+          this.burst(ev.x, ev.y - 3, 24, 60, 240, 0.4, '#ffffff', true);
+          this.popup(ev.x, ev.y - 22, t('banner.parry'), '#ffffff', 0.8);
+          audio.play(SFX.parry);
+          break;
+        case 'fire': {
+          const mine = ev.voice < 0;
+          const col = mine ? '#d8ffd0' : VOICE_COLORS[ev.voice % VOICE_COLORS.length];
+          this.burst(ev.x + ev.dx * 8, ev.y - 3 + ev.dy * 8, 4 + Math.round(ev.charge * 8), 30, 120, 0.25, col, true, ev.dx, ev.dy, 0.4);
+          audio.play(SFX.bow, mine ? 1 + ev.charge * 0.3 : 1.4, mine ? 1 : 0.45);
+          if (mine && ev.charge >= 0.95) this.addTrauma(0.12);
+          break;
+        }
+        case 'detonate':
+          if (ev.count > 0) {
+            this.addTrauma(0.2 + ev.count * 0.05);
+            audio.play(SFX.boom, 1.2);
+          }
+          break;
+        case 'bellPlace':
+          this.rings.push({ x: ev.x, y: ev.y, r0: 2, r1: 12, life: 0.2, max: 0.2, color: '#ffd27a' });
+          audio.play(SFX.bellPlace);
+          break;
+        case 'bellRing': {
+          const mine = ev.voice < 0;
+          const col = mine ? '#ffd27a' : VOICE_COLORS[ev.voice % VOICE_COLORS.length];
+          this.rings.push({ x: ev.x, y: ev.y, r0: 3, r1: ev.r, life: 0.22, max: 0.22, color: col });
+          if (this.bellSounds < 3) {
+            this.bellSounds++;
+            audio.play(SFX.bell, mine ? 1 : 1.5 + ev.voice * 0.25, mine ? 0.9 : 0.4);
+          }
+          this.addTrauma(mine ? 0.06 : 0.02);
+          break;
+        }
+        case 'beam':
+          if (ev.on) audio.play(SFX.beamOn, ev.voice < 0 ? 1 : 1.3, ev.voice < 0 ? 1 : 0.4);
+          break;
+        case 'pulse': {
+          const mine = ev.voice < 0;
+          const col = mine ? (ev.streak >= 4 ? '#ffffff' : '#6fd6ff') : VOICE_COLORS[ev.voice % VOICE_COLORS.length];
+          this.pulses.push({ x: ev.x, y: ev.y, dx: ev.dx, dy: ev.dy, len: ev.len, life: 0.18, max: 0.18, color: col, width: 1 + ev.streak });
+          audio.play(SFX.pulse, 0.8 + ev.streak * 0.15, mine ? 1 : 0.45);
+          if (mine) this.addTrauma(0.05 * ev.streak);
+          break;
+        }
+        case 'battuta':
+          this.rings.push({ x: ev.x, y: ev.y, r0: 4, r1: ev.r, life: 0.25, max: 0.25, color: ev.voice < 0 ? '#6fd6ff' : VOICE_COLORS[ev.voice % VOICE_COLORS.length] });
+          this.burst(ev.x, ev.y, 16, 60, 200, 0.3, '#bff4ff', true);
+          this.addTrauma(ev.voice < 0 ? 0.35 : 0.1);
+          audio.play(SFX.slam, ev.voice < 0 ? 1.3 : 1.6, ev.voice < 0 ? 0.8 : 0.35);
+          break;
         case 'hit': {
           if (ev.kind === 'status') {
             this.numbers.push({ x: ev.x + (this.rand() * 8 - 4), y: ev.y - 8, life: 0.45, max: 0.45, text: String(ev.damage), color: '#ffab6b', scale: 1 });
@@ -125,7 +186,7 @@ export class Fx {
             break;
           }
           const mine = ev.voice < 0;
-          const direct = ev.kind === 'melee' || ev.kind === 'dash';
+          const direct = ev.kind === 'weapon' || ev.kind === 'dash';
           const color = mine ? PLAYER_SPARK : VOICE_COLORS[ev.voice % VOICE_COLORS.length];
           this.burst(ev.x, ev.y, ev.heavy ? 12 : direct ? 7 : 4, 50, ev.heavy ? 240 : 170, 0.28, color, true, ev.dx, ev.dy, 0.7);
           const numColor = ev.crit ? '#ff6b6b' : ev.kind === 'chord' ? '#ffcf5c' : !mine ? color : ev.heavy ? '#ffcf5c' : direct ? '#ffffff' : '#c8d0ff';
@@ -364,6 +425,8 @@ export class Fx {
     decay(this.beams, dt);
     decay(this.ghosts, dt);
     decay(this.bolts, dt);
+    decay(this.pulses, dt);
+    this.bellSounds = 0;
     this.trauma = Math.max(0, this.trauma - dt * 1.9);
     this.beatPulse = Math.max(0, this.beatPulse - dt * 4);
     this.flashA = Math.max(0, this.flashA - dt * 1.4);

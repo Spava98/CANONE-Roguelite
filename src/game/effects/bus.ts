@@ -3,7 +3,7 @@ import type { Enemy } from '../sim/types';
 import { T } from '../tuning';
 import { TAU } from '../../engine/math';
 import { applyStatus } from '../sim/status';
-import { addNotes, healPlayer, hitEnemy } from '../sim/combat';
+import { addNotes, addShot, healPlayer, hitEnemy } from '../sim/combat';
 import { scaleMul } from './stats';
 import type { Condition, DashStrike, EffectDef, Flag, HitKind, Reaction, StatMod, Trigger } from './types';
 
@@ -14,7 +14,7 @@ import type { Condition, DashStrike, EffectDef, Flag, HitKind, Reaction, StatMod
 export const MAX_DEPTH = 4;
 
 /** Coefficiente di innesco degli effetti "al colpo" in base all'origine del colpo. */
-const PROC: Record<HitKind, number> = { melee: 1, dash: 1, chord: 0.7, effect: 0.4, reflect: 0.5, status: 0, wave: 0 };
+const PROC: Record<HitKind, number> = { weapon: 1, dash: 1, chord: 0.7, effect: 0.4, reflect: 0.5, status: 0, wave: 0 };
 
 /** Contesto di un evento: dove, chi l'ha causato, contro chi, a che profondità di catena. */
 export interface EvCtx {
@@ -64,7 +64,7 @@ export function conditionalDamageMul(w: World, target: Enemy, kind: HitKind, hea
 /** Notifica un evento a tutte le reliquie e i doni attivi. */
 export function fire(w: World, trigger: Trigger, ctx: EvCtx): void {
   if (ctx.depth >= MAX_DEPTH) return;
-  const coef = trigger === 'hit' ? PROC[ctx.kind ?? 'melee'] : 1;
+  const coef = trigger === 'hit' ? PROC[ctx.kind ?? 'weapon'] : 1;
   if (coef <= 0) return;
   for (const s of w.sources) {
     const rs = s.reactions;
@@ -192,10 +192,7 @@ function runEffect(w: World, e: EffectDef, ctx: EvCtx, power: number): void {
       const dmg = e.damage * power * w.stats.damage;
       for (let i = 0; i < e.count; i++) {
         const a = (i / e.count) * TAU;
-        w.projectiles.push({
-          x: c.x, y: c.y, px: c.x, py: c.y, vx: Math.cos(a) * e.speed, vy: Math.sin(a) * e.speed,
-          r: 3, damage: dmg, life: 90, bounce: false, friendly: true, dead: false,
-        });
+        addShot(w, { x: c.x, y: c.y, vx: Math.cos(a) * e.speed, vy: Math.sin(a) * e.speed, damage: dmg, life: 90, friendly: true, src: ctx.src, kind: 'effect' });
       }
       break;
     }

@@ -1,10 +1,11 @@
 import type { World } from '../sim/world';
-import type { Player } from '../sim/types';
+import type { ActionKind, ActionStart, Actor, Player } from '../sim/types';
 import { ARENA, CENTER, PLAYER_R } from '../sim/types';
 import { T } from '../tuning';
 import { clamp } from '../../engine/math';
 import { fire } from '../effects/bus';
-import { dashStrikeAt, swingHits } from '../sim/combat';
+import { dashStrikeAt } from '../sim/combat';
+import { WEAPON_IMPLS, createWeaponState } from '../weapons';
 
 /** Un tick registrato del giocatore: ciò che una Voce ripeterà più tardi. */
 export interface RecFrame {
@@ -12,10 +13,12 @@ export interface RecFrame {
   x: number; y: number;
   face: number;
   aimX: number; aimY: number;
-  swingIdx: number;
-  sdx: number; sdy: number;
-  phase: number;
-  swingStart: boolean;
+  /** Azione avviata in questo tick, se c'è. */
+  hasStart: boolean;
+  start: ActionStart;
+  /** Carica dell'arco in corso (solo per il disegno). */
+  charge: number;
+  charging: boolean;
   dashing: boolean;
   dashStart: boolean;
 }
@@ -30,7 +33,10 @@ export class Recorder {
 
   constructor() {
     for (let i = 0; i < REC_SIZE; i++) {
-      this.frames.push({ tick: -1, x: 0, y: 0, face: 1, aimX: 1, aimY: 0, swingIdx: 0, sdx: 1, sdy: 0, phase: 0, swingStart: false, dashing: false, dashStart: false });
+      this.frames.push({
+        tick: -1, x: 0, y: 0, face: 1, aimX: 1, aimY: 0, hasStart: false,
+        start: { kind: 'swing', dx: 1, dy: 0, value: 0 }, charge: 0, charging: false, dashing: false, dashStart: false,
+      });
     }
   }
 
@@ -47,11 +53,15 @@ export class Recorder {
     f.face = p.face;
     f.aimX = p.aimX;
     f.aimY = p.aimY;
-    f.swingIdx = p.swingIdx;
-    f.sdx = p.swingDX;
-    f.sdy = p.swingDY;
-    f.phase = p.swingPhase;
-    f.swingStart = p.swingStart;
+    f.hasStart = p.started !== null;
+    if (p.started) {
+      f.start.kind = p.started.kind;
+      f.start.dx = p.started.dx;
+      f.start.dy = p.started.dy;
+      f.start.value = p.started.value;
+    }
+    f.charge = p.ws.charge;
+    f.charging = p.ws.charging;
     f.dashing = p.state === 'dash';
     f.dashStart = p.dashStart;
   }
@@ -64,20 +74,19 @@ export class Recorder {
 }
 
 /** Una Voce: un'eco del giocatore che ripete le sue azioni con un ritardo. */
-export interface Voice {
+export interface Voice extends Actor {
   active: boolean;
-  x: number; y: number; px: number; py: number;
-  face: number;
-  aimX: number; aimY: number;
-  phase: number;
-  swingIdx: number;
+  px: number;
+  py: number;
   dashing: boolean;
-  hitSet: Set<number>;
   dashHit: Set<number>;
 }
 
-export function createVoice(): Voice {
-  return { active: false, x: 0, y: 0, px: 0, py: 0, face: 1, aimX: 1, aimY: 0, phase: 0, swingIdx: 0, dashing: false, hitSet: new Set(), dashHit: new Set() };
+export function createVoice(index: number): Voice {
+  return {
+    src: index, active: false, x: 0, y: 0, px: 0, py: 0, face: 1, aimX: 1, aimY: 0,
+    ws: createWeaponState(), dashing: false, dashHit: new Set(),
+  };
 }
 
 /** Ritardo in tick della Voce i-esima: ogni Voce successiva entra più tardi, come in un canone. */
@@ -85,50 +94,56 @@ export function voiceDelay(index: number, beats: number = T.echoDelayBeats): num
   return (beats + index * T.echoStaggerBeats) * T.beatTicks;
 }
 
+/** Azioni che contano come "la Voce agisce" per gli effetti (non le chiusure). */
+const ACTING: Partial<Record<ActionKind, boolean>> = { swing: true, shoot: true, strike: true, beamOn: true, detonate: true, battuta: true };
+
 export function updateVoices(w: World): void {
-  const lastIdx = w.weapon.combo.length - 1;
+  const impl = WEAPON_IMPLS[w.weapon.id];
   const mirrorFlag = w.flags.has('echoMirror');
   for (let i = 0; i < w.voices.length; i++) {
     const v = w.voices[i];
     const f = w.rec.get(w.tick - voiceDelay(i, w.stats.echoDelayBeats));
     if (!f) {
+      if (v.active) impl.cancel(w, v);
       v.active = false;
       continue;
     }
     // Specchio d'acqua: la prima Voce si muove riflessa rispetto all'asse verticale della stanza.
     const mirror = i === 0 && mirrorFlag;
+    const sx = mirror ? -1 : 1;
     const x = mirror ? clamp(2 * CENTER.x - f.x, ARENA.x0 + PLAYER_R, ARENA.x1 - PLAYER_R) : f.x;
-    const sdx = mirror ? -f.sdx : f.sdx;
-    const aimX = mirror ? -f.aimX : f.aimX;
     if (v.active) {
       v.px = v.x;
       v.py = v.y;
     } else {
       v.px = x;
       v.py = f.y;
+      v.ws = createWeaponState();
     }
     v.active = true;
     v.x = x;
     v.y = f.y;
-    v.face = mirror ? -f.face : f.face;
-    v.aimX = f.phase > 0 ? sdx : aimX;
-    v.aimY = f.phase > 0 ? f.sdy : f.aimY;
-    v.phase = f.phase;
-    v.swingIdx = f.swingIdx;
+    v.face = f.face * sx;
+    v.aimX = f.aimX * sx;
+    v.aimY = f.aimY;
     v.dashing = f.dashing;
-    if (f.swingStart) {
-      v.hitSet.clear();
-      w.emit({ type: 'swing', x, y: f.y, dx: sdx, dy: f.sdy, combo: f.swingIdx, voice: i });
-      fire(w, 'echoAct', { x, y: f.y, target: null, src: i, depth: 0 });
+    v.ws.charge = f.charge;
+    v.ws.charging = f.charging;
+    if (f.hasStart) {
+      const s = f.start;
+      if (s.kind === 'cancel') {
+        impl.cancel(w, v);
+      } else {
+        impl.start(w, v, { kind: s.kind, dx: s.dx * sx, dy: s.dy, value: s.value });
+        if (ACTING[s.kind]) fire(w, 'echoAct', { x, y: f.y, target: null, src: i, depth: 0 });
+      }
     }
     if (f.dashStart) {
       v.dashHit.clear();
-      w.emit({ type: 'dash', x, y: f.y, dx: aimX, dy: f.aimY, voice: i });
+      w.emit({ type: 'dash', x, y: f.y, dx: v.aimX, dy: f.aimY, voice: i });
       fire(w, 'echoDash', { x, y: f.y, target: null, src: i, depth: 0 });
     }
-    if (f.dashing && w.dashStrike) dashStrikeAt(w, x, f.y, aimX, f.aimY, v.dashHit, i);
-    if (f.phase === 2) {
-      swingHits(w, x, f.y, sdx, f.sdy, w.weapon.combo[f.swingIdx], v.hitSet, i, f.swingIdx, f.swingIdx === lastIdx, 1);
-    }
+    if (f.dashing && w.dashStrike) dashStrikeAt(w, x, f.y, v.aimX, f.aimY, v.dashHit, i);
+    impl.tick(w, v);
   }
 }

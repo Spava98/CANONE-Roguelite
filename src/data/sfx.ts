@@ -97,6 +97,27 @@ export const SFX: Record<string, Sfx> = {
   ],
   charge: [{ k: 'osc', wave: 'triangle', f0: 600, f1: 1400, dur: 0.18, vol: 0.1 }],
   reflect: [{ k: 'osc', wave: 'triangle', f0: 1500, f1: 2400, dur: 0.08, vol: 0.12 }],
+  bow: [
+    { k: 'noise', dur: 0.08, vol: 0.18, lp0: 5000, lp1: 1500, hp: 900 },
+    { k: 'osc', wave: 'triangle', f0: 330, f1: 220, dur: 0.12, vol: 0.1 },
+  ],
+  parry: [
+    { k: 'osc', wave: 'square', f0: 1760, f1: 1320, dur: 0.18, vol: 0.12 },
+    { k: 'osc', wave: 'triangle', f0: 2637, dur: 0.3, vol: 0.08 },
+    { k: 'noise', dur: 0.08, vol: 0.25, lp0: 9000, lp1: 3000, hp: 2000 },
+  ],
+  parryStart: [{ k: 'noise', dur: 0.05, vol: 0.08, lp0: 6000, hp: 3000 }],
+  bell: [
+    { k: 'osc', wave: 'sine', f0: 880, dur: 0.7, vol: 0.12 },
+    { k: 'osc', wave: 'sine', f0: 2216, dur: 0.4, vol: 0.05 },
+    { k: 'osc', wave: 'triangle', f0: 1320, dur: 0.5, vol: 0.04 },
+  ],
+  bellPlace: [{ k: 'osc', wave: 'triangle', f0: 440, f1: 520, dur: 0.12, vol: 0.08 }],
+  beamOn: [{ k: 'osc', wave: 'sawtooth', f0: 220, f1: 440, dur: 0.12, vol: 0.05 }],
+  pulse: [
+    { k: 'osc', wave: 'square', f0: 660, f1: 330, dur: 0.09, vol: 0.09 },
+    { k: 'noise', dur: 0.06, vol: 0.12, lp0: 7000, lp1: 2000, hp: 1500 },
+  ],
   kick: [{ k: 'osc', wave: 'sine', f0: 105, f1: 40, dur: 0.14, vol: 0.26 }],
   snare: [{ k: 'noise', dur: 0.08, vol: 0.07, lp0: 6000, lp1: 2000, hp: 1200 }],
   hat: [{ k: 'noise', dur: 0.03, vol: 0.035, lp0: 12000, hp: 7000 }],

@@ -4,13 +4,13 @@ import { drawText, drawTextShadow } from '../engine/font';
 import { Rng, hashString } from '../engine/rng';
 import { TAU, clamp, lerp } from '../engine/math';
 import { SPRITES } from '../data/sprites';
-import type { SwingDef } from '../data/weapons';
+import { WEAPONS, type SwingDef } from '../data/weapons';
 import { RELIC_BY_ID, RELIC_RARITY_COLOR } from '../data/relics';
 import { BOON_BY_ID, TIMBRO_COLOR } from '../data/boons';
 import { BOSSES } from '../data/bosses';
 import { t } from '../data/i18n';
 import { T } from './tuning';
-import { ARENA, CENTER, type Enemy, type Pedestal } from './sim/types';
+import { ARENA, CENTER, type Actor, type Enemy, type Pedestal } from './sim/types';
 import type { World } from './sim/world';
 import type { MapNode } from './run/map';
 import { VOICE_COLORS, type Fx } from './fx';
@@ -287,6 +287,7 @@ export class GameView {
     this.drawProps(c, w, info);
     this.drawEntities(c, w, fx, alpha);
     this.drawProjectiles(c, w, alpha);
+    this.drawBeams(c, w, alpha);
     this.drawWaves(c, w);
     this.drawEffects(c, fx);
     c.restore();
@@ -626,6 +627,30 @@ export class GameView {
 
     for (const ped of w.pedestals) this.drawPedestal(c, w, ped, bob, key);
 
+    for (const b of w.bells) {
+      const x = Math.round(b.x);
+      const y = Math.round(b.y);
+      if (b.ring > 0) {
+        c.globalCompositeOperation = 'lighter';
+        c.globalAlpha = b.ring / 14;
+        c.drawImage(this.glowGold, x - 8, y - 12);
+        c.globalAlpha = 1;
+        c.globalCompositeOperation = 'source-over';
+      }
+      const sway = b.ring > 0 ? Math.round(Math.sin(b.ring * 1.3) * 1.5) : 0;
+      c.fillStyle = '#05060c';
+      c.fillRect(x - 4 + sway, y - 9, 9, 10);
+      c.fillStyle = '#8a7440';
+      c.fillRect(x - 3 + sway, y - 8, 7, 8);
+      c.fillStyle = '#ffd27a';
+      c.fillRect(x - 2 + sway, y - 8, 5, 7);
+      c.fillRect(x - 4 + sway, y - 1, 9, 1);
+      c.fillStyle = '#fff2c4';
+      c.fillRect(x - 1 + sway, y - 7, 1, 4);
+      c.fillStyle = '#5a4a28';
+      c.fillRect(x + sway, y, 1, 2);
+    }
+
     for (const pk of w.pickups) {
       const x = Math.round(pk.x);
       const y = Math.round(pk.y);
@@ -715,6 +740,119 @@ export class GameView {
     drawText(c, key, x + 1, y - 2, '#f1e6c0', 1, 1);
   }
 
+  /** Lo Strumento in mano a un attore (giocatore o Voce). */
+  private drawWeapon(c: CanvasRenderingContext2D, w: World, a: Actor, x: number, y: number, color: string, player: boolean): void {
+    const ws = a.ws;
+    const aimAng = Math.atan2(a.aimY, a.aimX);
+    const hy = y - 4;
+    switch (w.weapon.id) {
+      case 'diapason': {
+        if (ws.act === 'swing') {
+          const s = WEAPONS.diapason.combo[ws.idx];
+          this.drawFork(c, x, hy, swingAngle(Math.atan2(ws.dy, ws.dx), ws.phase, ws.t, s, ws.idx), ws.phase === 2 ? '#ffffff' : color);
+        } else {
+          this.drawFork(c, x, hy, aimAng, color);
+        }
+        if (player && ws.parry > 0) {
+          c.strokeStyle = 'rgba(255,255,255,0.85)';
+          c.beginPath();
+          c.arc(x, hy + 1, 9, 0, TAU);
+          c.stroke();
+        }
+        break;
+      }
+      case 'arco': {
+        const k = ws.charging ? clamp(ws.charge / WEAPONS.arco.chargeTicks, 0, 1) : 0;
+        const cx = Math.cos(aimAng);
+        const cy = Math.sin(aimAng);
+        const bx = x + cx * 6;
+        const by = hy + cy * 6;
+        c.strokeStyle = color;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.arc(bx - cx * 3, by - cy * 3, 6, aimAng - 1.1, aimAng + 1.1);
+        c.stroke();
+        const e1x = bx - cx * 3 + Math.cos(aimAng - 1.1) * 6;
+        const e1y = by - cy * 3 + Math.sin(aimAng - 1.1) * 6;
+        const e2x = bx - cx * 3 + Math.cos(aimAng + 1.1) * 6;
+        const e2y = by - cy * 3 + Math.sin(aimAng + 1.1) * 6;
+        const pull = 1 + k * 5;
+        c.strokeStyle = '#f1e6c0';
+        c.beginPath();
+        c.moveTo(e1x, e1y);
+        c.lineTo(bx - cx * pull, by - cy * pull);
+        c.lineTo(e2x, e2y);
+        c.stroke();
+        if (ws.charging) {
+          const full = k >= 0.95;
+          c.strokeStyle = full && (w.tick >> 2) % 2 === 0 ? '#ffffff' : color;
+          c.beginPath();
+          c.arc(x, y + 1, 10, -Math.PI / 2, -Math.PI / 2 + TAU * k);
+          c.stroke();
+        }
+        break;
+      }
+      case 'campane': {
+        const swingBack = ws.act === 'strike' ? (ws.phase === 1 ? -0.9 : ws.phase === 2 ? 0.6 : 0.3) : 0;
+        const ang = aimAng + swingBack * (a.face || 1);
+        const hx = x + Math.cos(ang) * 10;
+        const hy2 = hy + Math.sin(ang) * 10;
+        c.strokeStyle = '#c9b37a';
+        c.beginPath();
+        c.moveTo(x + Math.cos(ang) * 3, hy + Math.sin(ang) * 3);
+        c.lineTo(hx, hy2);
+        c.stroke();
+        c.fillStyle = ws.phase === 2 ? '#ffffff' : color;
+        c.fillRect(Math.round(hx - 2), Math.round(hy2 - 2), 4, 4);
+        break;
+      }
+      case 'metronomo': {
+        const ang = ws.beam ? Math.atan2(ws.dy, ws.dx) : aimAng;
+        c.strokeStyle = '#c8d0ff';
+        c.beginPath();
+        c.moveTo(x + Math.cos(ang) * 3, hy + Math.sin(ang) * 3);
+        c.lineTo(x + Math.cos(ang) * 11, hy + Math.sin(ang) * 11);
+        c.stroke();
+        c.fillStyle = ws.beam ? '#ffffff' : color;
+        c.fillRect(Math.round(x + Math.cos(ang) * 11) - 1, Math.round(hy + Math.sin(ang) * 11) - 1, 3, 3);
+        break;
+      }
+    }
+  }
+
+  /** Raggi del Metronomo, del giocatore e delle Voci. */
+  private drawBeams(c: CanvasRenderingContext2D, w: World, alpha: number): void {
+    if (w.weapon.id !== 'metronomo') return;
+    const range = WEAPONS.metronomo.range * w.stats.beamRange * w.stats.weaponRange;
+    const actors: [Actor, number, number, string][] = [];
+    const p = w.player;
+    if (p.ws.beam) actors.push([p, lerp(p.px, p.x, alpha), lerp(p.py, p.y, alpha), '#6fd6ff']);
+    w.voices.forEach((v, i) => {
+      if (v.active && v.ws.beam) actors.push([v, lerp(v.px, v.x, alpha), lerp(v.py, v.y, alpha), VOICE_COLORS[i % VOICE_COLORS.length]]);
+    });
+    if (actors.length === 0) return;
+    const beat = (w.tick % T.beatTicks) / T.beatTicks;
+    c.globalCompositeOperation = 'lighter';
+    for (const [a, x, y, col] of actors) {
+      const dx = a.ws.dx;
+      const dy = a.ws.dy;
+      const sx = x + dx * 8;
+      const sy = y - 3 + dy * 8;
+      c.globalAlpha = a.src < 0 ? 0.55 + 0.35 * (1 - beat) : 0.35;
+      c.strokeStyle = col;
+      c.lineWidth = 1 + Math.min(3, a.ws.streak) * 0.5;
+      c.beginPath();
+      c.moveTo(sx, sy);
+      c.lineTo(x + dx * range, y - 3 + dy * range);
+      c.stroke();
+      c.globalAlpha = 0.5;
+      c.drawImage(this.glowSoft, Math.round(x + dx * range - 20), Math.round(y - 3 + dy * range - 20));
+    }
+    c.globalAlpha = 1;
+    c.lineWidth = 1;
+    c.globalCompositeOperation = 'source-over';
+  }
+
   private drawEnemy(c: CanvasRenderingContext2D, w: World, e: Enemy, alpha: number): void {
     const def = e.def;
     const sp = this.sprites[def.sprite];
@@ -772,6 +910,11 @@ export class GameView {
       c.fillStyle = '#fff27a';
       c.fillRect(ix + i * 3, top - 6, 2, 2);
     }
+    if (e.status.charge.stacks > 0) ix += e.status.charge.stacks * 3 + 2;
+    if (e.stuck > 0) {
+      this.drawIcon(c, 'note', '#d8ffd0', ix + 1, top - 5);
+      drawText(c, String(e.stuck), ix + 4, top - 7, '#d8ffd0');
+    }
   }
 
   private drawEntities(c: CanvasRenderingContext2D, w: World, fx: Fx, alpha: number): void {
@@ -810,9 +953,7 @@ export class GameView {
         const y = lerp(v.py, v.y, alpha);
         c.globalAlpha = 0.6;
         this.blit(c, tinted(corifea, color), x, y + 5, v.face, v.dashing ? 1.25 : 1, v.dashing ? 0.8 : 1);
-        const s = w.weapon.combo[v.swingIdx];
-        const base = Math.atan2(v.aimY, v.aimX);
-        this.drawFork(c, x, y - 4, v.phase > 0 ? swingAngle(base, v.phase, s.windup + s.active / 2, s, v.swingIdx) : base, color);
+        this.drawWeapon(c, w, v, x, y, color, false);
         c.globalAlpha = 1;
       } else {
         const p = w.player;
@@ -825,10 +966,7 @@ export class GameView {
         const charged = w.flags.has('fermata') && p.stillTicks >= T.beatTicks;
         const img = charged && (w.tick >> 3) % 2 === 0 ? tinted(corifea, '#ffffff') : corifea.img;
         this.blit(c, img, x, y + 5, p.face, dash ? 1.3 : 1 - bob, dash ? 0.75 : 1 + bob);
-        const s = w.weapon.combo[p.swingIdx];
-        const base = Math.atan2(p.state === 'attack' ? p.swingDY : p.aimY, p.state === 'attack' ? p.swingDX : p.aimX);
-        const forkColor = p.swingPhase === 2 ? '#ffffff' : p.empowered ? '#ff9de0' : '#ffcf5c';
-        this.drawFork(c, x, y - 4, swingAngle(base, p.swingPhase, p.stateT, s, p.swingIdx), forkColor);
+        this.drawWeapon(c, w, p, x, y, p.nextMult > 1 ? '#ff9de0' : w.weapon.color, true);
       }
     }
   }
@@ -907,6 +1045,16 @@ export class GameView {
       c.lineTo(b.x2, b.y2);
       c.stroke();
     }
+    for (const pu of fx.pulses) {
+      c.globalAlpha = pu.life / pu.max;
+      c.strokeStyle = pu.color;
+      c.lineWidth = pu.width;
+      c.beginPath();
+      c.moveTo(pu.x + pu.dx * 8, pu.y + pu.dy * 8);
+      c.lineTo(pu.x + pu.dx * pu.len, pu.y + pu.dy * pu.len);
+      c.stroke();
+    }
+    c.lineWidth = 1;
     // Fulmini: spezzate che tremolano a ogni frame.
     for (const b of fx.bolts) {
       c.globalAlpha = b.life / b.max;

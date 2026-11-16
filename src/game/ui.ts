@@ -2,6 +2,7 @@ import { t } from '../data/i18n';
 import { RELIC_BY_ID, RELIC_RARITY_COLOR } from '../data/relics';
 import { BOON_BY_ID, BOON_RARITY_COLOR, TIMBRO_COLOR, boonPower, type BoonRarity } from '../data/boons';
 import type { World } from './sim/world';
+import { WEAPONS, WEAPON_IDS, type WeaponId } from '../data/weapons';
 import { VERSION } from '../version';
 
 export type UiView = 'none' | 'title' | 'choice' | 'pause' | 'summary';
@@ -32,6 +33,7 @@ function formatTime(ticks: number): string {
 export class Ui {
   view: UiView = 'none';
   selected = 0;
+  weapon: WeaponId = 'diapason';
   private toastTimer = 0;
 
   constructor(private overlay: HTMLElement, private toastEl: HTMLElement) {}
@@ -50,7 +52,12 @@ export class Ui {
     this.view = view;
   }
 
-  showTitle(seed: string, onStart: (seed: string) => void): void {
+  showTitle(seed: string, weapon: WeaponId, onStart: (seed: string, weapon: WeaponId) => void): void {
+    this.weapon = weapon;
+    const cards = WEAPON_IDS.map((id, i) => {
+      const d = WEAPONS[id];
+      return `<button class="wcard" data-w="${id}" style="--c:${d.color}"><span class="key">${i + 1}</span><span class="name">${t(d.nameKey)}</span><span class="desc">${t(d.descKey)}</span></button>`;
+    }).join('');
     this.show(
       `<h1>CANONE</h1>
        <p>${t('title.subtitle')} · v${VERSION}</p>
@@ -58,13 +65,19 @@ export class Ui {
        <p class="small">${t('title.controls')}</p>
        <p class="small">${t('title.pad')}</p>
        <p class="small">${t('title.tools')}</p>
+       <h3>${t('title.weapon')}</h3>
+       <div class="weapons">${cards}</div>
        <div class="row"><label>${t('title.seed')} <input id="seed-input" maxlength="16" spellcheck="false" autocomplete="off" placeholder="${t('title.seedPlaceholder')}" value="${esc(seed)}"></label>
        <button id="start-btn">${t('title.start')}</button></div>
        <p class="cta">${t('title.cta')}</p>`,
       'title',
     );
     const input = this.overlay.querySelector('#seed-input') as HTMLInputElement;
-    const go = () => onStart(input.value);
+    const go = () => onStart(input.value, this.weapon);
+    this.overlay.querySelectorAll<HTMLButtonElement>('.wcard').forEach((el) => {
+      el.addEventListener('click', () => this.selectWeapon(el.dataset.w as WeaponId));
+    });
+    this.selectWeapon(weapon);
     (this.overlay.querySelector('#start-btn') as HTMLButtonElement).addEventListener('click', go);
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') go();
@@ -107,6 +120,11 @@ export class Ui {
       el.addEventListener('mouseenter', () => this.highlight(Number(el.dataset.i)));
     });
     this.highlight(0);
+  }
+
+  selectWeapon(id: WeaponId): void {
+    this.weapon = id;
+    this.overlay.querySelectorAll<HTMLElement>('.wcard').forEach((el) => el.classList.toggle('sel', el.dataset.w === id));
   }
 
   highlight(i: number): void {

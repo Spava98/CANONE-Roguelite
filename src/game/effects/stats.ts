@@ -13,6 +13,9 @@ export function baseStats(voices: number): Stats {
     chordDamage: T.chordDamage, chordRadius: T.chordRadius, chordWindow: T.chordWindowTicks,
     voices, echoDelayBeats: T.echoDelayBeats,
     notesGain: 1, burnDamage: 1, burnDuration: 1, chainDamage: 1, chainJumps: 0,
+    playerDamage: 1, weaponRange: 1, chargeSpeed: 1, arrowPierce: 0, detonateDamage: 1,
+    bellMax: 0, bellRadius: 1, bellDamage: 1, beamRange: 1, pulseDamage: 1,
+    fiatoGain: 1, partituraCost: 1,
   };
 }
 
@@ -48,5 +51,7 @@ export function computeStats(sources: readonly ModSource[], voices: number): Sta
   s.dashCooldown = Math.max(0, Math.round(s.dashCooldown));
   s.critChance = clamp(s.critChance, 0, 1);
   s.chordWindow = Math.max(0, Math.round(s.chordWindow));
+  s.arrowPierce = Math.max(0, Math.round(s.arrowPierce));
+  s.bellMax = Math.round(s.bellMax);
   return s;
 }

@@ -85,7 +85,7 @@ describe('catene', () => {
     w.addRelic('pila');
     const pack = [];
     for (let i = 0; i < 80; i++) pack.push(dummy(w, 200 + (i % 10) * 6, 80 + Math.floor(i / 10) * 6, 15));
-    hitEnemy(w, pack[0], { amount: 999, src: -1, dx: 1, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'melee', depth: 0 });
+    hitEnemy(w, pack[0], { amount: 999, src: -1, dx: 1, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'weapon', depth: 0 });
     idle(w, 600);
     expect(w.delayed.length).toBe(0);
     expect(w.kills).toBeGreaterThan(1);

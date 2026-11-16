@@ -1,5 +1,6 @@
 import type { World } from '../game/sim/world';
 import { ARENA, NO_INPUT, PLAYER_R, type Enemy, type InputFrame } from '../game/sim/types';
+import { WEAPONS } from '../data/weapons';
 
 /**
  * Bot di prova: combatte, raccoglie, compra e sceglie le porte. Legge solo lo stato del mondo,
@@ -105,6 +106,84 @@ function trackStuck(w: World, wantsToMove: boolean): void {
   m.checkAt = w.tick + 30;
 }
 
+/** Tiene il bersaglio tra `lo` e `hi` pixel, girandogli attorno quando è alla distanza giusta. */
+function keepRange(w: World, target: Enemy, lo: number, hi: number): [number, number] {
+  const p = w.player;
+  const dx = target.x - p.x;
+  const dy = target.y - p.y;
+  const d = Math.hypot(dx, dy) || 1;
+  if (d > hi) return steer(w, target.x, target.y);
+  // Gira attorno al bersaglio dal lato libero, senza spingere contro i muri.
+  let sx = -dy / d;
+  let sy = dx / d;
+  const nx = p.x + sx * 14;
+  const ny = p.y + sy * 14;
+  if (nx < ARENA.x0 + 10 || nx > ARENA.x1 - 10 || ny < ARENA.y0 + 10 || ny > ARENA.y1 - 10) {
+    sx = -sx;
+    sy = -sy;
+  }
+  if (d < lo) return steer(w, p.x - (dx / d) * 40 + sx * 20, p.y - (dy / d) * 40 + sy * 20);
+  return [sx, sy];
+}
+
+/** True se nessuna colonna si trova sulla linea tra il giocatore e il bersaglio. */
+function clearShot(w: World, target: Enemy): boolean {
+  const p = w.player;
+  const dx = target.x - p.x;
+  const dy = target.y - p.y;
+  const len2 = dx * dx + dy * dy || 1;
+  for (const ob of w.obstacles) {
+    const t = Math.max(0, Math.min(1, ((ob.x - p.x) * dx + (ob.y - p.y) * dy) / len2));
+    if (Math.hypot(p.x + dx * t - ob.x, p.y + dy * t - ob.y) < ob.r + 3) return false;
+  }
+  return true;
+}
+
+/** Come attaccare con lo Strumento della run. Ritorna il movimento desiderato. */
+function weaponTactics(w: World, pol: BotPolicy, target: Enemy, out: InputFrame): [number, number] {
+  const p = w.player;
+  const dx = target.x - p.x;
+  const dy = target.y - p.y;
+  const d = Math.hypot(dx, dy) || 1;
+  out.aimX = dx / d;
+  out.aimY = dy / d;
+  out.aimDist = d;
+  const st = w.stats;
+  switch (w.weapon.id) {
+    case 'arco': {
+      const ws = p.ws;
+      const ready = ws.charging && ws.charge >= WEAPONS.arco.chargeTicks - 2;
+      out.attackHeld = !ready;
+      if (target.stuck >= 4 && ws.cd <= 0) out.specialPressed = true;
+      // Linea di tiro coperta da una colonna: avvicinati aggirandola invece di tirare contro la pietra.
+      if (!clearShot(w, target)) return steer(w, target.x, target.y);
+      return keepRange(w, target, 70 * pol.caution, 125 * pol.caution);
+    }
+    case 'campane': {
+      const R = WEAPONS.campane.bellRadius * st.bellRadius * st.weaponRange;
+      const near = w.bells.some((b) => Math.hypot(b.x - target.x, b.y - target.y) < R * 0.8);
+      if (!near && p.ws.cd <= 0 && d < 95) out.specialPressed = true;
+      out.attackHeld = w.enemies.some(
+        (e) => !e.dead && !e.under &&
+          (w.bells.some((b) => Math.hypot(b.x - e.x, b.y - e.y) < R + e.def.radius) || Math.hypot(e.x - p.x, e.y - p.y) < 24 + e.def.radius),
+      );
+      return keepRange(w, target, 40 * pol.caution, 85);
+    }
+    case 'metronomo': {
+      const range = WEAPONS.metronomo.range * st.beamRange * st.weaponRange;
+      out.attackHeld = d < range * 0.9;
+      if (d < 30 && p.ws.cd <= 0) out.specialPressed = true;
+      return keepRange(w, target, 50 * pol.caution, range * 0.75);
+    }
+    default: {
+      const reach = (30 + target.def.radius) * pol.reach + 4;
+      out.attackHeld = d < reach;
+      if (d > reach * 0.7) return steer(w, target.x, target.y);
+      return [-dy / d, dx / d];
+    }
+  }
+}
+
 function combat(w: World, pol: BotPolicy, out: InputFrame): void {
   const p = w.player;
   let target: Enemy | null = null;
@@ -161,19 +240,7 @@ function combat(w: World, pol: BotPolicy, out: InputFrame): void {
   let moveX = 0;
   let moveY = 0;
   if (target) {
-    const dx = target.x - p.x;
-    const dy = target.y - p.y;
-    const d = Math.hypot(dx, dy) || 1;
-    out.aimX = dx / d;
-    out.aimY = dy / d;
-    const reach = (30 + target.def.radius) * pol.reach + 4;
-    out.attackHeld = d < reach;
-    if (d > reach * 0.7) {
-      [moveX, moveY] = steer(w, target.x, target.y);
-    } else {
-      moveX = -dy / d;
-      moveY = dx / d;
-    }
+    [moveX, moveY] = weaponTactics(w, pol, target, out);
   } else {
     [moveX, moveY] = steer(w, 240, 150);
   }
@@ -184,7 +251,10 @@ function combat(w: World, pol: BotPolicy, out: InputFrame): void {
   }
   out.moveX = moveX;
   out.moveY = moveY;
-  out.dashPressed = dodgeNow && p.dashCd <= 0 && p.state !== 'dash';
+  // Col Diapason, quando può, para invece di scattare.
+  const canParry = w.weapon.id === 'diapason' && p.ws.cd <= 0 && p.ws.act === null;
+  if (dodgeNow && canParry) out.specialPressed = true;
+  else out.dashPressed = dodgeNow && p.dashCd <= 0 && p.state !== 'dash';
   trackStuck(w, true);
 }
 

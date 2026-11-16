@@ -4,6 +4,7 @@
  */
 import { World } from '../game/sim/world';
 import { RELICS } from '../data/relics';
+import { WEAPON_IDS, type WeaponId } from '../data/weapons';
 import { AGGRESSIVE, CAREFUL, botInput } from './bot';
 
 /** Gira con Node (vite-node): il tsconfig del browser non conosce `process`. */
@@ -12,11 +13,13 @@ declare const process: { argv: string[]; exitCode?: number };
 const args = process.argv.slice(2).filter((a: string) => a !== '--');
 const runs = Number(args.find((a: string) => /^\d+$/.test(a)) ?? 200);
 const policy = args.includes('prudente') ? CAREFUL : AGGRESSIVE;
+const only = WEAPON_IDS.find((id) => args.includes(id));
 const MAX_TICKS = 60 * 60 * 30;
 const ROOM_LIMIT = 60 * 60 * 4;
 
 interface Result {
   seed: string;
+  weapon: WeaponId;
   outcome: 'victory' | 'dead' | 'stuck' | 'timeout' | 'crash';
   ticks: number;
   layer: number;
@@ -29,8 +32,8 @@ interface Result {
   where: string;
 }
 
-function playOne(seed: string): Result {
-  const w = new World(seed);
+function playOne(seed: string, weapon: WeaponId): Result {
+  const w = new World(seed, { weapon });
   let lastNode = w.node.id;
   let roomTicks = 0;
   let bossReached = false;
@@ -57,7 +60,7 @@ function playOne(seed: string): Result {
     outcome = 'crash';
   }
   return {
-    seed, outcome, ticks: w.tick, layer: w.node.layer, rooms: w.roomsCleared, relics: w.relics.slice(),
+    seed, weapon, outcome, ticks: w.tick, layer: w.node.layer, rooms: w.roomsCleared, relics: w.relics.slice(),
     boons: w.boons.length, kills: w.kills, chords: w.chords, bossReached,
     where: `${w.node.kind}/${w.node.template} nemici=${w.enemies.length} pulita=${w.cleared} pos=${w.player.x.toFixed(0)},${w.player.y.toFixed(0)}`,
   };
@@ -65,7 +68,7 @@ function playOne(seed: string): Result {
 
 const t0 = performance.now();
 const results: Result[] = [];
-for (let i = 0; i < runs; i++) results.push(playOne(`SIM${i}`));
+for (let i = 0; i < runs; i++) results.push(playOne(`SIM${i}`, only ?? WEAPON_IDS[i % WEAPON_IDS.length]));
 const secs = (performance.now() - t0) / 1000;
 
 const count = (o: Result['outcome']) => results.filter((r) => r.outcome === o).length;
@@ -85,6 +88,15 @@ if (wins.length) console.log(`durata vittorie ${(wins.reduce((a, r) => a + r.tic
 console.log(`strato medio   ${avg((r) => r.layer).toFixed(1)}`);
 console.log(`stanze pulite  ${avg((r) => r.rooms).toFixed(1)}  reliquie ${avg((r) => r.relics.length).toFixed(1)}  doni ${avg((r) => r.boons).toFixed(1)}`);
 console.log(`uccisioni      ${avg((r) => r.kills).toFixed(0)}  Accordi ${avg((r) => r.chords).toFixed(0)}`);
+
+for (const id of WEAPON_IDS) {
+  const rs = results.filter((r) => r.weapon === id);
+  if (rs.length === 0) continue;
+  const v = rs.filter((r) => r.outcome === 'victory').length;
+  const dur = rs.filter((r) => r.outcome === 'victory').reduce((a, r) => a + r.ticks, 0) / Math.max(1, v) / 3600;
+  const layer = rs.reduce((a, r) => a + r.layer, 0) / rs.length;
+  console.log(`  ${id.padEnd(10)} vittorie ${String(v).padStart(4)}/${rs.length} (${((100 * v) / rs.length).toFixed(0)}%)  strato medio ${layer.toFixed(1)}  durata vittorie ${dur.toFixed(1)} min`);
+}
 
 const deathsByLayer = new Map<number, number>();
 for (const r of results) if (r.outcome === 'dead') deathsByLayer.set(r.layer, (deathsByLayer.get(r.layer) ?? 0) + 1);

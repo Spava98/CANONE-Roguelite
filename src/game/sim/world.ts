@@ -1,29 +1,31 @@
 import { Rng, makeStreams, type RngStreams } from '../../engine/rng';
 import { ENEMIES, type EnemyDef } from '../../data/enemies';
-import { WEAPONS, type WeaponDef } from '../../data/weapons';
+import { WEAPONS, type WeaponDef, type WeaponId } from '../../data/weapons';
 import { BOSSES } from '../../data/bosses';
 import { ECONOMY } from '../../data/economy';
 import { DIFFICULTY } from '../../data/difficulty';
 import { RELIC_BY_ID } from '../../data/relics';
 import { TIMBRO_IDS, type TimbroId } from '../../data/boons';
 import { T } from '../tuning';
+import { clamp } from '../../engine/math';
 import { Recorder, createVoice, updateVoices, type Voice } from '../echo/echo';
 import { computeStats, type Stats } from '../effects/stats';
-import { fire, type ActiveSource } from '../effects/bus';
+import { fire, runEffects, type ActiveSource } from '../effects/bus';
 import type { EffectDef, Flag } from '../effects/types';
 import { generateMap, type BiomeMap, type MapNode } from '../run/map';
 import { buildLayout } from '../run/layout';
 import { planEnemyWaves } from '../run/director';
 import { applyBoon, boonOptions, pickRelic, rebuildSources } from '../run/inventory';
-import { addNotes, healPlayer, hitEnemy, hurtPlayer } from './combat';
+import { addNotes, addShot, healPlayer, hitEnemy, hurtPlayer } from './combat';
+import { createWeaponState } from '../weapons';
 import { createEnemy, updateEnemies } from './enemies';
 import { createPlayer, updatePlayer } from './player';
 import { tickStatuses } from './status';
-import { currentAt, updateDelayed, updateHazards, updateWaves } from './environment';
+import { clearHazards, clearWaves, currentAt, updateDelayed, updateHazards, updateWaves } from './environment';
 import { createBossState } from './boss';
 import {
   ARENA, CENTER, ENTRY, MAX_VOICES, PLAYER_R,
-  type Choice, type Current, type Delayed, type Door, type Enemy, type Fountain, type Hazard, type InputFrame,
+  type Bell, type Choice, type Current, type Delayed, type Door, type Enemy, type Fountain, type Hazard, type InputFrame,
   type Obstacle, type OwnedBoon, type Pedestal, type PendingSpawn, type Pickup, type Player, type Pool,
   type Projectile, type SimEvent, type Wave,
 } from './types';
@@ -36,6 +38,8 @@ export interface WorldOptions {
   voices?: number;
   /** `run`: run completa con stanze; `sandbox`: arena vuota per i test. */
   mode?: WorldMode;
+  /** Strumento della run. */
+  weapon?: WeaponId;
 }
 
 /**
@@ -76,7 +80,8 @@ export class World {
 
   voices: Voice[] = [];
   rec = new Recorder();
-  weapon: WeaponDef = WEAPONS.diapason;
+  weapon: WeaponDef;
+  bells: Bell[] = [];
   events: SimEvent[] = [];
 
   node: MapNode;
@@ -112,6 +117,7 @@ export class World {
   constructor(seed: string, opts: WorldOptions = {}) {
     this.seed = seed;
     this.mode = opts.mode ?? 'run';
+    this.weapon = WEAPONS[opts.weapon ?? 'diapason'];
     this.rng = makeStreams(seed);
     this.map = generateMap(seed);
     this.baseVoices = opts.voices ?? 1;
@@ -144,7 +150,7 @@ export class World {
 
   setVoiceCount(n: number): void {
     const count = Math.max(0, Math.min(MAX_VOICES, n));
-    while (this.voices.length < count) this.voices.push(createVoice());
+    while (this.voices.length < count) this.voices.push(createVoice(this.voices.length));
     this.voices.length = count;
   }
 
@@ -169,6 +175,7 @@ export class World {
     // I buffer si riempiono anche durante l'hitstop: nessun input va perso.
     if (inp.attackPressed) p.bufAttack = T.bufferTicks;
     if (inp.dashPressed) p.bufDash = T.bufferTicks;
+    if (inp.specialPressed) p.bufSpecial = T.bufferTicks;
 
     if (this.phase === 'dead' || this.phase === 'victory') {
       this.overTicks++;
@@ -191,6 +198,7 @@ export class World {
       this.emit({ type: 'beat', n: Math.floor(this.tick / T.beatTicks), half: true });
     }
 
+    for (const b of this.bells) if (b.ring > 0) b.ring--;
     updatePlayer(this, inp);
     this.rec.write(this.tick, p);
     updateVoices(this);
@@ -275,6 +283,7 @@ export class World {
     this.pedestals = [];
     this.fountain = null;
     this.boss = null;
+    this.bells = [];
     this.applyLayout(node.template, node.mirror);
 
     const p = this.player;
@@ -282,7 +291,7 @@ export class World {
     p.y = p.py = ENTRY.y;
     p.vx = p.vy = 0;
     p.state = 'free';
-    p.swingPhase = 0;
+    p.ws = createWeaponState();
     p.invuln = 30;
     p.dashCd = 0;
     this.rec.reset(this.tick + 1);
@@ -373,8 +382,8 @@ export class World {
   private clearRoom(): void {
     this.cleared = true;
     this.roomsCleared++;
-    this.hazards.length = 0;
-    this.waves.length = 0;
+    clearHazards(this);
+    clearWaves(this);
     for (const pr of this.projectiles) if (!pr.friendly) pr.dead = true;
     this.emit({ type: 'roomClear', x: this.rewardPos.x, y: this.rewardPos.y });
     fire(this, 'roomClear', { x: this.player.x, y: this.player.y, target: null, src: -1, depth: 0 });
@@ -586,8 +595,8 @@ export class World {
   onBossDeath(): void {
     for (const e of this.enemies) if (!e.boss) e.dead = true;
     for (const pr of this.projectiles) if (!pr.friendly) pr.dead = true;
-    this.hazards.length = 0;
-    this.waves.length = 0;
+    clearHazards(this);
+    clearWaves(this);
     this.waveEvery = 0;
     this.cleared = true;
     this.roomsCleared++;
@@ -604,10 +613,11 @@ export class World {
       pr.py = pr.y;
       pr.x += pr.vx / 60;
       pr.y += pr.vy / 60;
-      const c = currentAt(this, pr.x, pr.y);
+      // La corrente devia i proiettili nemici (non i tuoi) ma non li spinge fuori: escono solo con la loro velocità.
+      const c = pr.friendly ? null : currentAt(this, pr.x, pr.y);
       if (c) {
-        pr.x += (c.dx * c.strength) / 60;
-        pr.y += (c.dy * c.strength) / 60;
+        pr.x = clamp(pr.x + (c.dx * c.strength) / 60, ARENA.x0 + pr.r + 0.5, ARENA.x1 - pr.r - 0.5);
+        pr.y = clamp(pr.y + (c.dy * c.strength) / 60, ARENA.y0 + pr.r + 0.5, ARENA.y1 - pr.r - 0.5);
       }
       const outX = pr.x < ARENA.x0 + pr.r || pr.x > ARENA.x1 - pr.r;
       const outY = pr.y < ARENA.y0 + pr.r || pr.y > ARENA.y1 - pr.r;
@@ -623,19 +633,44 @@ export class World {
       }
       if (pr.friendly) {
         for (const e of this.enemies) {
-          if (e.dead || e.under) continue;
-          if (Math.hypot(pr.x - e.x, pr.y - e.y) < pr.r + e.def.radius) {
-            const m = Math.hypot(pr.vx, pr.vy) || 1;
-            hitEnemy(this, e, { amount: pr.damage, src: -1, dx: pr.vx / m, dy: pr.vy / m, knock: 120, hitstop: 1, heavy: false, combo: 0, kind: 'reflect', depth: 1 });
-            pr.dead = true;
-            break;
+          if (e.dead || e.under || (pr.hitIds && pr.hitIds.has(e.id))) continue;
+          if (Math.hypot(pr.x - e.x, pr.y - e.y) >= pr.r + e.def.radius) continue;
+          const m = Math.hypot(pr.vx, pr.vy) || 1;
+          const direct = pr.kind === 'weapon';
+          hitEnemy(this, e, {
+            amount: pr.damage, src: pr.src, dx: pr.vx / m, dy: pr.vy / m, knock: direct ? 90 : 120, hitstop: direct ? 2 : 1,
+            heavy: pr.pierce > 0, combo: 0, kind: pr.kind, depth: direct ? 0 : 1,
+          });
+          if (pr.stick && !e.dead) e.stuck = Math.min(this.weapon.id === 'arco' ? WEAPONS.arco.stuckMax : 12, e.stuck + 1);
+          if (pr.burst) {
+            pr.burst = false;
+            runEffects(this, [{ do: 'explode', radius: 34, damage: 18 }], { x: e.x, y: e.y, target: null, src: pr.src, depth: 0 }, 1);
           }
+          if (pr.pierce > 0) {
+            pr.pierce--;
+            (pr.hitIds ??= new Set()).add(e.id);
+            continue;
+          }
+          pr.dead = true;
+          break;
         }
         continue;
       }
       if (Math.hypot(pr.x - p.x, pr.y - p.y) < pr.r + PLAYER_R - 1) {
         const m = Math.hypot(pr.vx, pr.vy) || 1;
-        if (hurtPlayer(this, pr.damage, pr.vx / m, pr.vy / m)) pr.dead = true;
+        const res = hurtPlayer(this, pr.damage, pr.vx / m, pr.vy / m);
+        if (res === 2) {
+          // Parata: il proiettile torna indietro come tuo.
+          pr.vx = -pr.vx * 1.4;
+          pr.vy = -pr.vy * 1.4;
+          pr.friendly = true;
+          pr.kind = 'reflect';
+          pr.src = -1;
+          pr.damage = Math.round(DIFFICULTY.reflectDamage * 1.5);
+          pr.life = 150;
+        } else if (res === 1) {
+          pr.dead = true;
+        }
       }
     }
   }
@@ -685,7 +720,7 @@ export class World {
       const sp = r.range(30, 90);
       const x = r.range(ARENA.x0 + 6, ARENA.x1 - 6);
       const y = r.range(ARENA.y0 + 6, ARENA.y1 - 6);
-      this.projectiles.push({ x, y, px: x, py: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 2, damage: 0, life: 1e9, bounce: true, friendly: false, dead: false });
+      addShot(this, { x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 2, damage: 0, life: 1e9, bounce: true });
     }
   }
 

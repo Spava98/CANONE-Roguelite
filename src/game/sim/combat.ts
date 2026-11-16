@@ -1,5 +1,5 @@
 import type { World } from './world';
-import type { Enemy } from './types';
+import type { Enemy, Projectile } from './types';
 import { ARENA, PLAYER_R } from './types';
 import type { SwingDef } from '../../data/weapons';
 import type { HitKind } from '../effects/types';
@@ -38,8 +38,38 @@ export interface HitOpts {
   kind: HitKind;
   /** Profondità di catena dell'evento che ha causato il colpo. */
   depth: number;
-  /** Moltiplicatore extra del colpo (Ancia spezzata, Corona). */
+  /** Moltiplicatore extra del colpo (Ancia spezzata, Corona, parata). */
   mult?: number;
+  /** Il colpo non conta per gli Accordi (es. le punture continue del Metronomo). */
+  noChord?: boolean;
+}
+
+export interface ShotOpts {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  damage: number;
+  r?: number;
+  life?: number;
+  friendly?: boolean;
+  src?: number;
+  kind?: HitKind;
+  pierce?: number;
+  stick?: boolean;
+  burst?: boolean;
+  bounce?: boolean;
+}
+
+/** Crea un proiettile: nemico per default, del giocatore con `friendly`. */
+export function addShot(w: World, o: ShotOpts): Projectile {
+  const pr: Projectile = {
+    x: o.x, y: o.y, px: o.x, py: o.y, vx: o.vx, vy: o.vy, r: o.r ?? 3, damage: o.damage, life: o.life ?? 360,
+    bounce: o.bounce ?? false, friendly: o.friendly ?? false, src: o.src ?? -1, kind: o.kind ?? 'effect',
+    pierce: o.pierce ?? 0, stick: o.stick ?? false, burst: o.burst ?? false, hitIds: null, dead: false,
+  };
+  w.projectiles.push(pr);
+  return pr;
 }
 
 function dropNotes(w: World, x: number, y: number, n: number): void {
@@ -77,13 +107,14 @@ export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
   let dmg = o.amount;
   let crit = false;
   let onBeat = false;
-  const direct = o.kind === 'melee' || o.kind === 'dash';
+  const direct = o.kind === 'weapon' || o.kind === 'dash';
   if (direct) {
     dmg *= st.damage * conditionalDamageMul(w, e, o.kind, o.heavy);
     if (o.src >= 0) dmg *= st.echoDamage;
+    else dmg *= st.playerDamage;
     if (o.heavy) dmg *= st.heavyDamage;
     if (o.mult) dmg *= o.mult;
-    if (o.src < 0 && o.kind === 'melee' && st.onBeatDamage !== 1) {
+    if (o.src < 0 && o.kind === 'weapon' && st.onBeatDamage !== 1) {
       const ph = w.tick % T.beatTicks;
       if (Math.min(ph, T.beatTicks - ph) <= 4) {
         dmg *= st.onBeatDamage;
@@ -123,7 +154,7 @@ export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
     if (hs > w.hitstop) w.hitstop = hs;
   }
 
-  if (o.kind === 'melee') {
+  if (o.kind === 'weapon' && !o.noChord) {
     const slot = o.src + 1;
     const anyVoice = w.flags.has('chordAnyVoice');
     let sync = false;
@@ -193,7 +224,7 @@ export function swingHits(
     const km = Math.hypot(kx, ky) || 1;
     kx /= km;
     ky /= km;
-    hitEnemy(w, e, { amount: s.damage, src, dx: kx, dy: ky, knock: s.knockback, hitstop: s.hitstop, heavy, combo, kind: 'melee', depth: 0, mult });
+    hitEnemy(w, e, { amount: s.damage, src, dx: kx, dy: ky, knock: s.knockback, hitstop: s.hitstop, heavy, combo, kind: 'weapon', depth: 0, mult });
   }
   const reflect = w.flags.has('reflectProjectiles');
   for (const pr of w.projectiles) {
@@ -208,6 +239,9 @@ export function swingHits(
       pr.vx = dx * sp;
       pr.vy = dy * sp;
       pr.friendly = true;
+      pr.src = src;
+      pr.kind = 'reflect';
+      pr.pierce = 0;
       pr.damage = DIFFICULTY.reflectDamage;
       pr.life = 150;
       w.emit({ type: 'projHit', x: pr.x, y: pr.y, deflect: true, reflect: true });
@@ -232,10 +266,30 @@ export function dashStrikeAt(w: World, x: number, y: number, dx: number, dy: num
   }
 }
 
-/** Ferisce il giocatore se non è in i-frame. Ritorna true se il colpo è andato a segno. */
-export function hurtPlayer(w: World, amount: number, dx: number, dy: number): boolean {
+/**
+ * Ferisce il giocatore. Ritorna 0 se il colpo non è andato a segno (i-frame, scatto),
+ * 1 se ha ferito, 2 se è stato parato (Diapason): chi chiama decide cosa fare del proiettile.
+ */
+export function hurtPlayer(w: World, amount: number, dx: number, dy: number, attacker: Enemy | null = null): 0 | 1 | 2 {
   const p = w.player;
-  if (w.phase !== 'room' || w.stress || p.state === 'dash' || p.invuln > 0) return false;
+  if (w.phase !== 'room' || w.stress || p.state === 'dash' || p.invuln > 0) return 0;
+  if (p.ws.parry > 0) {
+    p.ws.parry = 0;
+    p.nextMult *= 2;
+    p.invuln = 12;
+    p.fiato = Math.min(100, p.fiato + 20 * w.stats.fiatoGain);
+    w.emit({ type: 'parry', x: p.x, y: p.y });
+    const hs = Math.round(5 * T.hitstopScale);
+    if (hs > w.hitstop) w.hitstop = hs;
+    if (attacker && !attacker.dead && !attacker.boss) {
+      attacker.state = 'recover';
+      attacker.t = 0;
+      attacker.vx -= dx * 220 * (1 - attacker.def.knockResist);
+      attacker.vy -= dy * 220 * (1 - attacker.def.knockResist);
+    }
+    fire(w, 'parry', { x: p.x, y: p.y, target: attacker, src: -1, depth: 0 });
+    return 2;
+  }
   const dmg = Math.max(1, Math.round(amount * w.stats.damageTaken));
   p.hp -= dmg;
   p.invuln = T.hurtInvulnTicks;
@@ -245,13 +299,13 @@ export function hurtPlayer(w: World, amount: number, dx: number, dy: number): bo
   w.emit({ type: 'hurt', x: p.x, y: p.y, damage: dmg });
   const hs = Math.round(6 * T.hitstopScale);
   if (hs > w.hitstop) w.hitstop = hs;
-  fire(w, 'damageTaken', { x: p.x, y: p.y, target: null, src: -1, depth: 0 });
+  fire(w, 'damageTaken', { x: p.x, y: p.y, target: attacker, src: -1, depth: 0 });
   if (p.hp <= 0) {
     p.hp = 0;
     w.phase = 'dead';
     w.emit({ type: 'death', x: p.x, y: p.y });
   }
-  return true;
+  return 1;
 }
 
 export function healPlayer(w: World, amount: number): void {

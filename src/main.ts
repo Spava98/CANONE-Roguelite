@@ -11,6 +11,7 @@ import { Fx } from './game/fx';
 import { Music } from './game/music';
 import { GameView } from './game/render';
 import { Ui, relicText } from './game/ui';
+import { WEAPON_IDS, type WeaponId } from './data/weapons';
 import { createTuningPanel } from './tools/tuningPanel';
 import { botInput } from './tools/bot';
 
@@ -27,11 +28,35 @@ const view = new GameView(renderer);
 
 /** Seed condivisibile: solo lettere e cifre, maiuscole. */
 const sanitize = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
-const urlSeed = sanitize(new URLSearchParams(location.search).get('seed') ?? '');
+const params = new URLSearchParams(location.search);
+const urlSeed = sanitize(params.get('seed') ?? '');
+const isWeapon = (v: string | null): v is WeaponId => !!v && (WEAPON_IDS as string[]).includes(v);
+
+/** Lo Strumento scelto per ultimo è una comodità per chi gioca: se lo storage non c'è, si riparte dal Diapason. */
+function loadWeapon(): WeaponId {
+  const fromUrl = params.get('arma');
+  if (isWeapon(fromUrl)) return fromUrl;
+  try {
+    const saved = localStorage.getItem('canone.arma');
+    if (isWeapon(saved)) return saved;
+  } catch {
+    // storage non disponibile
+  }
+  return 'diapason';
+}
+
+function saveWeapon(id: WeaponId): void {
+  try {
+    localStorage.setItem('canone.arma', id);
+  } catch {
+    // storage non disponibile
+  }
+}
 
 let seed = urlSeed || randomSeed();
+let weaponId: WeaponId = loadWeapon();
 let voiceCount = 1;
-let world = new World(seed, { voices: voiceCount });
+let world = new World(seed, { voices: voiceCount, weapon: weaponId });
 let fx = new Fx();
 
 type Mode = 'title' | 'play' | 'pause' | 'summary';
@@ -53,16 +78,18 @@ function seedFieldValue(): string {
 
 function showTitle(): void {
   mode = 'title';
-  ui.showTitle(urlSeed, startRun);
+  ui.showTitle(urlSeed, weaponId, startRun);
 }
 
-function startRun(raw: string): void {
+function startRun(raw: string, weapon: WeaponId = weaponId): void {
   audio.init();
   audio.setVolume(T.masterVolume);
   seed = sanitize(raw) || randomSeed();
-  world = new World(seed, { voices: voiceCount });
+  weaponId = weapon;
+  saveWeapon(weapon);
+  world = new World(seed, { voices: voiceCount, weapon });
   fx = new Fx();
-  history.replaceState(null, '', `?seed=${seed}`);
+  history.replaceState(null, '', `?seed=${seed}&arma=${weapon}`);
   input.clearEdges();
   acc = 0;
   mode = 'play';
@@ -134,7 +161,9 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 
   if (mode === 'title') {
-    if (e.code === 'Enter') startRun(seedFieldValue());
+    if (e.code === 'Enter') startRun(seedFieldValue(), ui.weapon);
+    const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+    if (n >= 0) ui.selectWeapon(WEAPON_IDS[n]);
     return;
   }
   if (mode === 'pause') {
@@ -143,7 +172,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (mode === 'summary') {
-    if (e.code === 'KeyR') startRun(world.seed);
+    if (e.code === 'KeyR') startRun(world.seed, world.weapon.id);
     else if (e.code === 'KeyN') startRun('');
     else if (e.code === 'KeyT') showTitle();
     else if (e.code === 'KeyC') {
@@ -190,11 +219,14 @@ function handlePad(): void {
   if (edges.length === 0) return;
   const has = (b: number) => edges.includes(b);
   if (mode === 'title') {
-    if (has(PAD.A) || has(PAD.START)) startRun(seedFieldValue());
+    const i = WEAPON_IDS.indexOf(ui.weapon);
+    if (has(PAD.LEFT)) ui.selectWeapon(WEAPON_IDS[(i + 3) % 4]);
+    if (has(PAD.RIGHT)) ui.selectWeapon(WEAPON_IDS[(i + 1) % 4]);
+    if (has(PAD.A) || has(PAD.START)) startRun(seedFieldValue(), ui.weapon);
   } else if (mode === 'pause') {
     if (has(PAD.START) || has(PAD.B)) setPaused(false);
   } else if (mode === 'summary') {
-    if (has(PAD.A)) startRun(world.seed);
+    if (has(PAD.A)) startRun(world.seed, world.weapon.id);
     else if (has(PAD.Y)) startRun('');
     else if (has(PAD.START)) showTitle();
   } else if (ui.view === 'choice') {
@@ -256,7 +288,7 @@ requestAnimationFrame(frame);
   start: startRun,
   /** Avanza di n tick con il bot al comando e ridisegna: verifica senza dipendere dal frame rate. */
   advance(n: number) {
-    if (mode !== 'play') startRun(seed);
+    if (mode !== 'play') startRun(seed, weaponId);
     for (let i = 0; i < n; i++) {
       simulate(botInput(world));
       fx.update(STEP, world);

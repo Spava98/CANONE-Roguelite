@@ -4,7 +4,7 @@ import { MAX_VOICES, PLAYER_R } from './types';
 import { ENEMIES, type EnemyDef } from '../../data/enemies';
 import { DIFFICULTY } from '../../data/difficulty';
 import { addHazard, currentAt } from './environment';
-import { collideArena, hurtPlayer } from './combat';
+import { addShot, collideArena, hurtPlayer } from './combat';
 import { createStatusMap } from './status';
 import { updateBoss } from './boss';
 import { ARENA } from './types';
@@ -22,7 +22,7 @@ export function createEnemy(w: World, def: EnemyDef, x: number, y: number, depth
     strafe: w.rng.combat.chance(0.5) ? 1 : -1, targetId: 0,
     lastHit: new Array(MAX_VOICES + 1).fill(NEVER), lastChord: NEVER,
     status: createStatusMap(), under: false, bounces: 0, children: 0,
-    parentId, summoned: parentId !== 0, boss: null, dead: false,
+    parentId, summoned: parentId !== 0, boss: null, stuck: 0, dead: false,
   };
 }
 
@@ -96,7 +96,7 @@ export function updateEnemies(w: World): void {
           mvx = e.ax * sp;
           mvy = e.ay * sp;
           if (!e.hitDone && dist < def.radius + PLAYER_R + 2) {
-            if (hurtPlayer(w, def.damage, e.ax, e.ay)) e.hitDone = true;
+            if (hurtPlayer(w, def.damage, e.ax, e.ay, e)) e.hitDone = true;
           }
           if (e.t >= def.act) setState(e, 'recover');
         } else if (e.t >= def.recover) {
@@ -131,7 +131,7 @@ export function updateEnemies(w: World): void {
             const sp = def.projSpeed!;
             const sx = e.x + e.ax * 7;
             const sy = e.y + e.ay * 7;
-            w.projectiles.push({ x: sx, y: sy, px: sx, py: sy, vx: e.ax * sp, vy: e.ay * sp, r: 3, damage: def.damage, life: 360, bounce: false, friendly: false, dead: false });
+            addShot(w, { x: sx, y: sy, vx: e.ax * sp, vy: e.ay * sp, damage: def.damage });
             w.emit({ type: 'shoot', x: e.x, y: e.y });
           }
         } else if (e.state === 'act') {
@@ -154,7 +154,7 @@ export function updateEnemies(w: World): void {
           if (e.t >= def.windup) {
             setState(e, 'act');
             w.emit({ type: 'slam', x: e.x, y: e.y, r: def.slamRadius! });
-            if (dist < def.slamRadius! + PLAYER_R * 0.5) hurtPlayer(w, def.damage, nx, ny);
+            if (dist < def.slamRadius! + PLAYER_R * 0.5) hurtPlayer(w, def.damage, nx, ny, e);
           }
         } else if (e.state === 'act') {
           if (e.t >= def.act) setState(e, 'recover');

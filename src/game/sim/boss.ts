@@ -3,8 +3,8 @@ import type { Enemy } from './types';
 import { ARENA, CENTER, PLAYER_R } from './types';
 import { BOSSES } from '../../data/bosses';
 import { TAU } from '../../engine/math';
-import { addHazard, spawnWave } from './environment';
-import { collideArena } from './combat';
+import { addHazard, clearHazards, spawnWave } from './environment';
+import { addShot, collideArena } from './combat';
 
 /** Stato dell'Organaro Annegato: fase, attacco in corso e tempi. */
 export interface BossState {
@@ -26,7 +26,7 @@ export function createBossState(): BossState {
 }
 
 function shoot(w: World, x: number, y: number, ang: number, speed: number, damage: number): void {
-  w.projectiles.push({ x, y, px: x, py: y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, r: 3, damage, life: 420, bounce: false, friendly: false, dead: false });
+  addShot(w, { x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, damage, life: 420 });
 }
 
 /** Seconda fase: la navata si allaga. Arrivano onde periodiche e due correnti spingono verso il centro. */
@@ -36,7 +36,7 @@ function startPhase2(w: World, e: Enemy, b: BossState): void {
   b.attack = null;
   b.transition = def.transition;
   b.next = 30;
-  w.hazards.length = 0;
+  clearHazards(w);
   for (const pr of w.projectiles) if (!pr.friendly) pr.dead = true;
   w.waveEvery = 330;
   w.waveTimer = 170;

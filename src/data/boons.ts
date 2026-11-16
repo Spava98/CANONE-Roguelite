@@ -30,7 +30,7 @@ export const BOONS: BoonDef[] = [
   // Ottoni: fuoco e Bruciatura.
   {
     id: 'ottoni_squillo', timbro: 'ottoni', slot: 'attack', show: { n: 1 },
-    reactions: [{ on: 'hit', source: 'player', cond: { kinds: ['melee'] }, effects: [{ do: 'status', status: 'burn', stacks: 1 }] }],
+    reactions: [{ on: 'hit', source: 'player', cond: { kinds: ['weapon'] }, effects: [{ do: 'status', status: 'burn', stacks: 1 }] }],
   },
   {
     id: 'ottoni_fiammata', timbro: 'ottoni', slot: 'dash', show: { d: 8, n: 2 },
@@ -38,7 +38,7 @@ export const BOONS: BoonDef[] = [
   },
   {
     id: 'ottoni_eco_ardente', timbro: 'ottoni', slot: 'voice', show: { n: 2 },
-    reactions: [{ on: 'hit', source: 'voice', cond: { kinds: ['melee'] }, effects: [{ do: 'status', status: 'burn', stacks: 2 }] }],
+    reactions: [{ on: 'hit', source: 'voice', cond: { kinds: ['weapon'] }, effects: [{ do: 'status', status: 'burn', stacks: 2 }] }],
   },
   {
     id: 'ottoni_fanfara', timbro: 'ottoni', slot: 'chord', show: { n: 4 },
@@ -58,7 +58,7 @@ export const BOONS: BoonDef[] = [
   // Organo: fulmine e Carica.
   {
     id: 'organo_registro', timbro: 'organo', slot: 'attack', show: { n: 1 },
-    reactions: [{ on: 'hit', source: 'player', cond: { kinds: ['melee'] }, effects: [{ do: 'status', status: 'charge', stacks: 1 }] }],
+    reactions: [{ on: 'hit', source: 'player', cond: { kinds: ['weapon'] }, effects: [{ do: 'status', status: 'charge', stacks: 1 }] }],
   },
   {
     id: 'organo_pedaliera', timbro: 'organo', slot: 'dash', show: { d: 12 }, fixed: { j: 3 },
@@ -66,7 +66,7 @@ export const BOONS: BoonDef[] = [
   },
   {
     id: 'organo_canne_d_eco', timbro: 'organo', slot: 'voice', show: { n: 1 },
-    reactions: [{ on: 'hit', source: 'voice', cond: { kinds: ['melee'] }, effects: [{ do: 'status', status: 'charge', stacks: 1 }] }],
+    reactions: [{ on: 'hit', source: 'voice', cond: { kinds: ['weapon'] }, effects: [{ do: 'status', status: 'charge', stacks: 1 }] }],
   },
   {
     id: 'organo_tutti', timbro: 'organo', slot: 'chord', show: { d: 16 }, fixed: { j: 4 },
