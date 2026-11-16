@@ -66,6 +66,8 @@ export const it: Record<string, string> = {
   'hud.stress': 'STRESS TEST',
   'hud.sold': 'VENDUTO',
   'hud.boss.organaro': 'ORGANARO ANNEGATO',
+  'hud.boss.sagrestano': 'SAGRESTANO ZUPPO',
+  'hud.boss.cantoria': 'CANTORIA SOMMERSA',
   'banner.clear': 'STANZA LIBERA',
   'banner.chord': 'ACCORDO!',
   'banner.onbeat': 'A TEMPO!',
@@ -75,7 +77,6 @@ export const it: Record<string, string> = {
   'banner.victory': 'CANONE COMPIUTO',
   'banner.shop': 'BOTTEGA',
   'banner.fountain': 'FONTE',
-  'banner.boss': 'ORGANARO ANNEGATO',
 
   'weapon.diapason': 'Diapason',
   'banner.parry': 'PARATA!',
@@ -95,6 +96,8 @@ export const it: Record<string, string> = {
   'enemy.mantice': 'Mantice',
   'enemy.risacca': 'Risacca',
   'boss.organaro': 'L’Organaro Annegato',
+  'boss.sagrestano': 'Il Sagrestano Zuppo',
+  'boss.cantoria': 'La Cantoria Sommersa',
 
   'relic.colofonia.name': 'Colofonia',
   'relic.colofonia.desc': 'Infliggi il 15% di danno in più.',

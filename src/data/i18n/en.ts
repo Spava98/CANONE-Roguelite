@@ -63,6 +63,8 @@ export const en: Record<string, string> = {
   'hud.stress': 'STRESS TEST',
   'hud.sold': 'SOLD',
   'hud.boss.organaro': 'THE DROWNED ORGANIST',
+  'hud.boss.sagrestano': 'THE SODDEN SEXTON',
+  'hud.boss.cantoria': 'THE SUNKEN CHOIR',
   'banner.clear': 'ROOM CLEARED',
   'banner.chord': 'CHORD!',
   'banner.onbeat': 'ON BEAT!',
@@ -72,7 +74,6 @@ export const en: Record<string, string> = {
   'banner.victory': 'CANON COMPLETE',
   'banner.shop': 'WORKSHOP',
   'banner.fountain': 'FONT',
-  'banner.boss': 'THE DROWNED ORGANIST',
 
   'weapon.diapason': 'Tuning Fork',
   'banner.parry': 'PARRY!',
@@ -92,6 +93,8 @@ export const en: Record<string, string> = {
   'enemy.mantice': 'Bellows',
   'enemy.risacca': 'Undertow',
   'boss.organaro': 'The Drowned Organist',
+  'boss.sagrestano': 'The Sodden Sexton',
+  'boss.cantoria': 'The Sunken Choir',
 
   'relic.colofonia.name': 'Rosin',
   'relic.colofonia.desc': 'Deal 15% more damage.',

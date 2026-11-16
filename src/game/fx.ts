@@ -1,3 +1,4 @@
+import { BOSSES } from '../data/bosses';
 import { Rng } from '../engine/rng';
 import type { AudioEngine } from '../engine/audio';
 import { SFX } from '../data/sfx';
@@ -357,7 +358,7 @@ export class Fx {
           this.fade = 1;
           if (ev.kind === 'shop') this.setBanner(t('banner.shop'), 1.4, '#ffd27a');
           else if (ev.kind === 'fountain') this.setBanner(t('banner.fountain'), 1.4, '#6fd6ff');
-          else if (ev.kind === 'boss') this.setBanner(t('banner.boss'), 2.2, '#7fb0ff');
+          else if ((ev.kind === 'boss' || ev.kind === 'miniboss') && w.boss?.boss) this.setBanner(t(BOSSES[w.boss.boss.id].hudKey), 2.2, ev.kind === 'boss' ? '#7fb0ff' : '#c89aff');
           break;
         case 'roomClear':
           this.slowmo = T.slowmoSeconds;
@@ -413,7 +414,7 @@ export class Fx {
           this.slowmo = 1.1;
           this.flash('#6fd6ff', 0.5);
           this.addTrauma(1);
-          this.setBanner(t('banner.phase2'), 2.2, '#6fd6ff');
+          if (ev.banner) this.setBanner(t(ev.banner), 2.2, '#6fd6ff');
           for (let i = 0; i < 3; i++) this.rings.push({ x: ev.x, y: ev.y, r0: 10, r1: 120 + i * 60, life: 0.6 + i * 0.2, max: 0.6 + i * 0.2, color: '#6fd6ff' });
           audio.play(SFX.bossPhase);
           break;

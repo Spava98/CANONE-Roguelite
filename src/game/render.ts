@@ -1,3 +1,4 @@
+import { ap } from './sim/boss';
 import { Renderer, VIEW_H, VIEW_W, makeCanvas } from '../engine/renderer';
 import { buildSprite, tinted, type Sprite } from '../engine/sprites';
 import { drawText, drawTextShadow } from '../engine/font';
@@ -192,6 +193,7 @@ function nodeIcon(n: MapNode): { icon: string; color: string } {
   if (n.kind === 'shop') return { icon: 'shop', color: '#ffd27a' };
   if (n.kind === 'fountain') return { icon: 'fountain', color: '#6fd6ff' };
   if (n.kind === 'boss') return { icon: 'boss', color: '#ff5a7a' };
+  if (n.kind === 'miniboss') return { icon: 'boss', color: '#c89aff' };
   if (n.kind === 'event') return { icon: 'event', color: '#c8d0ff' };
   switch (n.reward) {
     case 'relic': return { icon: 'relic', color: '#ffcf5c' };
@@ -596,29 +598,42 @@ export class GameView {
   private drawBossTelegraph(c: CanvasRenderingContext2D, w: World, e: Enemy, ex: number, ey: number): void {
     const b = e.boss!;
     if (!b.attack || e.state !== 'windup') return;
-    const A = BOSSES.organaro.attacks[b.attack];
-    const k = clamp(b.at / A.windup, 0, 1);
+    const A = BOSSES[b.id].attacks[b.attack];
+    const wind = A.verb === 'charge' && b.rep > 0 ? ap(A, 'gap') : A.windup;
+    const k = clamp(b.at / wind, 0, 1);
     c.lineWidth = 1;
-    if (b.attack === 'accordo') {
-      const n = b.phase === 2 ? A.bullets2 : A.bullets;
+    if (A.verb === 'charge') {
+      const len = (ap(A, 'speed') * ap(A, 'ticks')) / 60;
+      c.strokeStyle = `rgba(255,80,110,${0.14 + 0.3 * k})`;
+      c.lineWidth = e.def.radius * 2;
+      c.beginPath();
+      c.moveTo(ex, ey);
+      c.lineTo(ex + b.aimX * len * k, ey + b.aimY * len * k);
+      c.stroke();
+      c.lineWidth = 1;
+    } else if (A.verb === 'fan') {
+      const n = ap(A, 'bullets');
+      const spread = ap(A, 'spread');
       const base = Math.atan2(b.aimY, b.aimX);
       c.strokeStyle = `rgba(255,90,122,${0.15 + 0.6 * k})`;
       c.beginPath();
       for (let i = 0; i < n; i++) {
-        const a = base - A.spread / 2 + (i / (n - 1)) * A.spread;
+        const a = base - spread / 2 + (i / (n - 1)) * spread;
         c.moveTo(ex, ey);
         c.lineTo(ex + Math.cos(a) * 90 * k, ey + Math.sin(a) * 90 * k);
       }
       c.stroke();
-    } else if (b.attack === 'toccata') {
+    } else if (A.verb === 'spiral') {
       c.strokeStyle = `rgba(255,90,122,${0.2 + 0.6 * k})`;
       c.beginPath();
-      for (const a of [b.angle, b.angle + Math.PI]) {
+      const arms = Math.max(1, ap(A, 'arms'));
+      for (let i = 0; i < arms; i++) {
+        const a = b.angle + (i / arms) * TAU;
         c.moveTo(ex, ey);
         c.lineTo(ex + Math.cos(a) * 120, ey + Math.sin(a) * 120);
       }
       c.stroke();
-    } else if (b.attack === 'risucchio') {
+    } else if (A.verb === 'pull') {
       c.strokeStyle = 'rgba(160,220,255,0.35)';
       c.beginPath();
       for (let i = 0; i < 12; i++) {
@@ -1302,15 +1317,16 @@ export class GameView {
     if (boss && !boss.dead) {
       const bwid = 200;
       const x0 = VIEW_W / 2 - bwid / 2;
-      drawTextShadow(c, t(BOSSES.organaro.hudKey), VIEW_W / 2, 2, '#c8d8ff', 1, 1);
+      const bdef = BOSSES[boss.boss?.id ?? 'organaro'];
+      drawTextShadow(c, t(bdef.hudKey), VIEW_W / 2, 2, '#c8d8ff', 1, 1);
       c.fillStyle = '#05060c';
       c.fillRect(x0 - 2, 9, bwid + 4, 6);
       c.fillStyle = '#1a2440';
       c.fillRect(x0, 10, bwid, 4);
-      c.fillStyle = boss.boss?.phase === 2 ? '#6fd6ff' : '#7fb0ff';
+      c.fillStyle = (boss.boss?.phase ?? 1) > 1 ? '#6fd6ff' : bdef.mini ? '#c89aff' : '#7fb0ff';
       c.fillRect(x0, 10, Math.round(bwid * clamp(boss.hp / boss.maxHp, 0, 1)), 4);
       c.fillStyle = '#f1e6c0';
-      c.fillRect(Math.round(x0 + bwid * BOSSES.organaro.phase2At), 9, 1, 6);
+      for (const ph of bdef.phases.slice(1)) c.fillRect(Math.round(x0 + bwid * ph.at), 9, 1, 6);
     }
 
     // Metronomo in basso al centro.

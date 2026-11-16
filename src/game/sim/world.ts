@@ -463,7 +463,10 @@ export class World {
         this.cleared = true;
         break;
       case 'boss':
-        this.spawnBoss();
+        this.spawnBoss(node.boss ?? this.biome.bosses[0]);
+        break;
+      case 'miniboss':
+        this.spawnBoss(node.boss ?? this.biome.minibosses[0]);
         break;
     }
     this.offerLog.push(`room:${this.biome.id}:${node.id}:${node.kind}:${node.reward}`);
@@ -479,12 +482,13 @@ export class World {
     fire(this, 'roomEnter', { x: p.x, y: p.y, target: null, src: -1, depth: 0 });
   }
 
-  private spawnBoss(): void {
-    const def = BOSSES.organaro;
+  private spawnBoss(id: string): void {
+    const def = BOSSES[id];
     const e = createEnemy(this, def.enemy, CENTER.x, 92, 0);
-    // Lo stesso boss, nei biomi successivi (finché non hanno i propri), è più resistente.
-    e.maxHp = e.hp = Math.round(e.hp * (1 + 0.35 * this.biomeIndex));
-    e.boss = createBossState();
+    // Un boss incontrato in un bioma più avanzato del suo è più resistente.
+    const home = BIOMES.findIndex((b) => b.id === def.biome);
+    e.maxHp = e.hp = Math.round(e.hp * (1 + 0.35 * Math.max(0, this.biomeIndex - home)));
+    e.boss = createBossState(id);
     this.enemies.push(e);
     this.boss = e;
     this.emit({ type: 'spawn', x: e.x, y: e.y });
@@ -564,7 +568,7 @@ export class World {
   private spawnReward(): void {
     const node = this.node;
     // Stanze élite e segrete: reliquie almeno rare e il doppio di Note e cure.
-    const better = node.elite || node.kind === 'secret';
+    const better = node.elite || node.kind === 'secret' || node.kind === 'miniboss';
     const mult = better ? 2 : 1;
     if (node.kind === 'secret') {
       const first = this.rewardPos;
@@ -817,11 +821,14 @@ export class World {
   }
 
   /** Chiamata alla morte del boss: si chiude la stanza e, dopo un istante, si passa al bioma successivo o la run è vinta. */
-  onBossDeath(): void {
-    for (const e of this.enemies) if (!e.boss) e.dead = true;
+  onBossDeath(boss: Enemy): void {
+    for (const e of this.enemies) if (e !== boss) e.dead = true;
     for (const pr of this.projectiles) if (!pr.friendly) pr.dead = true;
+    this.spawns.length = 0;
     clearHazards(this);
     clearWaves(this);
+    // Mini-boss: la stanza si chiude come le altre (ricompensa compresa) al prossimo aggiornamento.
+    if (boss.boss && BOSSES[boss.boss.id].mini) return;
     this.waveEvery = 0;
     this.cleared = true;
     this.roomsCleared++;

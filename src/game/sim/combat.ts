@@ -107,7 +107,7 @@ function killEnemy(w: World, e: Enemy, src: number, depth: number): void {
       }
     }
   }
-  if (e.boss) w.onBossDeath();
+  if (e.boss) w.onBossDeath(e);
   fire(w, 'kill', { x: e.x, y: e.y, target: e, src, depth });
 }
 

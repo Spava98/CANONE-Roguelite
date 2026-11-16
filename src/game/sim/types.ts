@@ -293,7 +293,7 @@ export type SimEvent =
   | { type: 'submerge'; x: number; y: number }
   | { type: 'emerge'; x: number; y: number }
   | { type: 'summon'; x: number; y: number }
-  | { type: 'bossPhase'; phase: number; x: number; y: number }
+  | { type: 'bossPhase'; phase: number; x: number; y: number; banner: string | null }
   | { type: 'victory' }
   | { type: 'biome'; biome: string }
   | { type: 'charged'; x: number; y: number };

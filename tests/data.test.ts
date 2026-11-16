@@ -3,7 +3,8 @@ import { TABLES } from '../src/data/i18n';
 import { ALL_RELICS, DISSONANCES, FUSIONS, FUSION_RELICS, RELICS, RELIC_BY_ID } from '../src/data/relics';
 import { BOONS, TIMBRO_IDS } from '../src/data/boons';
 import { ENEMIES } from '../src/data/enemies';
-import { BOSSES } from '../src/data/bosses';
+import { BOSSES, BOSS_VERBS } from '../src/data/bosses';
+import { BIOMES } from '../src/data/biomes';
 import { ROOMS, COMBAT_ROOMS } from '../src/data/rooms';
 import { STATUSES } from '../src/data/statuses';
 import type { EffectDef } from '../src/game/effects/types';
@@ -123,12 +124,32 @@ describe('nemici, boss e stanze', () => {
     }
   });
 
-  it('ogni attacco del boss ha un telegrafo di almeno 350 ms', () => {
+  it('ogni attacco del boss usa un verbo noto e ha un telegrafo di almeno 350 ms', () => {
     for (const b of Object.values(BOSSES)) {
-      for (const id of [...b.phase1, ...b.phase2]) {
-        expect(b.attacks[id], id).toBeDefined();
-        expect(b.attacks[id].windup, id).toBeGreaterThanOrEqual(TELEGRAPH_MIN_TICKS);
+      for (const ph of b.phases) {
+        for (const id of ph.attacks) {
+          expect(b.attacks[id], `${b.id}.${id}`).toBeDefined();
+          expect(BOSS_VERBS).toContain(b.attacks[id].verb);
+          expect(b.attacks[id].windup, `${b.id}.${id}`).toBeGreaterThanOrEqual(TELEGRAPH_MIN_TICKS);
+          if (b.attacks[id].verb === 'charge') expect(b.attacks[id].gap as number, `${b.id}.${id}`).toBeGreaterThanOrEqual(TELEGRAPH_MIN_TICKS);
+        }
       }
+      for (const id of Object.keys(b.attacks)) expect(b.phases.some((ph) => ph.attacks.includes(id)), `${b.id}.${id} inutilizzato`).toBe(true);
+    }
+  });
+
+  it('le fasi dei boss partono da piena vita e scendono; evocazioni e biomi esistono', () => {
+    for (const b of Object.values(BOSSES)) {
+      expect(b.phases[0].at, b.id).toBe(1);
+      for (let i = 1; i < b.phases.length; i++) expect(b.phases[i].at, b.id).toBeLessThan(b.phases[i - 1].at);
+      for (const s of b.summons ?? []) expect(ENEMIES[s], s).toBeDefined();
+      const needsSummons = Object.values(b.attacks).some((a) => a.verb === 'summon') || b.phases.some((ph) => ph.enter?.includes('summon'));
+      if (needsSummons) expect(b.summons?.length ?? 0, b.id).toBeGreaterThan(0);
+      expect(BIOMES.some((bi) => bi.id === b.biome), b.id).toBe(true);
+    }
+    for (const bi of BIOMES) {
+      for (const id of bi.bosses) expect(BOSSES[id] && !BOSSES[id].mini, `${bi.id}:${id}`).toBe(true);
+      for (const id of bi.minibosses) expect(BOSSES[id]?.mini, `${bi.id}:${id}`).toBe(true);
     }
   });
 

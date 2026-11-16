@@ -3,7 +3,7 @@ import { TIMBRO_IDS, type TimbroId } from '../../data/boons';
 import { BIOMES, type BiomeDef } from '../../data/biomes';
 import { EVENTS } from '../../data/events';
 
-export type NodeKind = 'start' | 'combat' | 'shop' | 'fountain' | 'boss' | 'event' | 'secret';
+export type NodeKind = 'start' | 'combat' | 'shop' | 'fountain' | 'boss' | 'miniboss' | 'event' | 'secret';
 export type RewardKind = 'relic' | 'boon' | 'notes' | 'heal' | 'partitura' | 'none';
 
 /** Una stanza della mappa. Il contenuto (ondate, ricompense) dipende solo dal suo `seed`. */
@@ -27,6 +27,8 @@ export interface MapNode {
   event: string | null;
   /** Stanza segreta nascosta dietro una crepa (-1 se non c'è). */
   secretId: number;
+  /** Boss o mini-boss della stanza. */
+  boss: string | null;
 }
 
 /**
@@ -77,7 +79,7 @@ export function generateMap(seed: string, biome: BiomeDef = BIOMES[0]): BiomeMap
       timbro: reward === 'boon' ? rng.pick(TIMBRO_IDS) : null,
       template, mirror: rng.chance(0.5), seed: rng.nextU32(), fountain: false,
       cursed: kind === 'combat' && layer >= 2 && reward !== 'heal' && rng.chance(0.18),
-      elite: false, event: null, secretId: -1,
+      elite: false, event: null, secretId: -1, boss: null,
     };
     n.elite = kind === 'combat' && !n.cursed && layer >= 3 && rng.chance(0.2);
     nodes.push(n);
@@ -89,6 +91,11 @@ export function generateMap(seed: string, biome: BiomeDef = BIOMES[0]): BiomeMap
     if (l === count - 1) {
       const n = mk(l, 'shop', 'none', 'anticamera');
       n.fountain = true;
+      layers.push([n]);
+    } else if (l === rest - 1 && count >= 5 && biome.minibosses.length > 0) {
+      // Mini-boss a metà bioma, subito prima del riposo.
+      const n = mk(l, 'miniboss', 'relic', 'boss');
+      n.boss = rng.pick(biome.minibosses);
       layers.push([n]);
     } else if (l === rest && count >= 5) {
       layers.push([mk(l, 'shop', 'none', 'bottega'), mk(l, 'fountain', 'none', 'fonte')]);
@@ -116,7 +123,7 @@ export function generateMap(seed: string, biome: BiomeDef = BIOMES[0]): BiomeMap
         if (host) {
           const sec: MapNode = {
             id: nodes.length, layer: l, kind: 'secret', reward: 'relic', timbro: null, template: 'segreta',
-            mirror: false, seed: rng.nextU32(), fountain: false, cursed: false, elite: false, event: null, secretId: -1,
+            mirror: false, seed: rng.nextU32(), fountain: false, cursed: false, elite: false, event: null, secretId: -1, boss: null,
           };
           nodes.push(sec);
           host.secretId = sec.id;
@@ -125,13 +132,15 @@ export function generateMap(seed: string, biome: BiomeDef = BIOMES[0]): BiomeMap
       layers.push(layer);
     }
   }
-  layers.push([mk(count, 'boss', 'none', 'boss')]);
+  const bossNode = mk(count, 'boss', 'none', 'boss');
+  bossNode.boss = rng.pick(biome.bosses);
+  layers.push([bossNode]);
   return { seed, biome: biome.id, layers, nodes };
 }
 
 /** Impronta della mappa per i test di riproducibilità. */
 export function mapHash(m: BiomeMap): string {
   return m.layers
-    .map((l) => l.map((n) => `${n.id}.${n.kind}.${n.reward}.${n.timbro ?? '-'}.${n.template}.${n.mirror ? 1 : 0}.${n.seed}.${n.fountain ? 1 : 0}.${n.cursed ? 1 : 0}.${n.elite ? 1 : 0}.${n.event ?? '-'}.${n.secretId}`).join(','))
+    .map((l) => l.map((n) => `${n.id}.${n.kind}.${n.reward}.${n.timbro ?? '-'}.${n.template}.${n.mirror ? 1 : 0}.${n.seed}.${n.fountain ? 1 : 0}.${n.cursed ? 1 : 0}.${n.elite ? 1 : 0}.${n.event ?? '-'}.${n.secretId}.${n.boss ?? '-'}`).join(','))
     .join('|');
 }
