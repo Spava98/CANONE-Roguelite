@@ -2,7 +2,7 @@ import { Renderer } from './engine/renderer';
 import { Input, PAD } from './engine/input';
 import { AudioEngine } from './engine/audio';
 import { Rng, randomSeed } from './engine/rng';
-import { getLang, setLang } from './data/i18n';
+import { getLang, setLang, t } from './data/i18n';
 import { T } from './game/tuning';
 import { World } from './game/sim/world';
 import { MAX_VOICES } from './game/sim/types';
@@ -103,7 +103,7 @@ function endRun(o: 'victory' | 'dead' | 'abandon'): void {
 }
 
 function setPaused(on: boolean): void {
-  if (on && mode === 'play' && world.phase !== 'choice') {
+  if (on && mode === 'play' && world.phase !== 'choice' && world.phase !== 'event') {
     mode = 'pause';
     ui.showPause(world);
   } else if (!on && mode === 'pause') {
@@ -123,6 +123,7 @@ function refreshOverlay(): void {
   else if (mode === 'pause') ui.showPause(world);
   else if (mode === 'summary') ui.showSummary(world, outcome);
   else if (ui.view === 'choice') ui.showChoice(world, pick);
+  else if (ui.view === 'event') ui.showEvent(world, pick);
 }
 
 /** Eventi della simulazione che riguardano l'interfaccia HTML. */
@@ -131,6 +132,8 @@ function handleUiEvents(): void {
     if (ev.type === 'pickup' && ev.kind === 'relic' && ev.relic) {
       const r = relicText(ev.relic);
       ui.toast(r.name, r.desc, r.color);
+    } else if (ev.type === 'pickup' && ev.kind === 'score' && ev.relic) {
+      ui.toast(t(`partitura.${ev.relic}.name`), t(`partitura.${ev.relic}.desc`), '#9be7ff');
     } else if (ev.type === 'fusion') {
       const r = relicText(ev.into);
       ui.toast(r.name, r.desc, r.color);
@@ -186,7 +189,7 @@ window.addEventListener('keydown', (e) => {
   }
 
   // In gioco.
-  if (ui.view === 'choice') {
+  if (ui.view === 'choice' || ui.view === 'event') {
     const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
     if (n >= 0) pick(n);
     else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') ui.highlight(ui.selected - 1);
@@ -232,7 +235,7 @@ function handlePad(): void {
     if (has(PAD.A)) startRun(world.seed, world.weapon.id);
     else if (has(PAD.Y)) startRun('');
     else if (has(PAD.START)) showTitle();
-  } else if (ui.view === 'choice') {
+  } else if (ui.view === 'choice' || ui.view === 'event') {
     if (has(PAD.UP) || has(PAD.LEFT)) ui.highlight(ui.selected - 1);
     if (has(PAD.DOWN) || has(PAD.RIGHT)) ui.highlight(ui.selected + 1);
     if (has(PAD.A)) pick(ui.selected);
@@ -251,7 +254,8 @@ function frame(now: number): void {
 
   if (mode === 'play') {
     if (world.phase === 'choice' && ui.view !== 'choice') ui.showChoice(world, pick);
-    else if (world.phase !== 'choice' && ui.view === 'choice') ui.hide();
+    else if (world.phase === 'event' && ui.view !== 'event') ui.showEvent(world, pick);
+    else if (world.phase !== 'choice' && world.phase !== 'event' && (ui.view === 'choice' || ui.view === 'event')) ui.hide();
     acc += dt * (fx.slowmo > 0 ? T.slowmoScale : 1);
     let steps = 0;
     while (acc >= STEP && steps < MAX_STEPS_PER_FRAME) {

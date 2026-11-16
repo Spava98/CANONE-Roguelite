@@ -1,11 +1,11 @@
 import { Rng, makeStreams, type RngStreams } from '../../engine/rng';
-import { ENEMIES, type EnemyDef } from '../../data/enemies';
+import { ENEMIES } from '../../data/enemies';
 import { WEAPONS, type WeaponDef, type WeaponId } from '../../data/weapons';
 import { BOSSES } from '../../data/bosses';
 import { ECONOMY } from '../../data/economy';
 import { DIFFICULTY } from '../../data/difficulty';
 import { RELIC_BY_ID } from '../../data/relics';
-import { TIMBRO_IDS, type TimbroId } from '../../data/boons';
+import { TIMBRO_IDS, type BoonRarity, type TimbroId } from '../../data/boons';
 import { T } from '../tuning';
 import { clamp } from '../../engine/math';
 import { Recorder, createVoice, updateVoices, type Voice } from '../echo/echo';
@@ -14,7 +14,10 @@ import { fire, runEffects, type ActiveSource } from '../effects/bus';
 import type { EffectDef, Flag } from '../effects/types';
 import { generateMap, type BiomeMap, type MapNode } from '../run/map';
 import { buildLayout } from '../run/layout';
-import { planEnemyWaves } from '../run/director';
+import { planEnemyWaves, type WaveEntry } from '../run/director';
+import { applyOutcomes, eventOptionValid, payCost, pickPartitura } from '../run/events';
+import { EVENT_BY_ID, type EventDef, type Outcome } from '../../data/events';
+import { PARTITURA_BY_ID, type BuffKind } from '../../data/partiture';
 import { applyBoon, applyFusions, boonOptions, pickDissonance, pickRelic, rebuildSources } from '../run/inventory';
 import { addNotes, addShot, healPlayer, hitEnemy, hurtPlayer } from './combat';
 import { createWeaponState } from '../weapons';
@@ -25,13 +28,13 @@ import { clearHazards, clearWaves, currentAt, updateDelayed, updateHazards, upda
 import { createBossState } from './boss';
 import {
   ARENA, CENTER, ENTRY, MAX_VOICES, PLAYER_R,
-  type Bell, type Choice, type Current, type Zone, type Delayed, type Door, type Enemy, type Fountain, type Hazard, type InputFrame,
+  type Bell, type Choice, type Crack, type Current, type Zone, type Delayed, type Door, type Enemy, type Fountain, type Hazard, type InputFrame,
   type Obstacle, type OwnedBoon, type Pedestal, type PendingSpawn, type Pickup, type Player, type Pool,
   type Projectile, type SimEvent, type Wave,
 } from './types';
 
 export type WorldMode = 'run' | 'sandbox';
-export type Phase = 'room' | 'choice' | 'victory' | 'dead';
+export type Phase = 'room' | 'choice' | 'event' | 'victory' | 'dead';
 
 export interface WorldOptions {
   /** Voci di partenza (prima di reliquie e doni). */
@@ -91,7 +94,7 @@ export class World {
   /** RNG della stanza (ondate, onde) e del bottino della stanza: dipendono solo dal seed della stanza. */
   roomRng: Rng;
   lootRng: Rng;
-  roomWaves: EnemyDef[][] = [];
+  roomWaves: WaveEntry[][] = [];
   roomWaveIdx = 0;
   roomWaveTimer = 0;
   cleared = true;
@@ -108,6 +111,17 @@ export class World {
   dashStrike: { damage: number; effects: EffectDef[]; power: number } | null = null;
   baseVoices: number;
   choice: Choice | null = null;
+  /** Partitura nello slot e suoi effetti a tempo in corso. */
+  partitura: string | null = null;
+  buffs: { kind: BuffKind; t: number }[] = [];
+  extraVoices = 0;
+  /** Vita massima guadagnata o persa negli eventi. */
+  maxHpBonus = 0;
+  event: EventDef | null = null;
+  altar: { x: number; y: number; used: boolean } | null = null;
+  /** Ricompensa di un evento che chiede di combattere, data a stanza libera. */
+  fightReward: Outcome[] | null = null;
+  crack: Crack | null = null;
   boss: Enemy | null = null;
 
   nextId = 1;
@@ -164,18 +178,75 @@ export class World {
   /** Ricalcola le statistiche (dopo un cambio di inventario o del pannello di tuning). */
   refreshStats(): void {
     this.stats = computeStats(this.sources, this.baseVoices, this.timbri);
+    this.stats.maxHp = Math.max(10, this.stats.maxHp + this.maxHpBonus);
     const p = this.player;
     const delta = this.stats.maxHp - p.maxHp;
     p.maxHp = this.stats.maxHp;
     if (delta > 0) p.hp += delta;
     p.hp = Math.min(p.hp, p.maxHp);
-    this.setVoiceCount(this.stats.voices);
+    this.setVoiceCount(this.stats.voices + this.extraVoices);
+  }
+
+  hasBuff(kind: BuffKind): boolean {
+    for (const b of this.buffs) if (b.kind === kind) return true;
+    return false;
+  }
+
+  setPartitura(id: string): void {
+    this.partitura = id;
+    this.emit({ type: 'pickup', x: this.player.x, y: this.player.y, kind: 'score', relic: id, value: 0 });
+  }
+
+  /** Usa la Partitura se il Fiato basta. */
+  usePartitura(): void {
+    const id = this.partitura;
+    if (!id || this.phase !== 'room') return;
+    const def = PARTITURA_BY_ID[id];
+    const cost = def.cost * this.stats.partituraCost;
+    const p = this.player;
+    if (p.fiato < cost) {
+      this.emit({ type: 'denied', x: p.x, y: p.y - 10 });
+      return;
+    }
+    p.fiato -= cost;
+    if (this.flags.has('fiatoRefund')) p.fiato = Math.min(100, p.fiato + cost * 0.3);
+    if (def.effects) runEffects(this, def.effects, { x: p.x, y: p.y, target: null, src: -1, depth: 0 }, 1);
+    if (def.invulnBeats) p.invuln = Math.max(p.invuln, def.invulnBeats * T.beatTicks);
+    if (def.buff) {
+      const kind = def.buff.kind;
+      this.buffs = this.buffs.filter((b) => b.kind !== kind);
+      this.buffs.push({ kind, t: def.buff.beats * T.beatTicks });
+      if (kind === 'voice') {
+        this.extraVoices = 1;
+        this.setVoiceCount(this.stats.voices + 1);
+      }
+    }
+    this.emit({ type: 'partitura', id, x: p.x, y: p.y });
+  }
+
+  private updateBuffs(): void {
+    if (this.buffs.length === 0) return;
+    const ended: BuffKind[] = [];
+    this.buffs = this.buffs.filter((b) => {
+      if (--b.t > 0) return true;
+      ended.push(b.kind);
+      return false;
+    });
+    if (ended.includes('voice')) {
+      this.extraVoices = 0;
+      this.setVoiceCount(this.stats.voices);
+    }
   }
 
   step(inp: InputFrame): void {
     const p = this.player;
     if (this.phase === 'choice') {
       if (inp.choose >= 0) this.makeChoice(inp.choose);
+      this.snapInterp();
+      return;
+    }
+    if (this.phase === 'event') {
+      if (inp.choose >= 0) this.makeEventChoice(inp.choose);
       this.snapInterp();
       return;
     }
@@ -206,6 +277,8 @@ export class World {
     }
 
     for (const b of this.bells) if (b.ring > 0) b.ring--;
+    if (inp.partituraPressed) this.usePartitura();
+    this.updateBuffs();
     updatePlayer(this, inp);
     this.rec.write(this.tick, p);
     updateVoices(this);
@@ -301,6 +374,15 @@ export class World {
     this.bells = [];
     this.zones = [];
     this.freeze = 0;
+    this.event = null;
+    this.altar = null;
+    this.fightReward = null;
+    this.crack = null;
+    if (this.extraVoices > 0) {
+      this.extraVoices = 0;
+      this.setVoiceCount(this.stats.voices);
+    }
+    this.buffs = [];
     this.applyLayout(node.template, node.mirror);
 
     const p = this.player;
@@ -328,7 +410,20 @@ export class World {
     switch (node.kind) {
       case 'start':
       case 'combat':
-        this.roomWaves = planEnemyWaves(node.layer, this.roomRng);
+        this.roomWaves = planEnemyWaves(node.layer, this.roomRng, node.elite);
+        if (node.secretId >= 0) {
+          const side = this.roomRng.chance(0.5) ? -1 : 1;
+          this.crack = { x: side < 0 ? ARENA.x0 : ARENA.x1, y: this.roomRng.range(70, 210), side, open: false };
+        }
+        break;
+      case 'event':
+        this.event = EVENT_BY_ID[node.event ?? ''] ?? null;
+        this.altar = { x: this.rewardPos.x, y: this.rewardPos.y, used: false };
+        this.cleared = true;
+        break;
+      case 'secret':
+        this.cleared = true;
+        this.spawnReward();
         break;
       case 'shop':
         this.setupShop();
@@ -378,10 +473,10 @@ export class World {
     return { x, y };
   }
 
-  private spawnEnemyWave(defs: EnemyDef[]): void {
-    defs.forEach((def, i) => {
+  private spawnEnemyWave(entries: WaveEntry[]): void {
+    entries.forEach((en, i) => {
       const pt = this.randomSpawnPoint(this.roomRng);
-      this.spawns.push({ def, x: pt.x, y: pt.y, t: 40 + i * 4, depth: this.node.layer, parentId: 0 });
+      this.spawns.push({ def: en.def, x: pt.x, y: pt.y, t: 40 + i * 4, depth: this.node.layer, parentId: 0, elite: en.elite, hpMul: 1 });
     });
     this.roomWaveTimer = 0;
   }
@@ -420,6 +515,10 @@ export class World {
       this.emit({ type: 'fusion', into: f.into, from: f.from });
     }
     this.spawnReward();
+    if (this.fightReward) {
+      applyOutcomes(this, this.fightReward);
+      this.fightReward = null;
+    }
     if (this.node.cursed) {
       const first = this.rewardPos;
       this.rewardPos = this.freeSpot(first.x + 30, first.y);
@@ -434,9 +533,18 @@ export class World {
 
   private spawnReward(): void {
     const node = this.node;
+    // Stanze élite e segrete: reliquie almeno rare e il doppio di Note e cure.
+    const better = node.elite || node.kind === 'secret';
+    const mult = better ? 2 : 1;
+    if (node.kind === 'secret') {
+      const first = this.rewardPos;
+      this.rewardPos = this.freeSpot(first.x + 34, first.y);
+      this.addPickup('pile', ECONOMY.rewardNotesBase + ECONOMY.rewardNotesPerLayer * node.layer);
+      this.rewardPos = first;
+    }
     switch (node.reward) {
       case 'relic': {
-        const id = pickRelic(this, this.lootRng);
+        const id = pickRelic(this, this.lootRng, [], better ? (this.lootRng.chance(0.2) ? 'legendary' : 'rare') : undefined);
         if (id) {
           this.addPickup('relic', 0, id);
           this.offerLog.push(`relic:${id}`);
@@ -447,19 +555,25 @@ export class World {
         break;
       }
       case 'boon':
-        this.addPickup('boon', 0, null, node.timbro ?? 'ottoni');
+        this.addPickup('boon', better ? 1 : 0, null, node.timbro ?? 'ottoni');
         this.offerLog.push(`boon:${node.timbro}`);
         break;
       case 'notes': {
-        const v = ECONOMY.rewardNotesBase + ECONOMY.rewardNotesPerLayer * node.layer;
+        const v = (ECONOMY.rewardNotesBase + ECONOMY.rewardNotesPerLayer * node.layer) * mult;
         this.addPickup('pile', v);
         this.offerLog.push(`pile:${v}`);
         break;
       }
       case 'heal':
-        this.addPickup('heal', ECONOMY.rewardHeal);
+        this.addPickup('heal', ECONOMY.rewardHeal * mult);
         this.offerLog.push('heal');
         break;
+      case 'partitura': {
+        const id = pickPartitura(this);
+        this.addPickup('score', 0, id);
+        this.offerLog.push(`partitura:${id}`);
+        break;
+      }
       case 'none':
         break;
     }
@@ -520,6 +634,20 @@ export class World {
 
   private interact(): void {
     const p = this.player;
+    const al = this.altar;
+    if (al && !al.used && this.event && Math.hypot(p.x - al.x, p.y - al.y) < 22) {
+      al.used = true;
+      this.phase = 'event';
+      this.emit({ type: 'eventOpen' });
+      return;
+    }
+    const c = this.crack;
+    if (c && !c.open && this.cleared && Math.abs(p.x - c.x) < 22 && Math.abs(p.y - c.y) < 18) {
+      c.open = true;
+      this.offerLog.push('secret');
+      this.emit({ type: 'secretOpen', x: c.x, y: c.y });
+      return;
+    }
     for (const ped of this.pedestals) {
       if (ped.sold || Math.hypot(p.x - ped.x, p.y - ped.y) > 16) continue;
       if (this.notes < ped.price) {
@@ -552,8 +680,12 @@ export class World {
     this.emit({ type: 'pickup', x, y, kind: 'relic', relic: id, value: 0 });
   }
 
-  openChoice(timbro: TimbroId): void {
-    const options = boonOptions(this, timbro, this.lootRng);
+  /** Apre la scelta di un dono. `bump` alza la rarità delle opzioni (stanze élite, eventi). */
+  openChoice(timbro: TimbroId, bump = 0): void {
+    const tiers: BoonRarity[] = ['common', 'rare', 'epic'];
+    const options = boonOptions(this, timbro, this.lootRng).map((o) =>
+      bump > 0 && o.rarity !== 'duo' ? { ...o, rarity: tiers[Math.min(2, tiers.indexOf(o.rarity) + bump)] } : o,
+    );
     this.offerLog.push(`choice:${options.map((o) => `${o.id}/${o.rarity}/${o.level}`).join(',')}`);
     if (options.length === 0) {
       addNotes(this, 40);
@@ -562,6 +694,18 @@ export class World {
     this.choice = { timbro, options };
     this.phase = 'choice';
     this.emit({ type: 'choiceOpen' });
+  }
+
+  private makeEventChoice(i: number): void {
+    const ev = this.event;
+    if (!ev) return;
+    const opt = ev.options[i];
+    if (!opt || !eventOptionValid(this, opt)) return;
+    this.phase = 'room';
+    this.offerLog.push(`event:${ev.id}:${opt.id}`);
+    payCost(this, opt);
+    applyOutcomes(this, opt.outcomes);
+    this.emit({ type: 'eventDone', id: ev.id, option: opt.id });
   }
 
   private makeChoice(i: number): void {
@@ -608,7 +752,10 @@ export class World {
           break;
         case 'boon':
           this.emit({ type: 'pickup', x: pk.x, y: pk.y, kind: 'boon', relic: null, value: 0 });
-          this.openChoice(pk.timbro ?? 'ottoni');
+          this.openChoice(pk.timbro ?? 'ottoni', pk.value);
+          break;
+        case 'score':
+          if (pk.relic) this.setPartitura(pk.relic);
           break;
         case 'heal':
           this.emit({ type: 'pickup', x: pk.x, y: pk.y, kind: 'heal', relic: null, value: pk.value });
@@ -625,6 +772,11 @@ export class World {
   private checkDoors(): void {
     if (!this.cleared || this.phase !== 'room') return;
     const p = this.player;
+    const c = this.crack;
+    if (c && c.open && Math.abs(p.x - c.x) < PLAYER_R + 4 && Math.abs(p.y - c.y) < 12) {
+      this.enterNode(this.map.nodes[this.node.secretId]);
+      return;
+    }
     if (p.y > ARENA.y0 + PLAYER_R + 1.5) return;
     for (const d of this.doors) {
       if (Math.abs(p.x - d.x) < 12) {
@@ -767,7 +919,7 @@ export class World {
     for (let i = this.spawns.length - 1; i >= 0; i--) {
       const s = this.spawns[i];
       if (--s.t > 0) continue;
-      this.enemies.push(createEnemy(this, s.def, s.x, s.y, s.depth, s.parentId));
+      this.enemies.push(createEnemy(this, s.def, s.x, s.y, s.depth, s.parentId, s.elite, s.hpMul));
       this.emit({ type: 'spawn', x: s.x, y: s.y });
       this.spawns.splice(i, 1);
     }
@@ -816,6 +968,8 @@ export class World {
   debugClearRoom(): void {
     for (const e of this.enemies) {
       if (e.dead) continue;
+      e.under = false;
+      e.shield = 0;
       e.hp = 0;
       hitEnemy(this, e, { amount: 1, src: -1, dx: 0, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'effect', depth: 9 });
     }

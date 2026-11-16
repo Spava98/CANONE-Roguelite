@@ -98,6 +98,8 @@ export function updatePlayer(w: World, inp: InputFrame): void {
     p.vy = approach(p.vy, inp.moveY * speed, a);
   }
   impl.tick(w, p);
+  // Tremolo: l'arma va al doppio della velocità.
+  if (w.hasBuff('tremolo')) impl.tick(w, p);
 
   p.x += p.vx / 60;
   p.y += p.vy / 60;

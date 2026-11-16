@@ -34,14 +34,19 @@ export function rebuildSources(w: World): void {
   w.refreshStats();
 }
 
-/** Estrae una reliquia non posseduta. Le leggendarie diventano più probabili in profondità. */
-export function pickRelic(w: World, rng: Rng, exclude: readonly string[] = []): string | null {
+export { planEliteWave } from './director';
+
+/**
+ * Estrae una reliquia non posseduta. Le leggendarie diventano più probabili in profondità.
+ * Con `force` la rarità è fissata (eventi, stanze élite e segrete).
+ */
+export function pickRelic(w: World, rng: Rng, exclude: readonly string[] = [], force?: 'common' | 'rare' | 'legendary'): string | null {
   const avail = RELICS.filter((r) => !w.relics.includes(r.id) && !exclude.includes(r.id) && (!r.weapon || r.weapon === w.weapon.id));
   if (avail.length === 0) return null;
   const W = ECONOMY.relicWeights;
   const leg = W.legendary + W.legendaryPerLayer * w.node.layer;
   const roll = rng.next() * (W.common + W.rare + leg);
-  const rarity = roll < W.common ? 'common' : roll < W.common + W.rare ? 'rare' : 'legendary';
+  const rarity = force ?? (roll < W.common ? 'common' : roll < W.common + W.rare ? 'rare' : 'legendary');
   const list = avail.filter((r) => r.rarity === rarity);
   return rng.pick(list.length > 0 ? list : avail).id;
 }

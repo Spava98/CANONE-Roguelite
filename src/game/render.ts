@@ -9,6 +9,7 @@ import { RELIC_BY_ID, RELIC_RARITY_COLOR } from '../data/relics';
 import { BOON_BY_ID, TIMBRO_COLOR } from '../data/boons';
 import { BOSSES } from '../data/bosses';
 import { STATUSES, STATUS_IDS } from '../data/statuses';
+import { PARTITURA_BY_ID } from '../data/partiture';
 import { t } from '../data/i18n';
 import { T } from './tuning';
 import { ARENA, CENTER, type Actor, type Enemy, type Pedestal } from './sim/types';
@@ -32,6 +33,8 @@ const ICONS: Record<string, string[]> = {
   boss: ['.#####.', '#######', '##.#.##', '#######', '.#####.', '.#.#.#.', '.......'],
   reroll: ['..###..', '.#...#.', '#.....#', '#..#..#', '....###', '.#...#.', '..###..'],
   note: ['.##', '.#.', '.#.', '##.', '##.'],
+  score: ['#######', '#.....#', '#.###.#', '#.....#', '#.###.#', '#.....#', '#######'],
+  event: ['.#####.', '##...##', '.....##', '...###.', '...#...', '.......', '...#...'],
   flame: ['.#.', '##.', '###', '.#.'],
 };
 
@@ -180,11 +183,13 @@ function nodeIcon(n: MapNode): { icon: string; color: string } {
   if (n.kind === 'shop') return { icon: 'shop', color: '#ffd27a' };
   if (n.kind === 'fountain') return { icon: 'fountain', color: '#6fd6ff' };
   if (n.kind === 'boss') return { icon: 'boss', color: '#ff5a7a' };
+  if (n.kind === 'event') return { icon: 'event', color: '#c8d0ff' };
   switch (n.reward) {
     case 'relic': return { icon: 'relic', color: '#ffcf5c' };
     case 'boon': return { icon: 'boon', color: TIMBRO_COLOR[n.timbro ?? 'ottoni'] };
     case 'notes': return { icon: 'notes', color: '#ffd27a' };
     case 'heal': return { icon: 'heal', color: '#ff6b81' };
+    case 'partitura': return { icon: 'score', color: '#9be7ff' };
     default: return { icon: 'relic', color: '#8c95bd' };
   }
 }
@@ -387,6 +392,7 @@ export class GameView {
       c.globalAlpha = open ? 1 : 0.45;
       this.drawIcon(c, icon, color, x, 4);
       if (n.cursed) this.drawIcon(c, 'boss', '#b05cff', x + 10, 4);
+      if (n.elite) this.drawIcon(c, 'boss', '#ff5a5a', x - 10, 4);
       c.globalAlpha = 1;
     }
   }
@@ -651,6 +657,52 @@ export class GameView {
 
     for (const ped of w.pedestals) this.drawPedestal(c, w, ped, bob, key);
 
+    const al = w.altar;
+    if (al) {
+      const x = Math.round(al.x);
+      const y = Math.round(al.y);
+      c.fillStyle = '#080a14';
+      c.fillRect(x - 11, y - 6, 22, 14);
+      c.fillStyle = '#42548f';
+      c.fillRect(x - 10, y - 5, 20, 12);
+      c.fillStyle = '#5567a6';
+      c.fillRect(x - 10, y - 5, 20, 2);
+      if (!al.used) {
+        c.globalCompositeOperation = 'lighter';
+        c.globalAlpha = 0.6 + 0.3 * Math.sin(w.tick * 0.1);
+        c.drawImage(this.glowSoft, x - 20, y - 28);
+        c.globalAlpha = 1;
+        c.globalCompositeOperation = 'source-over';
+        this.drawIcon(c, 'event', '#c8d0ff', x, y - 13 + bob);
+        if (Math.hypot(p.x - al.x, p.y - al.y) < 22) this.drawPrompt(c, key, x, y - 24 + bob);
+      }
+    }
+
+    const cr = w.crack;
+    if (cr) {
+      const x = cr.side < 0 ? ARENA.x0 - 4 : ARENA.x1 + 4;
+      const y = Math.round(cr.y);
+      if (cr.open) {
+        c.fillStyle = '#05060c';
+        c.fillRect(x - 4, y - 9, 8, 18);
+        c.globalCompositeOperation = 'lighter';
+        c.globalAlpha = 0.5 + 0.3 * Math.sin(w.tick * 0.15);
+        c.drawImage(this.glowGold, x - 8, y - 8);
+        c.globalAlpha = 1;
+        c.globalCompositeOperation = 'source-over';
+      } else {
+        c.strokeStyle = '#05060c';
+        c.beginPath();
+        c.moveTo(x, y - 8);
+        c.lineTo(x - 2, y - 3);
+        c.lineTo(x + 1, y);
+        c.lineTo(x - 1, y + 4);
+        c.lineTo(x + 1, y + 8);
+        c.stroke();
+        if (w.cleared && Math.abs(p.x - cr.x) < 22 && Math.abs(p.y - cr.y) < 18) this.drawPrompt(c, key, cr.x - cr.side * 14, y - 10);
+      }
+    }
+
     for (const b of w.bells) {
       const x = Math.round(b.x);
       const y = Math.round(b.y);
@@ -716,6 +768,14 @@ export class GameView {
         case 'heal':
           this.drawIcon(c, 'heal', '#ff6b81', x, y + bob);
           break;
+        case 'score': {
+          const col = PARTITURA_BY_ID[pk.relic ?? '']?.color ?? '#9be7ff';
+          c.globalCompositeOperation = 'lighter';
+          c.drawImage(this.glowSoft, x - 20, y - 20 + bob);
+          c.globalCompositeOperation = 'source-over';
+          this.drawIcon(c, 'score', col, x, y + bob);
+          break;
+        }
       }
     }
   }
@@ -902,6 +962,11 @@ export class GameView {
     if (e.boss?.transition) img = (w.tick >> 2) % 2 ? tinted(sp, '#6fd6ff') : sp.img;
     if (e.flash > 0) img = sp.flash;
     const face = e.boss ? 1 : e.state === 'idle' ? (w.player.x >= e.x ? 1 : -1) : e.ax >= 0 ? 1 : -1;
+    if (e.elite) {
+      // Contorno nel colore dell'affisso.
+      const outline = tinted(sp, e.elite.color);
+      for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) this.blit(c, outline, x + ox, y + def.radius + oy, face, sx, sy);
+    }
     this.blit(c, img, x, y + def.radius, face, sx, sy);
 
     if (e.shield > 0) {
@@ -914,6 +979,7 @@ export class GameView {
     }
     if (e.boss) return;
     const top = Math.round(y + def.radius - sp.h - 3);
+    if (e.elite) drawTextShadow(c, t(`hud.elite.${e.elite.id}`), x, top - 14, e.elite.color, 1, 1);
     if (e.hp < e.maxHp) {
       const bw = Math.max(10, def.radius * 2 + 4);
       c.fillStyle = '#05060c';
@@ -1163,6 +1229,28 @@ export class GameView {
     c.fillRect(6, 13, 30, 4);
     c.fillStyle = ready ? '#6fd6ff' : '#2d5a78';
     c.fillRect(7, 14, Math.round(28 * (ready ? 1 : 1 - p.dashCd / Math.max(1, w.stats.dashCooldown))), 2);
+
+    // Fiato e Partitura.
+    c.fillStyle = '#05060c';
+    c.fillRect(6, 18, 30, 4);
+    c.fillStyle = '#1a2440';
+    c.fillRect(7, 19, 28, 2);
+    const part = w.partitura ? PARTITURA_BY_ID[w.partitura] : null;
+    const cost = part ? part.cost * w.stats.partituraCost : 100;
+    const scoreReady = part !== null && p.fiato >= cost;
+    c.fillStyle = scoreReady ? (w.tick >> 3) % 2 ? '#ffffff' : '#9be7ff' : '#4a86b0';
+    c.fillRect(7, 19, Math.round(28 * clamp(p.fiato / 100, 0, 1)), 2);
+    if (part) {
+      c.fillStyle = '#f1e6c0';
+      c.fillRect(7 + Math.round(28 * clamp(cost / 100, 0, 1)), 18, 1, 4);
+      this.drawIcon(c, 'score', part.color, 150, 7);
+      drawTextShadow(c, t(`hud.partitura.${part.id}`), 157, 5, scoreReady ? part.color : '#6b7299');
+      if (scoreReady) drawTextShadow(c, info.pad ? 'LB' : 'Q', 145, 13, '#ffffff', 1, 1);
+    }
+    for (const b of w.buffs) {
+      const kind = b.kind === 'damage' ? 'crescendo' : b.kind === 'unison' ? 'unisono' : b.kind === 'voice' ? 'coda' : 'tremolo';
+      drawTextShadow(c, t(`hud.partitura.${kind}`), VIEW_W / 2, 30, PARTITURA_BY_ID[kind].color, 1, 1);
+    }
 
     // Voci, Note, reliquie e doni.
     drawTextShadow(c, t('hud.voices'), 40, 13, '#8c95bd');

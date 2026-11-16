@@ -3,6 +3,7 @@ import type { Enemy, EnemyState } from './types';
 import { MAX_VOICES, PLAYER_R } from './types';
 import { ENEMIES, type EnemyDef } from '../../data/enemies';
 import { DIFFICULTY } from '../../data/difficulty';
+import { ELITE_BASE_HP, ELITE_BY_ID } from '../../data/elites';
 import { addHazard, currentAt } from './environment';
 import { addShot, collideArena, hitEnemy, hurtPlayer } from './combat';
 import { createStatusMap, isStunned } from './status';
@@ -13,8 +14,10 @@ import { TAU, clamp } from '../../engine/math';
 const NEVER = -99999;
 
 /** Crea un nemico. La vita cresce con la profondità (vedi DIFFICULTY). */
-export function createEnemy(w: World, def: EnemyDef, x: number, y: number, depth = 0, parentId = 0): Enemy {
-  const hp = Math.round(def.hp * (1 + DIFFICULTY.hpPerLayer * depth));
+export function createEnemy(w: World, def: EnemyDef, x: number, y: number, depth = 0, parentId = 0, eliteId: string | null = null, hpMul = 1): Enemy {
+  const elite = eliteId ? ELITE_BY_ID[eliteId] ?? null : null;
+  const eliteMul = elite ? ELITE_BASE_HP * elite.hpMul : 1;
+  const hp = Math.max(1, Math.round(def.hp * (1 + DIFFICULTY.hpPerLayer * depth) * eliteMul * hpMul));
   return {
     id: w.nextId++, def, x, y, px: x, py: y, vx: 0, vy: 0,
     hp, maxHp: hp, shield: 0, state: 'idle', t: 0, ax: 1, ay: 0,
@@ -22,7 +25,7 @@ export function createEnemy(w: World, def: EnemyDef, x: number, y: number, depth
     strafe: w.rng.combat.chance(0.5) ? 1 : -1, targetId: 0,
     lastHit: new Array(MAX_VOICES + 1).fill(NEVER), lastChord: NEVER,
     status: createStatusMap(), under: false, bounces: 0, children: 0,
-    parentId, summoned: parentId !== 0, boss: null, stuck: 0, lastReaction: NEVER, dead: false,
+    parentId, summoned: parentId !== 0, boss: null, stuck: 0, lastReaction: NEVER, elite, eliteT: 0, dead: false,
   };
 }
 
@@ -42,6 +45,28 @@ function trackAim(e: Enemy, nx: number, ny: number): void {
 
 const bossMove = { x: 0, y: 0 };
 
+/** Danno di un nemico, con l'affisso Furioso. */
+function edmg(e: Enemy): number {
+  return e.def.damage * (e.elite?.damageMul ?? 1);
+}
+
+/** Effetti continui degli affissi élite: scudo che si rigenera, cura degli alleati. */
+function updateElite(w: World, e: Enemy): void {
+  const el = e.elite!;
+  e.eliteT++;
+  if (el.shieldRegen && e.eliteT % el.shieldRegen.every === 0) {
+    e.shield = Math.max(e.shield, el.shieldRegen.amount);
+    w.emit({ type: 'shield', x: e.x, y: e.y, tx: e.x, ty: e.y });
+  }
+  if (el.heal && e.eliteT % el.heal.every === 0) {
+    for (const o of w.enemies) {
+      if (o.dead || o.boss || Math.hypot(o.x - e.x, o.y - e.y) > el.heal.range) continue;
+      o.hp = Math.min(o.maxHp, o.hp + o.maxHp * el.heal.frac);
+      if (o !== e) w.emit({ type: 'shield', x: e.x, y: e.y, tx: o.x, ty: o.y });
+    }
+  }
+}
+
 export function updateEnemies(w: World): void {
   const p = w.player;
   for (const e of w.enemies) {
@@ -49,7 +74,8 @@ export function updateEnemies(w: World): void {
     e.px = e.x;
     e.py = e.y;
     if (e.flash > 0) e.flash--;
-    if (e.cd > 0) e.cd--;
+    if (e.cd > 0) e.cd -= e.elite?.cooldownMul ? 1 / e.elite.cooldownMul : 1;
+    if (e.elite) updateElite(w, e);
     const def = e.def;
     const dx = p.x - e.x;
     const dy = p.y - e.y;
@@ -98,7 +124,7 @@ export function updateEnemies(w: World): void {
           mvx = e.ax * sp;
           mvy = e.ay * sp;
           if (!e.hitDone && dist < def.radius + PLAYER_R + 2) {
-            if (hurtPlayer(w, def.damage, e.ax, e.ay, e)) e.hitDone = true;
+            if (hurtPlayer(w, edmg(e), e.ax, e.ay, e)) e.hitDone = true;
           }
           if (e.t >= def.act) setState(e, 'recover');
         } else if (e.t >= def.recover) {
@@ -133,7 +159,7 @@ export function updateEnemies(w: World): void {
             const sp = def.projSpeed!;
             const sx = e.x + e.ax * 7;
             const sy = e.y + e.ay * 7;
-            addShot(w, { x: sx, y: sy, vx: e.ax * sp, vy: e.ay * sp, damage: def.damage });
+            addShot(w, { x: sx, y: sy, vx: e.ax * sp, vy: e.ay * sp, damage: edmg(e) });
             w.emit({ type: 'shoot', x: e.x, y: e.y });
           }
         } else if (e.state === 'act') {
@@ -156,7 +182,7 @@ export function updateEnemies(w: World): void {
           if (e.t >= def.windup) {
             setState(e, 'act');
             w.emit({ type: 'slam', x: e.x, y: e.y, r: def.slamRadius! });
-            if (dist < def.slamRadius! + PLAYER_R * 0.5) hurtPlayer(w, def.damage, nx, ny, e);
+            if (dist < def.slamRadius! + PLAYER_R * 0.5) hurtPlayer(w, edmg(e), nx, ny, e);
           }
         } else if (e.state === 'act') {
           if (e.t >= def.act) setState(e, 'recover');
@@ -233,7 +259,7 @@ export function updateEnemies(w: World): void {
             const child = ENEMIES[def.summon!];
             for (let i = 0; i < count; i++) {
               const a = (i / count) * TAU + w.rng.combat.range(0, 1);
-              w.spawns.push({ def: child, x: e.x + Math.cos(a) * 16, y: e.y + Math.sin(a) * 16, t: 10, depth: 0, parentId: e.id });
+              w.spawns.push({ def: child, x: e.x + Math.cos(a) * 16, y: e.y + Math.sin(a) * 16, t: 10, depth: 0, parentId: e.id, elite: null, hpMul: 1 });
               e.children++;
             }
             w.emit({ type: 'summon', x: e.x, y: e.y });
@@ -256,7 +282,7 @@ export function updateEnemies(w: World): void {
             setState(e, 'windup');
             e.ax = p.x;
             e.ay = p.y;
-            addHazard(w, 'emerge', p.x, p.y, def.emergeRadius!, def.windup, def.act, def.damage);
+            addHazard(w, 'emerge', p.x, p.y, def.emergeRadius!, def.windup, def.act, edmg(e));
           }
         } else if (e.state === 'windup') {
           const tx = e.ax - e.x;
@@ -293,8 +319,9 @@ export function updateEnemies(w: World): void {
         break;
     }
 
-    mvx *= w.stats.enemySpeed;
-    mvy *= w.stats.enemySpeed;
+    const speed = w.stats.enemySpeed * (e.elite?.speedMul ?? 1);
+    mvx *= speed;
+    mvy *= speed;
     if (!e.boss) {
       const c = currentAt(w, e.x, e.y);
       if (c) {

@@ -1,6 +1,8 @@
 import type { World } from '../game/sim/world';
 import { ARENA, NO_INPUT, PLAYER_R, type Enemy, type InputFrame } from '../game/sim/types';
 import { WEAPONS } from '../data/weapons';
+import { PARTITURA_BY_ID } from '../data/partiture';
+import { eventOptionValid } from '../game/run/events';
 
 /**
  * Bot di prova: combatte, raccoglie, compra e sceglie le porte. Legge solo lo stato del mondo,
@@ -251,6 +253,8 @@ function combat(w: World, pol: BotPolicy, out: InputFrame): void {
   }
   out.moveX = moveX;
   out.moveY = moveY;
+  // Partitura: appena il Fiato basta e ci sono nemici.
+  if (w.partitura && target && p.fiato >= PARTITURA_BY_ID[w.partitura].cost * w.stats.partituraCost) out.partituraPressed = true;
   // Col Diapason, quando può, para invece di scattare.
   const canParry = w.weapon.id === 'diapason' && p.ws.cd <= 0 && p.ws.act === null;
   if (dodgeNow && canParry) out.specialPressed = true;
@@ -289,6 +293,20 @@ function navigate(w: World, pol: BotPolicy, out: InputFrame): void {
       interact = Math.hypot(p.x - f.x, p.y - f.y) < 16;
     }
   }
+  // Altare degli eventi.
+  const al = w.altar;
+  if (tx < 0 && al && !al.used && w.event) {
+    tx = al.x;
+    ty = al.y;
+    interact = Math.hypot(p.x - al.x, p.y - al.y) < 18;
+  }
+  // Crepa nel muro: aprila e attraversala.
+  const c = w.crack;
+  if (tx < 0 && c) {
+    tx = c.x - c.side * (c.open ? -6 : 12);
+    ty = c.y;
+    interact = !c.open && Math.abs(p.x - c.x) < 20 && Math.abs(p.y - c.y) < 14;
+  }
   if (tx < 0 && w.doors.length > 0) {
     const i = Math.max(0, Math.min(w.doors.length - 1, pol.door(w)));
     tx = w.doors[i].x;
@@ -305,6 +323,10 @@ export function botInput(w: World, pol: BotPolicy = AGGRESSIVE): InputFrame {
   const out: InputFrame = { ...NO_INPUT };
   if (w.phase === 'choice') {
     out.choose = 0;
+    return out;
+  }
+  if (w.phase === 'event' && w.event) {
+    out.choose = Math.max(0, w.event.options.findIndex((o) => eventOptionValid(w, o)));
     return out;
   }
   if (w.phase !== 'room') return out;

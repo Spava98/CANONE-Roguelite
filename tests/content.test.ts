@@ -1,0 +1,194 @@
+import { describe, expect, it } from 'vitest';
+import { World } from '../src/game/sim/world';
+import { NO_INPUT, type InputFrame } from '../src/game/sim/types';
+import { createEnemy } from '../src/game/sim/enemies';
+import { hitEnemy } from '../src/game/sim/combat';
+import { ENEMIES } from '../src/data/enemies';
+import { EVENTS, EVENT_BY_ID } from '../src/data/events';
+import { ELITES } from '../src/data/elites';
+import { PARTITURE } from '../src/data/partiture';
+import { TABLES } from '../src/data/i18n';
+import { T } from '../src/game/tuning';
+
+function sandbox(): World {
+  const w = new World('CONTENUTI', { mode: 'sandbox' });
+  w.player.invuln = 1e9;
+  return w;
+}
+
+function idle(w: World, ticks: number, inp: Partial<InputFrame> = {}): void {
+  for (let i = 0; i < ticks; i++) {
+    w.player.invuln = 1e9;
+    w.step({ ...NO_INPUT, ...inp });
+  }
+}
+
+const kill = (w: World, e: ReturnType<typeof createEnemy>) =>
+  hitEnemy(w, e, { amount: 1e6, src: -1, dx: 0, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'effect', depth: 0 });
+
+describe('Partiture', () => {
+  it('si pagano col Fiato e senza Fiato non partono', () => {
+    const w = sandbox();
+    w.setPartitura('fortissimo');
+    const e = createEnemy(w, { ...ENEMIES.basso, hp: 1000, speed: 0, range: 0 }, w.player.x + 30, w.player.y);
+    w.enemies.push(e);
+    w.player.fiato = 20;
+    idle(w, 1, { partituraPressed: true });
+    expect(e.hp).toBe(e.maxHp);
+    w.player.fiato = 100;
+    idle(w, 1, { partituraPressed: true });
+    expect(e.hp).toBeLessThan(e.maxHp);
+    expect(w.player.fiato).toBeLessThan(100);
+  });
+
+  it('Unisono: le Voci ti seguono quasi senza ritardo e ogni colpo diventa un Accordo', () => {
+    const w = sandbox();
+    w.setPartitura('unisono');
+    const e = createEnemy(w, { ...ENEMIES.basso, hp: 1e6, speed: 0, range: 0 }, w.player.x + 18, w.player.y);
+    w.enemies.push(e);
+    w.player.fiato = 100;
+    idle(w, 1, { partituraPressed: true });
+    idle(w, 60, { aimX: 1, aimY: 0, attackHeld: true });
+    expect(Math.hypot(w.voices[0].x - w.player.x, w.voices[0].y - w.player.y)).toBeLessThan(6);
+    expect(w.chords).toBeGreaterThanOrEqual(2);
+  });
+
+  it('Coda: una Voce in più per otto battiti', () => {
+    const w = sandbox();
+    w.setPartitura('coda');
+    w.player.fiato = 100;
+    idle(w, 1, { partituraPressed: true });
+    expect(w.voices.length).toBe(2);
+    idle(w, T.beatTicks * 8 + 2);
+    expect(w.voices.length).toBe(1);
+  });
+});
+
+describe('élite', () => {
+  it('hanno più vita e il Gemello si divide alla morte', () => {
+    const w = sandbox();
+    const e = createEnemy(w, ENEMIES.sordina, 100, 100, 0, 0, 'gemello');
+    w.enemies.push(e);
+    expect(e.maxHp).toBeGreaterThan(ENEMIES.sordina.hp * 2);
+    kill(w, e);
+    expect(w.spawns.length).toBe(2);
+  });
+
+  it('l’Esplosivo lascia un’esplosione telegrafata', () => {
+    const w = sandbox();
+    const e = createEnemy(w, ENEMIES.sordina, 100, 100, 0, 0, 'esplosivo');
+    w.enemies.push(e);
+    kill(w, e);
+    expect(w.hazards.length).toBe(1);
+    expect(w.hazards[0].warn).toBeGreaterThanOrEqual(21);
+  });
+
+  it('il Corazzato rigenera lo scudo e il Vampiro cura gli alleati', () => {
+    const w = sandbox();
+    const armored = createEnemy(w, { ...ENEMIES.basso, speed: 0, range: 0 }, 100, 100, 0, 0, 'corazzato');
+    const vamp = createEnemy(w, { ...ENEMIES.basso, speed: 0, range: 0 }, 300, 100, 0, 0, 'vampiro');
+    const ally = createEnemy(w, { ...ENEMIES.basso, speed: 0, range: 0 }, 330, 100);
+    w.enemies.push(armored, vamp, ally);
+    ally.hp = ally.maxHp / 2;
+    idle(w, 310);
+    expect(armored.shield).toBeGreaterThan(0);
+    expect(ally.hp).toBeGreaterThan(ally.maxHp / 2);
+  });
+
+  it('ci sono stanze élite e i loro nemici hanno un affisso', () => {
+    let found = false;
+    for (let s = 0; s < 40 && !found; s++) {
+      const w = new World(`ELITE${s}`);
+      const node = w.map.nodes.find((n) => n.elite);
+      if (!node) continue;
+      found = true;
+      w.enterNode(node);
+      expect(w.roomWaves[0].some((en) => en.elite !== null)).toBe(true);
+    }
+    expect(found).toBe(true);
+  });
+});
+
+describe('eventi', () => {
+  it('ogni opzione di ogni evento si può scegliere senza errori', () => {
+    for (const ev of EVENTS) {
+      ev.options.forEach((_, i) => {
+        const w = new World(`EVENTO-${ev.id}-${i}`);
+        w.notes = 200;
+        w.addRelic('colofonia');
+        w.addRelic('ancora');
+        w.event = EVENT_BY_ID[ev.id];
+        w.phase = 'event';
+        w.step({ ...NO_INPUT, choose: i });
+        expect(['room', 'choice']).toContain(w.phase);
+        expect(w.offerLog.some((l) => l === `event:${ev.id}:${ev.options[i].id}`)).toBe(true);
+      });
+    }
+  });
+
+  it('le opzioni che non puoi pagare restano chiuse', () => {
+    const w = new World('POVERO');
+    w.notes = 0;
+    w.event = EVENT_BY_ID.scommessa;
+    w.phase = 'event';
+    w.step({ ...NO_INPUT, choose: 0 });
+    expect(w.phase).toBe('event');
+  });
+
+  it('lo specchio nero chiede di combattere e paga a stanza libera', () => {
+    const w = new World('SPECCHIO');
+    w.event = EVENT_BY_ID.specchio_nero;
+    w.phase = 'event';
+    w.step({ ...NO_INPUT, choose: 0 });
+    expect(w.cleared).toBe(false);
+    const before = w.relics.length;
+    for (let i = 0; i < 80; i++) w.step(NO_INPUT);
+    w.debugClearRoom();
+    for (let i = 0; i < 5; i++) w.step(NO_INPUT);
+    expect(w.relics.length).toBeGreaterThan(before);
+  });
+});
+
+describe('stanze segrete', () => {
+  it('a stanza libera la crepa si apre e porta nella stanza segreta, con una ricompensa', () => {
+    let found = false;
+    for (let s = 0; s < 40 && !found; s++) {
+      const w = new World(`SEGRETA${s}`);
+      const host = w.map.nodes.find((n) => n.secretId >= 0);
+      if (!host) continue;
+      found = true;
+      w.enterNode(host);
+      w.debugClearRoom();
+      idle(w, 3);
+      const c = w.crack!;
+      w.player.x = c.x - c.side * 10;
+      w.player.y = c.y;
+      idle(w, 1, { interactPressed: true });
+      expect(c.open).toBe(true);
+      idle(w, 30, { moveX: c.side });
+      expect(w.node.kind).toBe('secret');
+      expect(w.pickups.some((p) => p.kind === 'relic')).toBe(true);
+    }
+    expect(found).toBe(true);
+  });
+});
+
+describe('dati del quarto blocco', () => {
+  it('8 Partiture, 6 affissi élite, 10 eventi, con i testi in entrambe le lingue', () => {
+    expect(PARTITURE.length).toBe(8);
+    expect(ELITES.length).toBe(6);
+    expect(EVENTS.length).toBe(10);
+    for (const lang of Object.values(TABLES)) {
+      for (const p of PARTITURE) {
+        expect(lang[`partitura.${p.id}.name`], p.id).toBeTruthy();
+        expect(lang[`hud.partitura.${p.id}`], p.id).toBeTruthy();
+      }
+      for (const e of ELITES) expect(lang[`hud.elite.${e.id}`], e.id).toBeTruthy();
+      for (const ev of EVENTS) {
+        expect(lang[`event.${ev.id}.title`], ev.id).toBeTruthy();
+        for (const o of ev.options) expect(lang[`event.${ev.id}.${o.id}`], `${ev.id}.${o.id}`).toBeTruthy();
+        expect(ev.options.some((o) => !o.cost), `${ev.id} senza opzione gratuita`).toBe(true);
+      }
+    }
+  });
+});

@@ -1,9 +1,10 @@
 import { Rng, hashString } from '../../engine/rng';
 import { TIMBRO_IDS, type TimbroId } from '../../data/boons';
 import { COMBAT_ROOMS } from '../../data/rooms';
+import { EVENTS } from '../../data/events';
 
-export type NodeKind = 'start' | 'combat' | 'shop' | 'fountain' | 'boss';
-export type RewardKind = 'relic' | 'boon' | 'notes' | 'heal' | 'none';
+export type NodeKind = 'start' | 'combat' | 'shop' | 'fountain' | 'boss' | 'event' | 'secret';
+export type RewardKind = 'relic' | 'boon' | 'notes' | 'heal' | 'partitura' | 'none';
 
 /** Una stanza della mappa. Il contenuto (ondate, ricompense) dipende solo dal suo `seed`. */
 export interface MapNode {
@@ -20,6 +21,12 @@ export interface MapNode {
   fountain: boolean;
   /** Porta maledetta: ricompensa doppia, ma entrando ricevi una Dissonanza. */
   cursed: boolean;
+  /** Stanza élite: nemici con affissi e ricompensa migliore. */
+  elite: boolean;
+  /** Evento della stanza, se è una stanza evento. */
+  event: string | null;
+  /** Stanza segreta nascosta dietro una crepa (-1 se non c'è). */
+  secretId: number;
 }
 
 /**
@@ -32,7 +39,7 @@ export interface BiomeMap {
   nodes: MapNode[];
 }
 
-const REWARD_WEIGHTS: [RewardKind, number][] = [['boon', 34], ['relic', 30], ['notes', 20], ['heal', 16]];
+const REWARD_WEIGHTS: [RewardKind, number][] = [['boon', 34], ['relic', 30], ['notes', 18], ['heal', 14], ['partitura', 9]];
 
 /** Ricompense diverse tra loro per uno stesso strato, estratte senza ripetizione. */
 function drawRewards(rng: Rng, n: number): RewardKind[] {
@@ -65,7 +72,9 @@ export function generateMap(seed: string): BiomeMap {
       timbro: reward === 'boon' ? rng.pick(TIMBRO_IDS) : null,
       template, mirror: rng.chance(0.5), seed: rng.nextU32(), fountain: false,
       cursed: kind === 'combat' && layer >= 2 && reward !== 'heal' && rng.chance(0.18),
+      elite: false, event: null, secretId: -1,
     };
+    n.elite = kind === 'combat' && !n.cursed && layer >= 3 && rng.chance(0.2);
     nodes.push(n);
     return n;
   };
@@ -86,6 +95,28 @@ export function generateMap(seed: string): BiomeMap {
         const template = rng.pick(COMBAT_ROOMS);
         layer.push(mk(l, 'combat', r, template));
       }
+      // Al più un evento per strato, al posto di una stanza di combattimento.
+      if (l >= 2 && rng.chance(0.3)) {
+        const n = layer[rng.int(layer.length)];
+        n.kind = 'event';
+        n.reward = 'none';
+        n.template = 'evento';
+        n.cursed = false;
+        n.elite = false;
+        n.event = rng.pick(EVENTS).id;
+      }
+      // Stanza segreta: una crepa nel muro di una stanza di combattimento.
+      if (l >= 2 && l <= count - 3 && rng.chance(0.35)) {
+        const host = layer.find((n) => n.kind === 'combat');
+        if (host) {
+          const sec: MapNode = {
+            id: nodes.length, layer: l, kind: 'secret', reward: 'relic', timbro: null, template: 'segreta',
+            mirror: false, seed: rng.nextU32(), fountain: false, cursed: false, elite: false, event: null, secretId: -1,
+          };
+          nodes.push(sec);
+          host.secretId = sec.id;
+        }
+      }
       layers.push(layer);
     }
   }
@@ -96,6 +127,6 @@ export function generateMap(seed: string): BiomeMap {
 /** Impronta della mappa per i test di riproducibilità. */
 export function mapHash(m: BiomeMap): string {
   return m.layers
-    .map((l) => l.map((n) => `${n.id}.${n.kind}.${n.reward}.${n.timbro ?? '-'}.${n.template}.${n.mirror ? 1 : 0}.${n.seed}.${n.fountain ? 1 : 0}.${n.cursed ? 1 : 0}`).join(','))
+    .map((l) => l.map((n) => `${n.id}.${n.kind}.${n.reward}.${n.timbro ?? '-'}.${n.template}.${n.mirror ? 1 : 0}.${n.seed}.${n.fountain ? 1 : 0}.${n.cursed ? 1 : 0}.${n.elite ? 1 : 0}.${n.event ?? '-'}.${n.secretId}`).join(','))
     .join('|');
 }

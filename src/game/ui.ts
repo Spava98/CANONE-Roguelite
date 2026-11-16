@@ -3,9 +3,10 @@ import { RELIC_BY_ID, RELIC_RARITY_COLOR } from '../data/relics';
 import { BOON_BY_ID, BOON_RARITY_COLOR, TIMBRO_COLOR, boonPower, type BoonRarity } from '../data/boons';
 import type { World } from './sim/world';
 import { WEAPONS, WEAPON_IDS, type WeaponId } from '../data/weapons';
+import { eventOptionValid } from './run/events';
 import { VERSION } from '../version';
 
-export type UiView = 'none' | 'title' | 'choice' | 'pause' | 'summary';
+export type UiView = 'none' | 'title' | 'choice' | 'event' | 'pause' | 'summary';
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
 
@@ -127,6 +128,38 @@ export class Ui {
     this.overlay.querySelectorAll<HTMLElement>('.wcard').forEach((el) => el.classList.toggle('sel', el.dataset.w === id));
   }
 
+  showEvent(w: World, onPick: (i: number) => void): void {
+    const ev = w.event;
+    if (!ev) return;
+    const opts = ev.options
+      .map((o, i) => {
+        const ok = eventOptionValid(w, o);
+        const costs: string[] = [];
+        if (o.cost?.notes) costs.push(t('event.cost.notes', { n: o.cost.notes }));
+        if (o.cost?.hp) costs.push(t('event.cost.hp', { n: o.cost.hp }));
+        if (o.cost?.relic) costs.push(t('event.cost.relic'));
+        return `<button class="card${ok ? '' : ' off'}" data-i="${i}" ${ok ? '' : 'disabled'} style="--c:#c8d0ff;--t:#c8d0ff">
+          <span class="key">${i + 1}</span>
+          <span class="desc">${esc(t(`event.${ev.id}.${o.id}`))}</span>
+          ${costs.length ? `<span class="tag warn">${esc(costs.join(' · '))}</span>` : ''}
+        </button>`;
+      })
+      .join('');
+    this.show(
+      `<h2>${esc(t(`event.${ev.id}.title`))}</h2>
+       <p>${esc(t(`event.${ev.id}.text`))}</p>
+       <div class="cards">${opts}</div>`,
+      'event',
+    );
+    this.overlay.querySelectorAll<HTMLButtonElement>('.card').forEach((el) => {
+      el.addEventListener('click', () => {
+        if (!el.disabled) onPick(Number(el.dataset.i));
+      });
+      el.addEventListener('mouseenter', () => this.highlight(Number(el.dataset.i)));
+    });
+    this.highlight(0);
+  }
+
   highlight(i: number): void {
     const cards = this.overlay.querySelectorAll<HTMLElement>('.card');
     if (cards.length === 0) return;
@@ -162,7 +195,10 @@ export class Ui {
           })
           .join('')
       : `<li class="dim">${t('pause.none')}</li>`;
-    return `<div class="lists"><div><h3>${t('pause.boons')}</h3><ul>${boons}</ul></div><div><h3>${t('pause.relics')}</h3><ul>${relics}</ul></div>${cursesHtml}</div>`;
+    const part = w.partitura
+      ? `<div><h3>${t('pause.partitura')}</h3><ul><li><b style="color:#9be7ff">${esc(t(`partitura.${w.partitura}.name`))}</b><br>${esc(t(`partitura.${w.partitura}.desc`))}</li></ul></div>`
+      : '';
+    return `<div class="lists">${part}<div><h3>${t('pause.boons')}</h3><ul>${boons}</ul></div><div><h3>${t('pause.relics')}</h3><ul>${relics}</ul></div>${cursesHtml}</div>`;
   }
 
   showPause(w: World): void {

@@ -8,6 +8,8 @@ import { TAU, angDiff, clamp } from '../../engine/math';
 import { conditionalDamageMul, fire, runEffects } from '../effects/bus';
 import { DIFFICULTY } from '../../data/difficulty';
 import { STATUSES } from '../../data/statuses';
+import { ELITE_NOTES_MULT } from '../../data/elites';
+import { addHazard } from './environment';
 
 /** Tiene un cerchio dentro l'arena e fuori dagli ostacoli. */
 export function collideArena(w: World, o: { x: number; y: number }, r: number): void {
@@ -91,7 +93,12 @@ function killEnemy(w: World, e: Enemy, src: number, depth: number): void {
   w.kills++;
   w.roomKills++;
   w.emit({ type: 'enemyDie', x: e.x, y: e.y, r: e.def.radius, color: e.def.color, boss: e.boss !== null });
-  if (!e.summoned && e.def.notes > 0) dropNotes(w, e.x, e.y, e.def.notes);
+  if (!e.summoned && e.def.notes > 0) dropNotes(w, e.x, e.y, e.def.notes * (e.elite ? ELITE_NOTES_MULT : 1));
+  if (e.elite?.onDeath === 'split') {
+    for (const off of [-8, 8]) w.spawns.push({ def: e.def, x: e.x + off, y: e.y, t: 6, depth: w.node.layer, parentId: 0, elite: null, hpMul: 0.4 });
+  } else if (e.elite?.onDeath === 'explode') {
+    addHazard(w, 'slam', e.x, e.y, 36, 40, 6, 18);
+  }
   if (e.parentId) {
     for (const o of w.enemies) {
       if (o.id === e.parentId) {
@@ -148,6 +155,8 @@ export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
     }
   }
   if (e.status.frail.stacks > 0) dmg *= 1 + e.status.frail.stacks * (STATUSES.frail.damageTakenPerStack ?? 0);
+  // Crescendo: +50% a tutti i tuoi danni finché dura.
+  if (o.kind !== 'status' && o.kind !== 'wave' && w.hasBuff('damage')) dmg *= 1.5;
   let shieldHit = false;
   if (e.shield > 0) {
     const absorbed = Math.min(e.shield, dmg);

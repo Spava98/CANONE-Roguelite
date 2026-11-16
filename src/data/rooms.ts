@@ -107,6 +107,8 @@ const ROOM_LIST: RoomTemplate[] = [
   { id: 'bottega', pillars: [[60, 70, 9], [420, 70, 9]], pools: [[240, 200, 60, 14]], currents: [] },
   { id: 'fonte', pillars: [[90, 70, 9], [390, 70, 9], [90, 206, 9], [390, 206, 9]], pools: [], currents: [] },
   { id: 'anticamera', pillars: [[60, 70, 9], [420, 70, 9]], pools: [], currents: [] },
+  { id: 'evento', pillars: [[90, 70, 9], [390, 70, 9], [90, 206, 9], [390, 206, 9]], pools: [[240, 160, 50, 16]], currents: [], reward: [240, 128] },
+  { id: 'segreta', pillars: [[190, 96, 7], [290, 96, 7], [190, 180, 7], [290, 180, 7]], pools: [[240, 138, 34, 12]], currents: [] },
   { id: 'boss', pillars: [[70, 70, 10], [410, 70, 10], [70, 206, 10], [410, 206, 10]], pools: [[240, 150, 120, 50]], currents: [] },
 ];
 

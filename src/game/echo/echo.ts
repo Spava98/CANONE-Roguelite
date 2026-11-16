@@ -101,9 +101,12 @@ export function updateVoices(w: World): void {
   const impl = WEAPON_IMPLS[w.weapon.id];
   const mirrorFlag = w.flags.has('echoMirror');
   const flipFlag = w.flags.has('echoFlip');
+  const unison = w.hasBuff('unison');
   for (let i = 0; i < w.voices.length; i++) {
     const v = w.voices[i];
-    const f = w.rec.get(w.tick - voiceDelay(i, w.stats.echoDelayBeats));
+    // Unisono: per qualche battito le Voci ti seguono quasi senza ritardo.
+    const delay = unison ? 2 + i * 2 : voiceDelay(i, w.stats.echoDelayBeats);
+    const f = w.rec.get(w.tick - delay);
     if (!f) {
       if (v.active) impl.cancel(w, v);
       v.active = false;

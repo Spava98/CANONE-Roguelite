@@ -2,6 +2,7 @@ import { Rng } from '../engine/rng';
 import type { AudioEngine } from '../engine/audio';
 import { SFX } from '../data/sfx';
 import { STATUSES } from '../data/statuses';
+import { PARTITURA_BY_ID } from '../data/partiture';
 import { t } from '../data/i18n';
 import { T } from './tuning';
 import type { World } from './sim/world';
@@ -280,6 +281,28 @@ export class Fx {
           this.burst(ev.x, ev.y - 4, 3, 20, 60, 0.25, STATUSES[ev.status].color, true, 0, -1, 1);
           if (ev.status === 'burn') audio.play(SFX.burn);
           break;
+        case 'partitura': {
+          this.flash(PARTITURA_BY_ID[ev.id]?.color ?? '#ffffff', 0.35);
+          this.setBanner(t(`hud.partitura.${ev.id}`), 1.2, PARTITURA_BY_ID[ev.id]?.color ?? '#ffffff');
+          for (let i = 0; i < 3; i++) this.rings.push({ x: ev.x, y: ev.y, r0: 6, r1: 40 + i * 20, life: 0.3 + i * 0.1, max: 0.3 + i * 0.1, color: PARTITURA_BY_ID[ev.id]?.color ?? '#ffffff' });
+          this.addTrauma(0.3);
+          audio.play(SFX.choose, 0.8);
+          audio.play(SFX.bossPhase, 2);
+          break;
+        }
+        case 'eventOpen':
+          audio.play(SFX.relic, 0.7);
+          break;
+        case 'eventDone':
+          audio.play(SFX.choose);
+          break;
+        case 'secretOpen':
+          this.rings.push({ x: ev.x, y: ev.y, r0: 4, r1: 40, life: 0.4, max: 0.4, color: '#ffcf5c' });
+          this.burst(ev.x, ev.y, 30, 30, 160, 0.6, '#d8c38a', false);
+          this.setBanner(t('banner.secret'), 1.4, '#ffcf5c');
+          this.addTrauma(0.5);
+          audio.play(SFX.doors, 1.3);
+          break;
         case 'fusion':
           this.flash('#ffffff', 0.3);
           this.setBanner(t('toast.fusion').toUpperCase(), 1.4, '#ffffff');
@@ -317,6 +340,9 @@ export class Fx {
             this.burst(ev.x, ev.y, 20, 30, 140, 0.5, '#ffd27a', true);
             this.popup(ev.x, ev.y - 12, `+${ev.value}`, '#ffd27a');
             audio.play(SFX.coins);
+          } else if (ev.kind === 'score') {
+            this.burst(ev.x, ev.y, 24, 40, 160, 0.5, '#9be7ff', true);
+            audio.play(SFX.relic, 1.2);
           } else if (ev.kind === 'boon') {
             this.burst(ev.x, ev.y, 24, 40, 160, 0.5, '#ffffff', true);
           }

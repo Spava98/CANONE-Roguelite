@@ -3,6 +3,7 @@ import type { StatusId } from '../../data/statuses';
 import type { BoonRarity, TimbroId } from '../../data/boons';
 import type { EffectDef, HitKind } from '../effects/types';
 import type { BossState } from './boss';
+import type { EliteDef } from '../../data/elites';
 
 /** Input di un tick di simulazione, già normalizzato e indipendente dal dispositivo. */
 export interface InputFrame {
@@ -159,6 +160,8 @@ export interface Enemy {
   /** Note conficcate dall'Arco, da far detonare. */
   stuck: number;
   lastReaction: number;
+  elite: EliteDef | null;
+  eliteT: number;
   dead: boolean;
 }
 
@@ -185,9 +188,12 @@ export interface PendingSpawn {
   t: number;
   depth: number;
   parentId: number;
+  elite: string | null;
+  /** Frazione della vita (copie dei Gemelli). */
+  hpMul: number;
 }
 
-export type PickupKind = 'note' | 'relic' | 'boon' | 'heal' | 'pile';
+export type PickupKind = 'note' | 'relic' | 'boon' | 'heal' | 'pile' | 'score';
 export interface Pickup {
   kind: PickupKind;
   x: number; y: number; vx: number; vy: number;
@@ -209,6 +215,9 @@ export interface Pedestal {
 }
 
 export interface Fountain { x: number; y: number; used: boolean }
+
+/** Crepa nel muro laterale che nasconde una stanza segreta. */
+export interface Crack { x: number; y: number; side: -1 | 1; open: boolean }
 
 /** Attacco ad area telegrafato: `warn` tick di avviso, poi `act` tick in cui ferisce. */
 export type HazardKind = 'pipe' | 'emerge' | 'slam';
@@ -262,6 +271,10 @@ export type SimEvent =
   | { type: 'status'; x: number; y: number; status: StatusId }
   | { type: 'reaction'; x: number; y: number; id: string; color: string }
   | { type: 'fusion'; into: string; from: [string, string] }
+  | { type: 'partitura'; id: string; x: number; y: number }
+  | { type: 'eventOpen' }
+  | { type: 'eventDone'; id: string; option: string }
+  | { type: 'secretOpen'; x: number; y: number }
   | { type: 'lightning'; pts: number[] }
   | { type: 'explode'; x: number; y: number; r: number }
   | { type: 'pickup'; x: number; y: number; kind: PickupKind; relic: string | null; value: number }
