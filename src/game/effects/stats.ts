@@ -1,0 +1,52 @@
+import { T } from '../tuning';
+import { clamp } from '../../engine/math';
+import { MAX_VOICES } from '../sim/types';
+import type { StatId, StatMod } from './types';
+
+export type Stats = Record<StatId, number>;
+
+/** Valori di partenza: arrivano dal pannello di tuning, così il feel resta regolabile dal vivo. */
+export function baseStats(voices: number): Stats {
+  return {
+    damage: 1, echoDamage: T.echoDamageMult, heavyDamage: 1, onBeatDamage: 1, critChance: 0, critMult: 2,
+    speed: T.playerSpeed, dashCooldown: T.dashCooldownTicks, maxHp: T.playerMaxHp, damageTaken: 1,
+    chordDamage: T.chordDamage, chordRadius: T.chordRadius, chordWindow: T.chordWindowTicks,
+    voices, echoDelayBeats: T.echoDelayBeats,
+    notesGain: 1, burnDamage: 1, burnDuration: 1, chainDamage: 1, chainJumps: 0,
+  };
+}
+
+/** Un moltiplicatore scalato con la potenza del dono: ×1.5 a potenza 2 diventa ×2. */
+export const scaleMul = (mul: number, power: number): number => 1 + (mul - 1) * power;
+
+export interface ModSource {
+  mods: readonly StatMod[];
+  power: number;
+}
+
+/** Statistiche finali: base × prodotto dei moltiplicatori + somma delle aggiunte. */
+export function computeStats(sources: readonly ModSource[], voices: number): Stats {
+  const s = baseStats(voices);
+  const keys = Object.keys(s) as StatId[];
+  const mul = {} as Stats;
+  const add = {} as Stats;
+  for (const k of keys) {
+    mul[k] = 1;
+    add[k] = 0;
+  }
+  for (const src of sources) {
+    for (const m of src.mods) {
+      if (m.when) continue;
+      if (m.mul !== undefined) mul[m.stat] *= scaleMul(m.mul, src.power);
+      if (m.add !== undefined) add[m.stat] += m.add * src.power;
+    }
+  }
+  for (const k of keys) s[k] = s[k] * mul[k] + add[k];
+  s.voices = clamp(Math.round(s.voices), 0, MAX_VOICES);
+  s.echoDelayBeats = Math.max(1, Math.round(s.echoDelayBeats));
+  s.maxHp = Math.max(10, Math.round(s.maxHp));
+  s.dashCooldown = Math.max(0, Math.round(s.dashCooldown));
+  s.critChance = clamp(s.critChance, 0, 1);
+  s.chordWindow = Math.max(0, Math.round(s.chordWindow));
+  return s;
+}

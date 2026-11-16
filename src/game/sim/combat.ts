@@ -2,8 +2,11 @@ import type { World } from './world';
 import type { Enemy } from './types';
 import { ARENA, PLAYER_R } from './types';
 import type { SwingDef } from '../../data/weapons';
+import type { HitKind } from '../effects/types';
 import { T } from '../tuning';
-import { angDiff, clamp } from '../../engine/math';
+import { TAU, angDiff, clamp } from '../../engine/math';
+import { conditionalDamageMul, fire, runEffects } from '../effects/bus';
+import { DIFFICULTY } from '../../data/difficulty';
 
 /** Tiene un cerchio dentro l'arena e fuori dagli ostacoli. */
 export function collideArena(w: World, o: { x: number; y: number }, r: number): void {
@@ -22,22 +25,76 @@ export function collideArena(w: World, o: { x: number; y: number }, r: number): 
   }
 }
 
-function killEnemy(w: World, e: Enemy): void {
+export interface HitOpts {
+  amount: number;
+  /** -1 giocatore, 0..n Voce. */
+  src: number;
+  dx: number;
+  dy: number;
+  knock: number;
+  hitstop: number;
+  heavy: boolean;
+  combo: number;
+  kind: HitKind;
+  /** Profondità di catena dell'evento che ha causato il colpo. */
+  depth: number;
+  /** Moltiplicatore extra del colpo (Ancia spezzata, Corona). */
+  mult?: number;
+}
+
+function dropNotes(w: World, x: number, y: number, n: number): void {
+  for (let i = 0; i < n; i++) {
+    const a = w.rng.combat.range(0, TAU);
+    const s = w.rng.combat.range(40, 110);
+    w.pickups.push({ kind: 'note', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, value: 1, relic: null, timbro: null, t: 0, dead: false });
+  }
+}
+
+function killEnemy(w: World, e: Enemy, src: number, depth: number): void {
   e.dead = true;
   w.kills++;
-  w.emit({ type: 'enemyDie', x: e.x, y: e.y, r: e.def.radius, color: e.def.color });
+  w.emit({ type: 'enemyDie', x: e.x, y: e.y, r: e.def.radius, color: e.def.color, boss: e.boss !== null });
+  if (!e.summoned && e.def.notes > 0) dropNotes(w, e.x, e.y, e.def.notes);
+  if (e.parentId) {
+    for (const o of w.enemies) {
+      if (o.id === e.parentId) {
+        o.children = Math.max(0, o.children - 1);
+        break;
+      }
+    }
+  }
+  if (e.boss) w.onBossDeath();
+  fire(w, 'kill', { x: e.x, y: e.y, target: e, src, depth });
 }
 
 /**
- * Applica danno a un nemico. `src` = -1 per il giocatore, altrimenti indice della Voce.
- * Se giocatore e Voce colpiscono lo stesso nemico entro la finestra, scatta l'Accordo.
+ * Applica un colpo a un nemico. I colpi diretti (fendente, scatto) passano per tutti i moltiplicatori
+ * della build; se giocatore e Voce colpiscono lo stesso nemico entro la finestra, scatta l'Accordo.
  */
-export function damageEnemy(
-  w: World, e: Enemy, amount: number, src: number, dx: number, dy: number,
-  knock: number, hitstop: number, heavy: boolean, combo: number, canChord = true,
-): void {
-  if (e.dead) return;
-  let dmg = amount;
+export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
+  if (e.dead || e.under) return;
+  const st = w.stats;
+  let dmg = o.amount;
+  let crit = false;
+  let onBeat = false;
+  const direct = o.kind === 'melee' || o.kind === 'dash';
+  if (direct) {
+    dmg *= st.damage * conditionalDamageMul(w, e, o.kind, o.heavy);
+    if (o.src >= 0) dmg *= st.echoDamage;
+    if (o.heavy) dmg *= st.heavyDamage;
+    if (o.mult) dmg *= o.mult;
+    if (o.src < 0 && o.kind === 'melee' && st.onBeatDamage !== 1) {
+      const ph = w.tick % T.beatTicks;
+      if (Math.min(ph, T.beatTicks - ph) <= 4) {
+        dmg *= st.onBeatDamage;
+        onBeat = true;
+      }
+    }
+    if (st.critChance > 0 && w.rng.combat.chance(st.critChance)) {
+      dmg *= st.critMult;
+      crit = true;
+    }
+  }
   let shieldHit = false;
   if (e.shield > 0) {
     const absorbed = Math.min(e.shield, dmg);
@@ -46,60 +103,80 @@ export function damageEnemy(
     shieldHit = true;
   }
   e.hp -= dmg;
-  e.flash = T.flashTicks;
-  const kb = knock * (1 - e.def.knockResist) * T.knockbackScale;
-  e.vx += dx * kb;
-  e.vy += dy * kb;
-  if (!e.def.poise && e.state === 'windup') {
+  if (o.kind !== 'status') e.flash = T.flashTicks;
+  if (o.knock > 0) {
+    const kb = o.knock * (1 - e.def.knockResist) * T.knockbackScale;
+    e.vx += o.dx * kb;
+    e.vy += o.dy * kb;
+  }
+  if (direct && !e.def.poise && e.state === 'windup') {
     e.state = 'recover';
     e.t = Math.max(0, e.def.recover - 18);
   }
   const kill = e.hp <= 0;
-  w.emit({ type: 'hit', x: e.x, y: e.y, dx, dy, damage: Math.round(amount), kill, voice: src, heavy, shield: shieldHit, combo });
-  const hs = Math.round((hitstop + (kill ? 1 : 0)) * T.hitstopScale);
-  if (hs > w.hitstop) w.hitstop = hs;
+  w.emit({
+    type: 'hit', x: e.x, y: e.y, dx: o.dx, dy: o.dy, damage: Math.max(1, Math.round(dmg + (shieldHit ? 0 : 0))),
+    kill, voice: o.src, heavy: o.heavy, shield: shieldHit, combo: o.combo, crit, kind: o.kind, onBeat,
+  });
+  if (o.hitstop > 0) {
+    const hs = Math.round((o.hitstop + (kill ? 1 : 0) + (crit ? 1 : 0)) * T.hitstopScale);
+    if (hs > w.hitstop) w.hitstop = hs;
+  }
 
-  if (canChord) {
-    const isPlayer = src < 0;
-    const other = isPlayer ? e.lastEchoHit : e.lastPlayerHit;
-    if (isPlayer) e.lastPlayerHit = w.tick;
-    else e.lastEchoHit = w.tick;
-    if (w.tick - other <= T.chordWindowTicks && w.tick - e.lastChord > 20) {
+  if (o.kind === 'melee') {
+    const slot = o.src + 1;
+    const anyVoice = w.flags.has('chordAnyVoice');
+    let sync = false;
+    for (let s = 0; s < e.lastHit.length; s++) {
+      if (s === slot) continue;
+      // Senza Accordo perfetto conta solo la coppia giocatore-Voce.
+      if (!anyVoice && slot !== 0 && s !== 0) continue;
+      if (w.tick - e.lastHit[s] <= st.chordWindow) sync = true;
+    }
+    e.lastHit[slot] = w.tick;
+    if (sync && w.tick - e.lastChord > 20) {
       e.lastChord = w.tick;
-      triggerChord(w, e.x, e.y);
+      triggerChord(w, e.x, e.y, o.depth);
     }
   }
-  if (e.hp <= 0 && !e.dead) killEnemy(w, e);
+
+  fire(w, 'hit', { x: e.x, y: e.y, target: e, src: o.src, depth: o.depth, kind: o.kind, heavy: o.heavy });
+  if (e.hp <= 0 && !e.dead) killEnemy(w, e, o.src, o.depth);
 }
 
 /** Accordo: esplosione ad area centrata sul nemico colpito in sincrono. */
-function triggerChord(w: World, x: number, y: number): void {
+function triggerChord(w: World, x: number, y: number, depth: number): void {
   w.chords++;
-  w.emit({ type: 'chord', x, y });
+  const r = w.stats.chordRadius;
+  w.emit({ type: 'chord', x, y, r });
   const hs = Math.round(6 * T.hitstopScale);
   if (hs > w.hitstop) w.hitstop = hs;
-  const r = T.chordRadius;
   for (const e of w.enemies) {
-    if (e.dead) continue;
+    if (e.dead || e.under) continue;
     const dx = e.x - x;
     const dy = e.y - y;
     const d = Math.hypot(dx, dy);
     if (d > r + e.def.radius) continue;
     const nx = d > 0.5 ? dx / d : 0;
     const ny = d > 0.5 ? dy / d : 0;
-    damageEnemy(w, e, T.chordDamage, -1, nx, ny, 220, 0, true, 2, false);
+    hitEnemy(w, e, { amount: w.stats.chordDamage, src: -1, dx: nx, dy: ny, knock: 220, hitstop: 0, heavy: false, combo: 2, kind: 'chord', depth: depth + 1 });
   }
+  fire(w, 'chord', { x, y, target: null, src: -1, depth, radius: r });
 }
 
-/** Test del fendente ad arco: colpisce nemici e devia i proiettili. Condiviso da giocatore e Voci. */
+/**
+ * Test del fendente ad arco: colpisce i nemici e devia i proiettili. Condiviso da giocatore e Voci.
+ * Ritorna quanti nemici nuovi ha colpito.
+ */
 export function swingHits(
   w: World, x: number, y: number, dx: number, dy: number, s: SwingDef,
-  hitSet: Set<number>, src: number, mult: number, heavy: boolean, combo: number,
-): void {
+  hitSet: Set<number>, src: number, combo: number, heavy: boolean, mult: number,
+): number {
   const ang = Math.atan2(dy, dx);
   const half = s.arc / 2;
+  let hits = 0;
   for (const e of w.enemies) {
-    if (e.dead || hitSet.has(e.id)) continue;
+    if (e.dead || e.under || hitSet.has(e.id)) continue;
     const ex = e.x - x;
     const ey = e.y - y;
     const d = Math.hypot(ex, ey);
@@ -109,46 +186,81 @@ export function swingHits(
       if (Math.abs(angDiff(Math.atan2(ey, ex), ang)) > half + slack) continue;
     }
     hitSet.add(e.id);
+    hits++;
     // Contraccolpo: metà direzione del colpo, metà radiale.
     let kx = dx + (d > 0.5 ? ex / d : dx);
     let ky = dy + (d > 0.5 ? ey / d : dy);
     const km = Math.hypot(kx, ky) || 1;
     kx /= km;
     ky /= km;
-    damageEnemy(w, e, s.damage * mult, src, kx, ky, s.knockback, s.hitstop, heavy, combo);
+    hitEnemy(w, e, { amount: s.damage, src, dx: kx, dy: ky, knock: s.knockback, hitstop: s.hitstop, heavy, combo, kind: 'melee', depth: 0, mult });
   }
+  const reflect = w.flags.has('reflectProjectiles');
   for (const pr of w.projectiles) {
-    if (pr.dead) continue;
+    if (pr.dead || pr.friendly) continue;
     const ex = pr.x - x;
     const ey = pr.y - y;
     const d = Math.hypot(ex, ey);
     if (d > s.range + pr.r) continue;
     if (d > 9 && Math.abs(angDiff(Math.atan2(ey, ex), ang)) > half) continue;
-    pr.dead = true;
-    w.emit({ type: 'projHit', x: pr.x, y: pr.y, deflect: true });
+    if (reflect) {
+      const sp = Math.max(170, Math.hypot(pr.vx, pr.vy) * 1.6);
+      pr.vx = dx * sp;
+      pr.vy = dy * sp;
+      pr.friendly = true;
+      pr.damage = DIFFICULTY.reflectDamage;
+      pr.life = 150;
+      w.emit({ type: 'projHit', x: pr.x, y: pr.y, deflect: true, reflect: true });
+    } else {
+      pr.dead = true;
+      w.emit({ type: 'projHit', x: pr.x, y: pr.y, deflect: true, reflect: false });
+    }
+  }
+  return hits;
+}
+
+/** Lo scatto colpisce i nemici attraversati (dono Fiammata). Vale anche per le Voci. */
+export function dashStrikeAt(w: World, x: number, y: number, dx: number, dy: number, hitSet: Set<number>, src: number): void {
+  const ds = w.dashStrike;
+  if (!ds) return;
+  for (const e of w.enemies) {
+    if (e.dead || e.under || hitSet.has(e.id)) continue;
+    if (Math.hypot(e.x - x, e.y - y) > e.def.radius + PLAYER_R + 4) continue;
+    hitSet.add(e.id);
+    hitEnemy(w, e, { amount: ds.damage, src, dx, dy, knock: 140, hitstop: 2, heavy: false, combo: 0, kind: 'dash', depth: 0 });
+    runEffects(w, ds.effects, { x: e.x, y: e.y, target: e, src, depth: 0 }, ds.power);
   }
 }
 
 /** Ferisce il giocatore se non è in i-frame. Ritorna true se il colpo è andato a segno. */
 export function hurtPlayer(w: World, amount: number, dx: number, dy: number): boolean {
   const p = w.player;
-  if (w.over || w.stress || p.state === 'dash' || p.invuln > 0) return false;
-  p.hp -= amount;
+  if (w.phase !== 'room' || w.stress || p.state === 'dash' || p.invuln > 0) return false;
+  const dmg = Math.max(1, Math.round(amount * w.stats.damageTaken));
+  p.hp -= dmg;
   p.invuln = T.hurtInvulnTicks;
   p.blink = T.hurtInvulnTicks;
   p.vx += dx * 230;
   p.vy += dy * 230;
-  w.emit({ type: 'hurt', x: p.x, y: p.y, damage: amount });
+  w.emit({ type: 'hurt', x: p.x, y: p.y, damage: dmg });
   const hs = Math.round(6 * T.hitstopScale);
   if (hs > w.hitstop) w.hitstop = hs;
+  fire(w, 'damageTaken', { x: p.x, y: p.y, target: null, src: -1, depth: 0 });
   if (p.hp <= 0) {
     p.hp = 0;
-    w.over = true;
+    w.phase = 'dead';
     w.emit({ type: 'death', x: p.x, y: p.y });
   }
   return true;
 }
 
-export function distToPlayer(w: World, x: number, y: number): number {
-  return Math.hypot(w.player.x - x, w.player.y - y) - PLAYER_R;
+export function healPlayer(w: World, amount: number): void {
+  const p = w.player;
+  const before = p.hp;
+  p.hp = Math.min(p.maxHp, p.hp + Math.round(amount));
+  if (p.hp > before) w.emit({ type: 'heal', x: p.x, y: p.y, amount: p.hp - before });
+}
+
+export function addNotes(w: World, base: number): void {
+  w.notes += Math.max(1, Math.round(base * w.stats.notesGain));
 }

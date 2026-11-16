@@ -1,0 +1,97 @@
+import type { World } from './world';
+import type { Current, HazardKind } from './types';
+import { ARENA, PLAYER_R } from './types';
+import { clamp } from '../../engine/math';
+import { runEffects } from '../effects/bus';
+import { hitEnemy, hurtPlayer } from './combat';
+
+/** La corrente che contiene il punto, se c'è. */
+export function currentAt(w: World, x: number, y: number): Current | null {
+  for (const c of w.currents) {
+    if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) return c;
+  }
+  return null;
+}
+
+/** Crea un attacco ad area telegrafato: avviso visibile per `warn` tick, poi ferisce per `act` tick. */
+export function addHazard(w: World, kind: HazardKind, x: number, y: number, r: number, warn: number, act: number, damage: number): void {
+  const hx = clamp(x, ARENA.x0 + 6, ARENA.x1 - 6);
+  const hy = clamp(y, ARENA.y0 + 6, ARENA.y1 - 6);
+  w.hazards.push({ kind, x: hx, y: hy, r, warn, act, t: 0, damage, hit: false });
+  w.emit({ type: 'hazardWarn', x: hx, y: hy, kind });
+}
+
+/** Onda che attraversa la stanza da un lato all'altro dopo 50 tick di avviso. */
+export function spawnWave(w: World, dir: 1 | -1, damage = 8): void {
+  w.waves.push({
+    dir, pos: dir > 0 ? ARENA.x0 - 4 : ARENA.x1 + 4, t: 0, warn: 50, speed: 150, width: 14, damage,
+    hitPlayer: false, hitIds: new Set(),
+  });
+  w.emit({ type: 'waveWarn', dir });
+}
+
+export function updateWaves(w: World): void {
+  if (w.waveEvery > 0 && !w.cleared && w.phase === 'room' && !w.stress) {
+    if (--w.waveTimer <= 0) {
+      w.waveTimer = w.waveEvery;
+      spawnWave(w, w.roomRng.chance(0.5) ? 1 : -1);
+    }
+  }
+  const p = w.player;
+  const rider = w.flags.has('waveRider');
+  let n = 0;
+  for (const wv of w.waves) {
+    wv.t++;
+    if (wv.t < wv.warn) {
+      w.waves[n++] = wv;
+      continue;
+    }
+    if (wv.t === wv.warn) w.emit({ type: 'waveGo', dir: wv.dir });
+    wv.pos += (wv.dir * wv.speed) / 60;
+    const half = wv.width / 2;
+    // Chi scatta mentre l'onda passa la attraversa senza danni: l'onda colpisce una volta sola.
+    if (!wv.hitPlayer && Math.abs(p.x - wv.pos) < half + PLAYER_R) {
+      wv.hitPlayer = true;
+      if (!rider) hurtPlayer(w, wv.damage, wv.dir, 0);
+    }
+    for (const e of w.enemies) {
+      if (e.dead || e.under || wv.hitIds.has(e.id)) continue;
+      if (Math.abs(e.x - wv.pos) > half + e.def.radius) continue;
+      wv.hitIds.add(e.id);
+      e.vx += wv.dir * 240 * (1 - e.def.knockResist);
+      hitEnemy(w, e, { amount: rider ? 18 : 6, src: -1, dx: wv.dir, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'wave', depth: 1 });
+    }
+    if (wv.pos > ARENA.x0 - 10 && wv.pos < ARENA.x1 + 10) w.waves[n++] = wv;
+  }
+  w.waves.length = n;
+}
+
+export function updateHazards(w: World): void {
+  const p = w.player;
+  let n = 0;
+  for (const h of w.hazards) {
+    h.t++;
+    if (h.t === h.warn) w.emit({ type: 'hazardHit', x: h.x, y: h.y, r: h.r, kind: h.kind });
+    if (h.t >= h.warn && !h.hit) {
+      const dx = p.x - h.x;
+      const dy = p.y - h.y;
+      const d = Math.hypot(dx, dy);
+      if (d < h.r + PLAYER_R * 0.5 && hurtPlayer(w, h.damage, d > 0.5 ? dx / d : 0, d > 0.5 ? dy / d : 1)) h.hit = true;
+    }
+    if (h.t < h.warn + h.act) w.hazards[n++] = h;
+  }
+  w.hazards.length = n;
+}
+
+/** Effetti ritardati (es. Requiem). Quelli creati mentre si eseguono partono al tick successivo. */
+export function updateDelayed(w: World): void {
+  if (w.delayed.length === 0) return;
+  const list = w.delayed;
+  w.delayed = [];
+  const ready = [];
+  for (const d of list) {
+    if (--d.t > 0) w.delayed.push(d);
+    else ready.push(d);
+  }
+  for (const d of ready) runEffects(w, d.effects, { x: d.x, y: d.y, target: null, src: d.src, depth: d.depth }, d.power);
+}

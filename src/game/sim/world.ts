@@ -1,54 +1,141 @@
-import { makeStreams, type RngStreams } from '../../engine/rng';
-import { ENEMIES, ENEMY_LIST } from '../../data/enemies';
+import { Rng, makeStreams, type RngStreams } from '../../engine/rng';
+import { ENEMIES, type EnemyDef } from '../../data/enemies';
 import { WEAPONS, type WeaponDef } from '../../data/weapons';
+import { BOSSES } from '../../data/bosses';
+import { ECONOMY } from '../../data/economy';
+import { DIFFICULTY } from '../../data/difficulty';
+import { RELIC_BY_ID } from '../../data/relics';
+import { TIMBRO_IDS, type TimbroId } from '../../data/boons';
 import { T } from '../tuning';
 import { Recorder, createVoice, updateVoices, type Voice } from '../echo/echo';
-import { hurtPlayer } from './combat';
+import { computeStats, type Stats } from '../effects/stats';
+import { fire, type ActiveSource } from '../effects/bus';
+import type { EffectDef, Flag } from '../effects/types';
+import { generateMap, type BiomeMap, type MapNode } from '../run/map';
+import { buildLayout } from '../run/layout';
+import { planEnemyWaves } from '../run/director';
+import { applyBoon, boonOptions, pickRelic, rebuildSources } from '../run/inventory';
+import { addNotes, healPlayer, hitEnemy, hurtPlayer } from './combat';
 import { createEnemy, updateEnemies } from './enemies';
 import { createPlayer, updatePlayer } from './player';
-import { ARENA, PLAYER_R, type Enemy, type InputFrame, type Obstacle, type PendingSpawn, type Player, type Projectile, type SimEvent } from './types';
+import { tickStatuses } from './status';
+import { currentAt, updateDelayed, updateHazards, updateWaves } from './environment';
+import { createBossState } from './boss';
+import {
+  ARENA, CENTER, ENTRY, MAX_VOICES, PLAYER_R,
+  type Choice, type Current, type Delayed, type Door, type Enemy, type Fountain, type Hazard, type InputFrame,
+  type Obstacle, type OwnedBoon, type Pedestal, type PendingSpawn, type Pickup, type Player, type Pool,
+  type Projectile, type SimEvent, type Wave,
+} from './types';
 
-export const MAX_VOICES = 5;
+export type WorldMode = 'run' | 'sandbox';
+export type Phase = 'room' | 'choice' | 'victory' | 'dead';
+
+export interface WorldOptions {
+  /** Voci di partenza (prima di reliquie e doni). */
+  voices?: number;
+  /** `run`: run completa con stanze; `sandbox`: arena vuota per i test. */
+  mode?: WorldMode;
+}
 
 /**
- * Stato completo della simulazione. Non conosce rendering né audio: emette eventi
- * (`events`) che la presentazione consuma. Gira identica nel browser e nei test headless.
+ * Stato completo della simulazione: la run (mappa, inventario, Note) e la stanza in corso.
+ * Non conosce rendering né audio: emette eventi (`events`) che la presentazione consuma.
+ * Gira identica nel browser, nei test e nello script di simulazione.
  */
 export class World {
   readonly seed: string;
+  readonly mode: WorldMode;
   readonly rng: RngStreams;
+  readonly map: BiomeMap;
   tick = 0;
   hitstop = 0;
-  over = false;
+  phase: Phase = 'room';
   overTicks = 0;
   stress = false;
+  victoryTimer = 0;
 
   player: Player = createPlayer();
   enemies: Enemy[] = [];
   projectiles: Projectile[] = [];
   spawns: PendingSpawn[] = [];
-  obstacles: Obstacle[] = [
-    { x: 150, y: 98, r: 9 },
-    { x: 330, y: 98, r: 9 },
-    { x: 150, y: 182, r: 9 },
-    { x: 330, y: 182, r: 9 },
-  ];
+  pickups: Pickup[] = [];
+  hazards: Hazard[] = [];
+  waves: Wave[] = [];
+  delayed: Delayed[] = [];
+  obstacles: Obstacle[] = [];
+  pools: Pool[] = [];
+  currents: Current[] = [];
+  doors: Door[] = [];
+  pedestals: Pedestal[] = [];
+  fountain: Fountain | null = null;
+  rewardPos = { x: CENTER.x, y: CENTER.y };
+  /** Cresce a ogni cambio di stanza: la presentazione ricostruisce il pavimento. */
+  layoutVersion = 0;
+  flooded = false;
+
   voices: Voice[] = [];
   rec = new Recorder();
   weapon: WeaponDef = WEAPONS.diapason;
   events: SimEvent[] = [];
 
+  node: MapNode;
+  /** RNG della stanza (ondate, onde) e del bottino della stanza: dipendono solo dal seed della stanza. */
+  roomRng: Rng;
+  lootRng: Rng;
+  roomWaves: EnemyDef[][] = [];
+  roomWaveIdx = 0;
+  roomWaveTimer = 0;
+  cleared = true;
+  waveEvery = 0;
+  waveTimer = 0;
+  rerolls = 0;
+
+  relics: string[] = [];
+  boons: OwnedBoon[] = [];
+  notes = 0;
+  sources: ActiveSource[] = [];
+  flags = new Set<Flag>();
+  stats: Stats;
+  dashStrike: { damage: number; effects: EffectDef[]; power: number } | null = null;
+  baseVoices: number;
+  choice: Choice | null = null;
+  boss: Enemy | null = null;
+
   nextId = 1;
-  wave = 0;
-  waveActive = false;
-  waveDelay = 100;
   kills = 0;
   chords = 0;
+  roomsCleared = 0;
+  /** Registro delle offerte (stanze, ricompense, negozi, doni): serve ai test di riproducibilità. */
+  offerLog: string[] = [];
 
-  constructor(seed: string, voiceCount = 1) {
+  constructor(seed: string, opts: WorldOptions = {}) {
     this.seed = seed;
+    this.mode = opts.mode ?? 'run';
     this.rng = makeStreams(seed);
-    this.setVoiceCount(voiceCount);
+    this.map = generateMap(seed);
+    this.baseVoices = opts.voices ?? 1;
+    this.stats = computeStats([], this.baseVoices);
+    this.player.maxHp = this.player.hp = this.stats.maxHp;
+    this.setVoiceCount(this.stats.voices);
+    this.node = this.map.layers[0][0];
+    this.roomRng = new Rng(this.node.seed);
+    this.lootRng = new Rng((this.node.seed ^ 0x5bd1e995) >>> 0);
+    if (this.mode === 'run') {
+      this.enterNode(this.node);
+    } else {
+      this.applyLayout('navata', false);
+      this.player.x = this.player.px = CENTER.x;
+      this.player.y = this.player.py = CENTER.y + 12;
+    }
+  }
+
+  get over(): boolean {
+    return this.phase === 'dead';
+  }
+
+  get totalRooms(): number {
+    return this.map.layers.length;
   }
 
   emit(e: SimEvent): void {
@@ -61,13 +148,29 @@ export class World {
     this.voices.length = count;
   }
 
+  /** Ricalcola le statistiche (dopo un cambio di inventario o del pannello di tuning). */
+  refreshStats(): void {
+    this.stats = computeStats(this.sources, this.baseVoices);
+    const p = this.player;
+    const delta = this.stats.maxHp - p.maxHp;
+    p.maxHp = this.stats.maxHp;
+    if (delta > 0) p.hp += delta;
+    p.hp = Math.min(p.hp, p.maxHp);
+    this.setVoiceCount(this.stats.voices);
+  }
+
   step(inp: InputFrame): void {
     const p = this.player;
+    if (this.phase === 'choice') {
+      if (inp.choose >= 0) this.makeChoice(inp.choose);
+      this.snapInterp();
+      return;
+    }
     // I buffer si riempiono anche durante l'hitstop: nessun input va perso.
     if (inp.attackPressed) p.bufAttack = T.bufferTicks;
     if (inp.dashPressed) p.bufDash = T.bufferTicks;
 
-    if (this.over) {
+    if (this.phase === 'dead' || this.phase === 'victory') {
       this.overTicks++;
       this.snapInterp();
       return;
@@ -81,20 +184,37 @@ export class World {
     this.tick++;
     const half = T.beatTicks >> 1;
     const phase = this.tick % T.beatTicks;
-    if (phase === 0) this.emit({ type: 'beat', n: this.tick / T.beatTicks, half: false });
-    else if (phase === half) this.emit({ type: 'beat', n: Math.floor(this.tick / T.beatTicks), half: true });
+    if (phase === 0) {
+      this.emit({ type: 'beat', n: this.tick / T.beatTicks, half: false });
+      if (!this.cleared || this.mode === 'sandbox') fire(this, 'beat', { x: p.x, y: p.y, target: null, src: -1, depth: 0 });
+    } else if (phase === half) {
+      this.emit({ type: 'beat', n: Math.floor(this.tick / T.beatTicks), half: true });
+    }
 
     updatePlayer(this, inp);
     this.rec.write(this.tick, p);
     updateVoices(this);
     updateEnemies(this);
+    tickStatuses(this);
     this.updateProjectiles();
+    updateHazards(this);
+    updateWaves(this);
+    updateDelayed(this);
     this.updateSpawns();
+    if (inp.interactPressed) this.interact();
+    this.updatePickups();
     this.cleanup();
-    this.updateWaves();
+    if (this.mode === 'run') {
+      this.updateRoom();
+      this.checkDoors();
+    }
+    if (this.victoryTimer > 0 && --this.victoryTimer === 0 && this.phase === 'room') {
+      this.phase = 'victory';
+      this.emit({ type: 'victory' });
+    }
   }
 
-  /** Durante hitstop e game over l'interpolazione deve restare ferma. */
+  /** Durante hitstop, scelte e fine run l'interpolazione deve restare ferma. */
   private snapInterp(): void {
     const p = this.player;
     p.px = p.x;
@@ -113,6 +233,369 @@ export class World {
     }
   }
 
+  // ─── Stanze ─────────────────────────────────────────────────────────────
+
+  private applyLayout(template: string, mirror: boolean): void {
+    const l = buildLayout(template, mirror);
+    this.obstacles = l.obstacles;
+    this.pools = l.pools;
+    this.currents = l.currents;
+    this.waveEvery = l.waveEvery;
+    this.waveTimer = Math.round(l.waveEvery * 0.6);
+    this.rewardPos = this.freeSpot(l.reward.x, l.reward.y);
+    this.flooded = false;
+    this.layoutVersion++;
+  }
+
+  /** Il punto libero più vicino a (x, y), fuori dalle colonne. */
+  private freeSpot(x: number, y: number): { x: number; y: number } {
+    for (let r = 0; r < 120; r += 8) {
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const px = x + Math.cos(a) * r;
+        const py = y + Math.sin(a) * r;
+        if (!this.obstacles.some((o) => Math.hypot(px - o.x, py - o.y) < o.r + 12)) return { x: px, y: py };
+        if (r === 0) break;
+      }
+    }
+    return { x, y };
+  }
+
+  enterNode(node: MapNode): void {
+    this.node = node;
+    this.roomRng = new Rng(node.seed);
+    this.lootRng = new Rng((node.seed ^ 0x5bd1e995) >>> 0);
+    this.enemies.length = 0;
+    this.projectiles.length = 0;
+    this.spawns.length = 0;
+    this.pickups.length = 0;
+    this.hazards.length = 0;
+    this.waves.length = 0;
+    this.delayed = [];
+    this.pedestals = [];
+    this.fountain = null;
+    this.boss = null;
+    this.applyLayout(node.template, node.mirror);
+
+    const p = this.player;
+    p.x = p.px = ENTRY.x;
+    p.y = p.py = ENTRY.y;
+    p.vx = p.vy = 0;
+    p.state = 'free';
+    p.swingPhase = 0;
+    p.invuln = 30;
+    p.dashCd = 0;
+    this.rec.reset(this.tick + 1);
+    for (const v of this.voices) v.active = false;
+
+    const next = this.map.layers[node.layer + 1];
+    this.doors = next ? next.map((n, i) => ({ x: CENTER.x + (i - (next.length - 1) / 2) * 80, nodeId: n.id })) : [];
+
+    this.cleared = false;
+    this.roomWaves = [];
+    this.roomWaveIdx = 0;
+    this.roomWaveTimer = 0;
+    this.rerolls = 0;
+    switch (node.kind) {
+      case 'start':
+      case 'combat':
+        this.roomWaves = planEnemyWaves(node.layer, this.roomRng);
+        break;
+      case 'shop':
+        this.setupShop();
+        if (node.fountain) this.fountain = { x: CENTER.x, y: 188, used: false };
+        this.cleared = true;
+        break;
+      case 'fountain':
+        this.fountain = { x: CENTER.x, y: 130, used: false };
+        this.cleared = true;
+        break;
+      case 'boss':
+        this.spawnBoss();
+        break;
+    }
+    this.offerLog.push(`room:${node.id}:${node.kind}:${node.reward}`);
+    this.emit({ type: 'roomEnter', node: node.id, layer: node.layer, kind: node.kind });
+    fire(this, 'roomEnter', { x: p.x, y: p.y, target: null, src: -1, depth: 0 });
+  }
+
+  private spawnBoss(): void {
+    const def = BOSSES.organaro;
+    const e = createEnemy(this, def.enemy, CENTER.x, 92, 0);
+    e.boss = createBossState();
+    this.enemies.push(e);
+    this.boss = e;
+    this.emit({ type: 'spawn', x: e.x, y: e.y });
+  }
+
+  private randomSpawnPoint(rng: Rng): { x: number; y: number } {
+    let x = CENTER.x;
+    let y = 60;
+    for (let tries = 0; tries < 30; tries++) {
+      x = rng.range(ARENA.x0 + 14, ARENA.x1 - 14);
+      y = rng.range(ARENA.y0 + 14, ARENA.y1 - 14);
+      if (Math.hypot(x - this.player.x, y - this.player.y) < 90) continue;
+      if (this.obstacles.some((ob) => Math.hypot(x - ob.x, y - ob.y) < ob.r + 12)) continue;
+      break;
+    }
+    return { x, y };
+  }
+
+  private spawnEnemyWave(defs: EnemyDef[]): void {
+    defs.forEach((def, i) => {
+      const pt = this.randomSpawnPoint(this.roomRng);
+      this.spawns.push({ def, x: pt.x, y: pt.y, t: 40 + i * 4, depth: this.node.layer, parentId: 0 });
+    });
+    this.roomWaveTimer = 0;
+  }
+
+  private updateRoom(): void {
+    if (this.cleared || this.stress || this.node.kind === 'boss') return;
+    let alive = 0;
+    let aliveMain = 0;
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      alive++;
+      if (!e.summoned) aliveMain++;
+    }
+    this.roomWaveTimer++;
+    if (this.roomWaveIdx < this.roomWaves.length) {
+      const first = this.roomWaveIdx === 0;
+      const ready = first
+        ? this.roomWaveTimer >= 30
+        : this.spawns.length === 0 && (aliveMain <= DIFFICULTY.nextWaveAlive || this.roomWaveTimer > DIFFICULTY.nextWaveTicks);
+      if (ready) this.spawnEnemyWave(this.roomWaves[this.roomWaveIdx++]);
+      return;
+    }
+    if (alive === 0 && this.spawns.length === 0) this.clearRoom();
+  }
+
+  private clearRoom(): void {
+    this.cleared = true;
+    this.roomsCleared++;
+    this.hazards.length = 0;
+    this.waves.length = 0;
+    for (const pr of this.projectiles) if (!pr.friendly) pr.dead = true;
+    this.emit({ type: 'roomClear', x: this.rewardPos.x, y: this.rewardPos.y });
+    fire(this, 'roomClear', { x: this.player.x, y: this.player.y, target: null, src: -1, depth: 0 });
+    this.spawnReward();
+  }
+
+  private addPickup(kind: Pickup['kind'], value: number, relic: string | null = null, timbro: TimbroId | null = null): void {
+    this.pickups.push({ kind, x: this.rewardPos.x, y: this.rewardPos.y, vx: 0, vy: 0, value, relic, timbro, t: 0, dead: false });
+  }
+
+  private spawnReward(): void {
+    const node = this.node;
+    switch (node.reward) {
+      case 'relic': {
+        const id = pickRelic(this, this.lootRng);
+        if (id) {
+          this.addPickup('relic', 0, id);
+          this.offerLog.push(`relic:${id}`);
+        } else {
+          this.addPickup('pile', ECONOMY.rewardNotesBase);
+          this.offerLog.push('pile');
+        }
+        break;
+      }
+      case 'boon':
+        this.addPickup('boon', 0, null, node.timbro ?? 'ottoni');
+        this.offerLog.push(`boon:${node.timbro}`);
+        break;
+      case 'notes': {
+        const v = ECONOMY.rewardNotesBase + ECONOMY.rewardNotesPerLayer * node.layer;
+        this.addPickup('pile', v);
+        this.offerLog.push(`pile:${v}`);
+        break;
+      }
+      case 'heal':
+        this.addPickup('heal', ECONOMY.rewardHeal);
+        this.offerLog.push('heal');
+        break;
+      case 'none':
+        break;
+    }
+  }
+
+  // ─── Negozio, fonte, scelte ─────────────────────────────────────────────
+
+  private relicPedestal(x: number, y: number, exclude: string[]): Pedestal {
+    const id = pickRelic(this, this.lootRng, exclude);
+    if (!id) return { kind: 'heal', x, y, relic: null, timbro: null, price: ECONOMY.healPrice, sold: false };
+    return { kind: 'relic', x, y, relic: id, timbro: null, price: ECONOMY.relicPrice[RELIC_BY_ID[id].rarity], sold: false };
+  }
+
+  private setupShop(): void {
+    const y = this.node.fountain ? 112 : 130;
+    const xs = [130, 185, 240, 295, 350];
+    const a = this.relicPedestal(xs[0], y, []);
+    const b = this.relicPedestal(xs[1], y, a.relic ? [a.relic] : []);
+    const timbro = this.lootRng.pick(TIMBRO_IDS);
+    this.pedestals = [
+      a,
+      b,
+      { kind: 'boon', x: xs[2], y, relic: null, timbro, price: ECONOMY.boonPrice, sold: false },
+      { kind: 'heal', x: xs[3], y, relic: null, timbro: null, price: ECONOMY.healPrice, sold: false },
+      { kind: 'reroll', x: xs[4], y, relic: null, timbro: null, price: ECONOMY.rerollBase, sold: false },
+    ];
+    this.logShop();
+  }
+
+  private logShop(): void {
+    this.offerLog.push(`shop:${this.pedestals.map((p) => `${p.kind}=${p.relic ?? p.timbro ?? ''}@${p.price}`).join(',')}`);
+  }
+
+  private reroll(): void {
+    this.rerolls++;
+    const owned = this.pedestals.filter((p) => p.relic && !p.sold).map((p) => p.relic!);
+    for (const ped of this.pedestals) {
+      if (ped.sold) continue;
+      if (ped.kind === 'relic') {
+        const fresh = this.relicPedestal(ped.x, ped.y, owned);
+        ped.kind = fresh.kind;
+        ped.relic = fresh.relic;
+        ped.price = fresh.price;
+        if (fresh.relic) owned.push(fresh.relic);
+      } else if (ped.kind === 'boon') {
+        ped.timbro = this.lootRng.pick(TIMBRO_IDS);
+      } else if (ped.kind === 'reroll') {
+        ped.price = ECONOMY.rerollBase + ECONOMY.rerollStep * this.rerolls;
+      }
+    }
+    this.logShop();
+  }
+
+  private interact(): void {
+    const p = this.player;
+    for (const ped of this.pedestals) {
+      if (ped.sold || Math.hypot(p.x - ped.x, p.y - ped.y) > 16) continue;
+      if (this.notes < ped.price) {
+        this.emit({ type: 'denied', x: ped.x, y: ped.y });
+        return;
+      }
+      this.notes -= ped.price;
+      this.emit({ type: 'buy', x: ped.x, y: ped.y, kind: ped.kind });
+      if (ped.kind === 'reroll') {
+        this.reroll();
+        return;
+      }
+      ped.sold = true;
+      if (ped.kind === 'relic' && ped.relic) this.addRelic(ped.relic, ped.x, ped.y);
+      else if (ped.kind === 'boon' && ped.timbro) this.openChoice(ped.timbro);
+      else if (ped.kind === 'heal') healPlayer(this, ECONOMY.healAmount);
+      return;
+    }
+    const f = this.fountain;
+    if (f && !f.used && Math.hypot(p.x - f.x, p.y - f.y) < 22) {
+      f.used = true;
+      this.emit({ type: 'fountain', x: f.x, y: f.y });
+      healPlayer(this, p.maxHp * ECONOMY.fountainHealFraction);
+    }
+  }
+
+  addRelic(id: string, x = this.player.x, y = this.player.y): void {
+    this.relics.push(id);
+    rebuildSources(this);
+    this.emit({ type: 'pickup', x, y, kind: 'relic', relic: id, value: 0 });
+  }
+
+  openChoice(timbro: TimbroId): void {
+    const options = boonOptions(this, timbro, this.lootRng);
+    this.offerLog.push(`choice:${options.map((o) => `${o.id}/${o.rarity}/${o.level}`).join(',')}`);
+    if (options.length === 0) {
+      addNotes(this, 40);
+      return;
+    }
+    this.choice = { timbro, options };
+    this.phase = 'choice';
+    this.emit({ type: 'choiceOpen' });
+  }
+
+  private makeChoice(i: number): void {
+    const c = this.choice;
+    if (!c) return;
+    const opt = c.options[Math.max(0, Math.min(c.options.length - 1, i))];
+    applyBoon(this, opt);
+    this.choice = null;
+    this.phase = 'room';
+    this.emit({ type: 'choiceMade', boon: opt.id });
+  }
+
+  private updatePickups(): void {
+    const p = this.player;
+    for (const pk of this.pickups) {
+      if (pk.dead) continue;
+      pk.t++;
+      const dx = p.x - pk.x;
+      const dy = p.y - pk.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (pk.kind === 'note') {
+        if ((this.cleared && pk.t > 20) || d < 46) {
+          const sp = 230;
+          pk.vx = (dx / d) * sp;
+          pk.vy = (dy / d) * sp;
+        } else {
+          pk.vx *= 0.9;
+          pk.vy *= 0.9;
+        }
+        pk.x += pk.vx / 60;
+        pk.y += pk.vy / 60;
+        if (d < 7) {
+          pk.dead = true;
+          addNotes(this, pk.value);
+          this.emit({ type: 'pickup', x: pk.x, y: pk.y, kind: 'note', relic: null, value: pk.value });
+        }
+        continue;
+      }
+      if (pk.t < 20 || d > 11) continue;
+      pk.dead = true;
+      switch (pk.kind) {
+        case 'relic':
+          if (pk.relic) this.addRelic(pk.relic, pk.x, pk.y);
+          break;
+        case 'boon':
+          this.emit({ type: 'pickup', x: pk.x, y: pk.y, kind: 'boon', relic: null, value: 0 });
+          this.openChoice(pk.timbro ?? 'ottoni');
+          break;
+        case 'heal':
+          this.emit({ type: 'pickup', x: pk.x, y: pk.y, kind: 'heal', relic: null, value: pk.value });
+          healPlayer(this, pk.value);
+          break;
+        case 'pile':
+          addNotes(this, pk.value);
+          this.emit({ type: 'pickup', x: pk.x, y: pk.y, kind: 'pile', relic: null, value: pk.value });
+          break;
+      }
+    }
+  }
+
+  private checkDoors(): void {
+    if (!this.cleared || this.phase !== 'room') return;
+    const p = this.player;
+    if (p.y > ARENA.y0 + PLAYER_R + 1.5) return;
+    for (const d of this.doors) {
+      if (Math.abs(p.x - d.x) < 12) {
+        this.enterNode(this.map.nodes[d.nodeId]);
+        return;
+      }
+    }
+  }
+
+  /** Chiamata alla morte del boss: si chiude la stanza e, dopo un istante, la run è vinta. */
+  onBossDeath(): void {
+    for (const e of this.enemies) if (!e.boss) e.dead = true;
+    for (const pr of this.projectiles) if (!pr.friendly) pr.dead = true;
+    this.hazards.length = 0;
+    this.waves.length = 0;
+    this.waveEvery = 0;
+    this.cleared = true;
+    this.roomsCleared++;
+    this.victoryTimer = 110;
+  }
+
+  // ─── Proiettili e comparse ──────────────────────────────────────────────
+
   private updateProjectiles(): void {
     const p = this.player;
     for (const pr of this.projectiles) {
@@ -121,6 +604,11 @@ export class World {
       pr.py = pr.y;
       pr.x += pr.vx / 60;
       pr.y += pr.vy / 60;
+      const c = currentAt(this, pr.x, pr.y);
+      if (c) {
+        pr.x += (c.dx * c.strength) / 60;
+        pr.y += (c.dy * c.strength) / 60;
+      }
       const outX = pr.x < ARENA.x0 + pr.r || pr.x > ARENA.x1 - pr.r;
       const outY = pr.y < ARENA.y0 + pr.r || pr.y > ARENA.y1 - pr.r;
       if (pr.bounce) {
@@ -128,21 +616,21 @@ export class World {
         if (outY) pr.vy = -pr.vy;
         continue;
       }
-      if (--pr.life <= 0 || outX || outY) {
+      if (--pr.life <= 0 || outX || outY || this.obstacles.some((ob) => Math.hypot(pr.x - ob.x, pr.y - ob.y) < ob.r + pr.r)) {
         pr.dead = true;
-        this.emit({ type: 'projHit', x: pr.x, y: pr.y, deflect: false });
+        this.emit({ type: 'projHit', x: pr.x, y: pr.y, deflect: false, reflect: pr.friendly });
         continue;
       }
-      let blocked = false;
-      for (const ob of this.obstacles) {
-        if (Math.hypot(pr.x - ob.x, pr.y - ob.y) < ob.r + pr.r) {
-          blocked = true;
-          break;
+      if (pr.friendly) {
+        for (const e of this.enemies) {
+          if (e.dead || e.under) continue;
+          if (Math.hypot(pr.x - e.x, pr.y - e.y) < pr.r + e.def.radius) {
+            const m = Math.hypot(pr.vx, pr.vy) || 1;
+            hitEnemy(this, e, { amount: pr.damage, src: -1, dx: pr.vx / m, dy: pr.vy / m, knock: 120, hitstop: 1, heavy: false, combo: 0, kind: 'reflect', depth: 1 });
+            pr.dead = true;
+            break;
+          }
         }
-      }
-      if (blocked) {
-        pr.dead = true;
-        this.emit({ type: 'projHit', x: pr.x, y: pr.y, deflect: false });
         continue;
       }
       if (Math.hypot(pr.x - p.x, pr.y - p.y) < pr.r + PLAYER_R - 1) {
@@ -156,7 +644,7 @@ export class World {
     for (let i = this.spawns.length - 1; i >= 0; i--) {
       const s = this.spawns[i];
       if (--s.t > 0) continue;
-      this.enemies.push(createEnemy(this, s.def, s.x, s.y));
+      this.enemies.push(createEnemy(this, s.def, s.x, s.y, s.depth, s.parentId));
       this.emit({ type: 'spawn', x: s.x, y: s.y });
       this.spawns.splice(i, 1);
     }
@@ -169,71 +657,27 @@ export class World {
     n = 0;
     for (const pr of this.projectiles) if (!pr.dead) this.projectiles[n++] = pr;
     this.projectiles.length = n;
+    n = 0;
+    for (const pk of this.pickups) if (!pk.dead) this.pickups[n++] = pk;
+    this.pickups.length = n;
   }
 
-  private updateWaves(): void {
-    if (this.stress) return;
-    if (this.enemies.length > 0 || this.spawns.length > 0) return;
-    if (this.waveActive) {
-      this.waveActive = false;
-      this.waveDelay = 100;
-      this.emit({ type: 'waveClear', wave: this.wave });
-      return;
-    }
-    if (--this.waveDelay <= 0) this.startWave();
-  }
+  // ─── Debug ──────────────────────────────────────────────────────────────
 
-  private randomSpawnPoint(): { x: number; y: number } {
-    const r = this.rng.spawn;
-    let x = 240;
-    let y = 60;
-    for (let tries = 0; tries < 30; tries++) {
-      x = r.range(ARENA.x0 + 14, ARENA.x1 - 14);
-      y = r.range(ARENA.y0 + 14, ARENA.y1 - 14);
-      if (Math.hypot(x - this.player.x, y - this.player.y) < 85) continue;
-      if (this.obstacles.some((ob) => Math.hypot(x - ob.x, y - ob.y) < ob.r + 12)) continue;
-      break;
-    }
-    return { x, y };
-  }
-
-  private startWave(): void {
-    this.wave++;
-    this.waveActive = true;
-    const r = this.rng.spawn;
-    const pool = ENEMY_LIST.filter((d) => d.minWave <= this.wave);
-    let budget = Math.min(3 + this.wave * 2, 46);
-    const maxSupport = 1 + Math.floor(this.wave / 4);
-    let supports = 0;
-    let i = 0;
-    for (let guard = 0; budget > 0 && guard < 400; guard++) {
-      const def = r.pick(pool);
-      if (def.cost > budget) continue;
-      if (def.ai === 'support') {
-        if (supports >= maxSupport) continue;
-        supports++;
-      }
-      const pt = this.randomSpawnPoint();
-      this.spawns.push({ def, x: pt.x, y: pt.y, t: 40 + i * 5 });
-      budget -= def.cost;
-      i++;
-    }
-    this.emit({ type: 'waveStart', wave: this.wave });
-  }
-
-  /** Scenario di stress per il criterio di performance di M0: 300 nemici e 1000 proiettili. */
+  /** Scenario di stress per il criterio di performance: 300 nemici e 1000 proiettili. */
   setStress(on: boolean): void {
     this.stress = on;
     this.enemies.length = 0;
     this.projectiles.length = 0;
     this.spawns.length = 0;
-    this.waveActive = false;
-    this.waveDelay = 60;
-    if (!on) return;
+    if (!on) {
+      if (this.mode === 'run') this.enterNode(this.node);
+      return;
+    }
     const r = this.rng.spawn;
     for (let i = 0; i < 300; i++) {
       const def = i % 3 === 0 ? ENEMIES.stonatore : i % 11 === 0 ? ENEMIES.basso : ENEMIES.sordina;
-      const pt = this.randomSpawnPoint();
+      const pt = this.randomSpawnPoint(r);
       this.enemies.push(createEnemy(this, def, pt.x, pt.y));
     }
     for (let i = 0; i < 1000; i++) {
@@ -241,14 +685,31 @@ export class World {
       const sp = r.range(30, 90);
       const x = r.range(ARENA.x0 + 6, ARENA.x1 - 6);
       const y = r.range(ARENA.y0 + 6, ARENA.y1 - 6);
-      this.projectiles.push({ x, y, px: x, py: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 2, damage: 0, life: 1e9, bounce: true, dead: false });
+      this.projectiles.push({ x, y, px: x, py: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 2, damage: 0, life: 1e9, bounce: true, friendly: false, dead: false });
     }
+  }
+
+  /** Libera la stanza all'istante (tasto F4). */
+  debugClearRoom(): void {
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      e.hp = 0;
+      hitEnemy(this, e, { amount: 1, src: -1, dx: 0, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'effect', depth: 9 });
+    }
+    this.spawns.length = 0;
+    this.roomWaveIdx = this.roomWaves.length;
+  }
+
+  /** Va dritto all'anticamera del boss (tasto F8). */
+  debugGoBoss(): void {
+    const layer = this.map.layers[this.map.layers.length - 2];
+    this.enterNode(layer[0]);
   }
 
   /** Impronta dello stato, usata dai test di determinismo. */
   hash(): string {
     const p = this.player;
-    let acc = `${this.tick}|${p.x.toFixed(4)}|${p.y.toFixed(4)}|${p.hp}|${this.wave}|${this.kills}|${this.chords}|${this.enemies.length}|${this.projectiles.length}`;
+    let acc = `${this.tick}|${this.node.id}|${p.x.toFixed(4)}|${p.y.toFixed(4)}|${p.hp}|${this.notes}|${this.kills}|${this.chords}|${this.relics.join(',')}|${this.enemies.length}|${this.projectiles.length}`;
     for (const e of this.enemies) acc += `|${e.def.id}:${e.x.toFixed(3)}:${e.y.toFixed(3)}:${e.hp.toFixed(2)}`;
     return acc;
   }

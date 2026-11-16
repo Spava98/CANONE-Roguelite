@@ -28,7 +28,7 @@ export class Music {
       this.root = chord.root;
       this.triad = chord.triad;
       const beat = n % 4;
-      a.play(SFX.kick, 1, intensity > 0 ? 1 : 0.55);
+      a.play(SFX.kick, intensity > 1 ? 0.85 : 1, intensity > 0 ? 1 : 0.55);
       if (beat === 0) {
         a.tone(midiToFreq(this.root - 12), 1.7, 'triangle', 0.13);
         a.tone(midiToFreq(this.root), 1.9, 'sine', 0.035);
@@ -37,6 +37,8 @@ export class Music {
       if (intensity > 0 && (beat === 1 || beat === 3)) a.play(SFX.snare);
     } else if (intensity > 0) {
       a.play(SFX.hat);
+      // Contro il boss il basso pulsa anche in levare.
+      if (intensity > 1) a.tone(midiToFreq(this.root - 12), 0.22, 'sawtooth', 0.05);
     }
     if (voices > 0) {
       const step = this.triad[this.arp % 3] + 12 * Math.floor((this.arp % 6) / 3);

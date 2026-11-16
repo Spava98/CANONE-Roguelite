@@ -1,19 +1,28 @@
 import type { World } from './world';
 import type { Enemy, EnemyState } from './types';
-import { PLAYER_R } from './types';
-import type { EnemyDef } from '../../data/enemies';
+import { MAX_VOICES, PLAYER_R } from './types';
+import { ENEMIES, type EnemyDef } from '../../data/enemies';
+import { DIFFICULTY } from '../../data/difficulty';
+import { addHazard, currentAt } from './environment';
 import { collideArena, hurtPlayer } from './combat';
-import { clamp } from '../../engine/math';
+import { createStatusMap } from './status';
+import { updateBoss } from './boss';
+import { ARENA } from './types';
+import { TAU, clamp } from '../../engine/math';
 
 const NEVER = -99999;
 
-export function createEnemy(w: World, def: EnemyDef, x: number, y: number): Enemy {
+/** Crea un nemico. La vita cresce con la profondità (vedi DIFFICULTY). */
+export function createEnemy(w: World, def: EnemyDef, x: number, y: number, depth = 0, parentId = 0): Enemy {
+  const hp = Math.round(def.hp * (1 + DIFFICULTY.hpPerLayer * depth));
   return {
     id: w.nextId++, def, x, y, px: x, py: y, vx: 0, vy: 0,
-    hp: def.hp, shield: 0, state: 'idle', t: 0, ax: 1, ay: 0,
+    hp, maxHp: hp, shield: 0, state: 'idle', t: 0, ax: 1, ay: 0,
     cd: 20 + w.rng.combat.int(50), flash: 0, hitDone: false,
     strafe: w.rng.combat.chance(0.5) ? 1 : -1, targetId: 0,
-    lastPlayerHit: NEVER, lastEchoHit: NEVER, lastChord: NEVER, dead: false,
+    lastHit: new Array(MAX_VOICES + 1).fill(NEVER), lastChord: NEVER,
+    status: createStatusMap(), under: false, bounces: 0, children: 0,
+    parentId, summoned: parentId !== 0, boss: null, dead: false,
   };
 }
 
@@ -30,6 +39,8 @@ function trackAim(e: Enemy, nx: number, ny: number): void {
     e.ay = ny;
   }
 }
+
+const bossMove = { x: 0, y: 0 };
 
 export function updateEnemies(w: World): void {
   const p = w.player;
@@ -58,6 +69,7 @@ export function updateEnemies(w: World): void {
             setState(e, 'windup');
             e.ax = nx;
             e.ay = ny;
+            e.bounces = def.bounces ?? 0;
             w.emit({ type: 'windup', x: e.x, y: e.y, ai: def.ai });
           }
         } else if (e.state === 'windup') {
@@ -67,8 +79,22 @@ export function updateEnemies(w: World): void {
             w.emit({ type: 'lunge', x: e.x, y: e.y });
           }
         } else if (e.state === 'act') {
-          mvx = e.ax * def.lungeSpeed!;
-          mvy = e.ay * def.lungeSpeed!;
+          const sp = def.lungeSpeed!;
+          // Risacca: rimbalza sul muro invece di fermarsi.
+          if (e.bounces > 0) {
+            const fx = e.x + (e.ax * sp) / 60;
+            const fy = e.y + (e.ay * sp) / 60;
+            const r = def.radius;
+            if (fx < ARENA.x0 + r || fx > ARENA.x1 - r) {
+              e.ax = -e.ax;
+              e.bounces--;
+            } else if (fy < ARENA.y0 + r || fy > ARENA.y1 - r) {
+              e.ay = -e.ay;
+              e.bounces--;
+            }
+          }
+          mvx = e.ax * sp;
+          mvy = e.ay * sp;
           if (!e.hitDone && dist < def.radius + PLAYER_R + 2) {
             if (hurtPlayer(w, def.damage, e.ax, e.ay)) e.hitDone = true;
           }
@@ -103,10 +129,9 @@ export function updateEnemies(w: World): void {
           if (e.t >= def.windup) {
             setState(e, 'act');
             const sp = def.projSpeed!;
-            w.projectiles.push({
-              x: e.x + e.ax * 7, y: e.y + e.ay * 7, px: e.x + e.ax * 7, py: e.y + e.ay * 7,
-              vx: e.ax * sp, vy: e.ay * sp, r: 3, damage: def.damage, life: 360, bounce: false, dead: false,
-            });
+            const sx = e.x + e.ax * 7;
+            const sy = e.y + e.ay * 7;
+            w.projectiles.push({ x: sx, y: sy, px: sx, py: sy, vx: e.ax * sp, vy: e.ay * sp, r: 3, damage: def.damage, life: 360, bounce: false, friendly: false, dead: false });
             w.emit({ type: 'shoot', x: e.x, y: e.y });
           }
         } else if (e.state === 'act') {
@@ -146,7 +171,7 @@ export function updateEnemies(w: World): void {
           let allyD = Infinity;
           let needyD = Infinity;
           for (const o of w.enemies) {
-            if (o === e || o.dead || o.def.ai === 'support') continue;
+            if (o === e || o.dead || o.under || o.def.ai === 'support' || o.boss) continue;
             const d = Math.hypot(o.x - e.x, o.y - e.y);
             if (d < allyD) {
               allyD = d;
@@ -185,8 +210,95 @@ export function updateEnemies(w: World): void {
           e.cd = def.cooldown;
         }
         break;
+
+      case 'spawner':
+        if (e.state === 'idle') {
+          if (dist < def.keepMin!) {
+            mvx = -nx * def.speed * 2;
+            mvy = -ny * def.speed * 2;
+          } else {
+            mvx = -ny * def.speed * e.strafe;
+            mvy = nx * def.speed * e.strafe;
+          }
+          if (e.cd <= 0 && e.children < def.maxChildren!) {
+            setState(e, 'windup');
+            w.emit({ type: 'windup', x: e.x, y: e.y, ai: def.ai });
+          }
+        } else if (e.state === 'windup') {
+          if (e.t >= def.windup) {
+            setState(e, 'act');
+            const count = Math.min(def.summonCount!, def.maxChildren! - e.children);
+            const child = ENEMIES[def.summon!];
+            for (let i = 0; i < count; i++) {
+              const a = (i / count) * TAU + w.rng.combat.range(0, 1);
+              w.spawns.push({ def: child, x: e.x + Math.cos(a) * 16, y: e.y + Math.sin(a) * 16, t: 10, depth: 0, parentId: e.id });
+              e.children++;
+            }
+            w.emit({ type: 'summon', x: e.x, y: e.y });
+          }
+        } else if (e.state === 'act') {
+          if (e.t >= def.act) setState(e, 'recover');
+        } else if (e.t >= def.recover) {
+          setState(e, 'idle');
+          e.cd = def.cooldown;
+        }
+        break;
+
+      case 'diver':
+        if (e.state === 'idle') {
+          // Sott'acqua: si avvicina senza poter essere colpito.
+          e.under = true;
+          mvx = nx * def.diveSpeed!;
+          mvy = ny * def.diveSpeed!;
+          if (e.cd <= 0 && dist < def.range) {
+            setState(e, 'windup');
+            e.ax = p.x;
+            e.ay = p.y;
+            addHazard(w, 'emerge', p.x, p.y, def.emergeRadius!, def.windup, def.act, def.damage);
+          }
+        } else if (e.state === 'windup') {
+          const tx = e.ax - e.x;
+          const ty = e.ay - e.y;
+          const td = Math.hypot(tx, ty);
+          if (td > 1) {
+            const sp = Math.min(150, td * 60);
+            mvx = (tx / td) * sp;
+            mvy = (ty / td) * sp;
+          }
+          if (e.t >= def.windup) {
+            setState(e, 'act');
+            e.under = false;
+            e.x = clamp(e.ax, ARENA.x0 + def.radius, ARENA.x1 - def.radius);
+            e.y = clamp(e.ay, ARENA.y0 + def.radius, ARENA.y1 - def.radius);
+            e.px = e.x;
+            e.py = e.y;
+            w.emit({ type: 'emerge', x: e.x, y: e.y });
+          }
+        } else if (e.state === 'act') {
+          if (e.t >= def.act) setState(e, 'recover');
+        } else if (e.t >= def.recover) {
+          setState(e, 'idle');
+          e.cd = def.cooldown;
+          e.under = true;
+          w.emit({ type: 'submerge', x: e.x, y: e.y });
+        }
+        break;
+
+      case 'boss':
+        updateBoss(w, e, bossMove);
+        mvx = bossMove.x;
+        mvy = bossMove.y;
+        break;
     }
 
+    if (!e.boss) {
+      const c = currentAt(w, e.x, e.y);
+      if (c) {
+        const k = def.currentMult ?? 1;
+        mvx += c.dx * c.strength * k;
+        mvy += c.dy * c.strength * k;
+      }
+    }
     e.x += (mvx + e.vx) / 60;
     e.y += (mvy + e.vy) / 60;
     e.vx *= 0.86;
@@ -205,13 +317,13 @@ const grid: Enemy[][] = Array.from({ length: COLS * ROWS }, () => []);
 function separate(w: World): void {
   for (const c of grid) c.length = 0;
   for (const e of w.enemies) {
-    if (e.dead) continue;
+    if (e.dead || e.under) continue;
     const cx = clamp(Math.floor(e.x / CELL), 0, COLS - 1);
     const cy = clamp(Math.floor(e.y / CELL), 0, ROWS - 1);
     grid[cy * COLS + cx].push(e);
   }
   for (const e of w.enemies) {
-    if (e.dead) continue;
+    if (e.dead || e.under) continue;
     const cx = clamp(Math.floor(e.x / CELL), 0, COLS - 1);
     const cy = clamp(Math.floor(e.y / CELL), 0, ROWS - 1);
     for (let gy = Math.max(0, cy - 1); gy <= Math.min(ROWS - 1, cy + 1); gy++) {
@@ -226,11 +338,13 @@ function separate(w: World): void {
           const d = Math.sqrt(d2);
           const nx = d > 0.01 ? dx / d : 1;
           const ny = d > 0.01 ? dy / d : 0;
-          const push = (min - d) * 0.25;
-          e.x -= nx * push;
-          e.y -= ny * push;
-          o.x += nx * push;
-          o.y += ny * push;
+          const push = (min - d) * 0.5;
+          // Il boss non si sposta: spinge via gli altri.
+          const we = e.boss ? 0 : o.boss ? 1 : 0.5;
+          e.x -= nx * push * we;
+          e.y -= ny * push * we;
+          o.x += nx * push * (1 - we);
+          o.y += ny * push * (1 - we);
         }
       }
     }

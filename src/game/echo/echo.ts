@@ -1,7 +1,10 @@
 import type { World } from '../sim/world';
 import type { Player } from '../sim/types';
+import { ARENA, CENTER, PLAYER_R } from '../sim/types';
 import { T } from '../tuning';
-import { swingHits } from '../sim/combat';
+import { clamp } from '../../engine/math';
+import { fire } from '../effects/bus';
+import { dashStrikeAt, swingHits } from '../sim/combat';
 
 /** Un tick registrato del giocatore: ciò che una Voce ripeterà più tardi. */
 export interface RecFrame {
@@ -70,49 +73,62 @@ export interface Voice {
   swingIdx: number;
   dashing: boolean;
   hitSet: Set<number>;
+  dashHit: Set<number>;
 }
 
 export function createVoice(): Voice {
-  return { active: false, x: 0, y: 0, px: 0, py: 0, face: 1, aimX: 1, aimY: 0, phase: 0, swingIdx: 0, dashing: false, hitSet: new Set() };
+  return { active: false, x: 0, y: 0, px: 0, py: 0, face: 1, aimX: 1, aimY: 0, phase: 0, swingIdx: 0, dashing: false, hitSet: new Set(), dashHit: new Set() };
 }
 
 /** Ritardo in tick della Voce i-esima: ogni Voce successiva entra più tardi, come in un canone. */
-export function voiceDelay(index: number): number {
-  return (T.echoDelayBeats + index * T.echoStaggerBeats) * T.beatTicks;
+export function voiceDelay(index: number, beats: number = T.echoDelayBeats): number {
+  return (beats + index * T.echoStaggerBeats) * T.beatTicks;
 }
 
 export function updateVoices(w: World): void {
   const lastIdx = w.weapon.combo.length - 1;
+  const mirrorFlag = w.flags.has('echoMirror');
   for (let i = 0; i < w.voices.length; i++) {
     const v = w.voices[i];
-    const f = w.rec.get(w.tick - voiceDelay(i));
+    const f = w.rec.get(w.tick - voiceDelay(i, w.stats.echoDelayBeats));
     if (!f) {
       v.active = false;
       continue;
     }
+    // Specchio d'acqua: la prima Voce si muove riflessa rispetto all'asse verticale della stanza.
+    const mirror = i === 0 && mirrorFlag;
+    const x = mirror ? clamp(2 * CENTER.x - f.x, ARENA.x0 + PLAYER_R, ARENA.x1 - PLAYER_R) : f.x;
+    const sdx = mirror ? -f.sdx : f.sdx;
+    const aimX = mirror ? -f.aimX : f.aimX;
     if (v.active) {
       v.px = v.x;
       v.py = v.y;
     } else {
-      v.px = f.x;
+      v.px = x;
       v.py = f.y;
     }
     v.active = true;
-    v.x = f.x;
+    v.x = x;
     v.y = f.y;
-    v.face = f.face;
-    v.aimX = f.phase > 0 ? f.sdx : f.aimX;
+    v.face = mirror ? -f.face : f.face;
+    v.aimX = f.phase > 0 ? sdx : aimX;
     v.aimY = f.phase > 0 ? f.sdy : f.aimY;
     v.phase = f.phase;
     v.swingIdx = f.swingIdx;
     v.dashing = f.dashing;
     if (f.swingStart) {
       v.hitSet.clear();
-      w.emit({ type: 'swing', x: f.x, y: f.y, dx: f.sdx, dy: f.sdy, combo: f.swingIdx, voice: i });
+      w.emit({ type: 'swing', x, y: f.y, dx: sdx, dy: f.sdy, combo: f.swingIdx, voice: i });
+      fire(w, 'echoAct', { x, y: f.y, target: null, src: i, depth: 0 });
     }
-    if (f.dashStart) w.emit({ type: 'dash', x: f.x, y: f.y, dx: f.aimX, dy: f.aimY, voice: i });
+    if (f.dashStart) {
+      v.dashHit.clear();
+      w.emit({ type: 'dash', x, y: f.y, dx: aimX, dy: f.aimY, voice: i });
+      fire(w, 'echoDash', { x, y: f.y, target: null, src: i, depth: 0 });
+    }
+    if (f.dashing && w.dashStrike) dashStrikeAt(w, x, f.y, aimX, f.aimY, v.dashHit, i);
     if (f.phase === 2) {
-      swingHits(w, f.x, f.y, f.sdx, f.sdy, w.weapon.combo[f.swingIdx], v.hitSet, i, T.echoDamageMult, f.swingIdx === lastIdx, f.swingIdx);
+      swingHits(w, x, f.y, sdx, f.sdy, w.weapon.combo[f.swingIdx], v.hitSet, i, f.swingIdx, f.swingIdx === lastIdx, 1);
     }
   }
 }

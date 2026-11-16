@@ -1,0 +1,78 @@
+import type { StatusId } from '../../data/statuses';
+
+/** Statistiche del giocatore modificabili da reliquie e doni. */
+export type StatId =
+  | 'damage' | 'echoDamage' | 'heavyDamage' | 'onBeatDamage' | 'critChance' | 'critMult'
+  | 'speed' | 'dashCooldown' | 'maxHp' | 'damageTaken'
+  | 'chordDamage' | 'chordRadius' | 'chordWindow' | 'voices' | 'echoDelayBeats'
+  | 'notesGain' | 'burnDamage' | 'burnDuration' | 'chainDamage' | 'chainJumps';
+
+/** Origine di un colpo: decide moltiplicatori, hitstop e probabilità di innesco degli effetti. */
+export type HitKind = 'melee' | 'dash' | 'chord' | 'effect' | 'status' | 'wave' | 'reflect';
+
+/** Condizione valutata al momento dell'evento. Tutti i campi presenti devono essere veri. */
+export interface Condition {
+  /** Vita del giocatore sotto questa frazione del massimo. */
+  hpBelow?: number;
+  /** Il bersaglio ha almeno un cumulo di questo stato. */
+  targetStatus?: StatusId;
+  /** Solo colpi pesanti (ultimo colpo della combo). */
+  heavy?: boolean;
+  /** Solo questi tipi di colpo. */
+  kinds?: HitKind[];
+}
+
+/** Modificatore di statistica. Con `when` vale solo per il danno e solo se la condizione è vera. */
+export interface StatMod {
+  stat: StatId;
+  add?: number;
+  mul?: number;
+  when?: Condition;
+}
+
+export type Trigger =
+  | 'hit' | 'kill' | 'dash' | 'dashEnd' | 'echoAct' | 'echoDash' | 'chord'
+  | 'damageTaken' | 'roomEnter' | 'roomClear' | 'beat';
+
+/** Dove si centra un effetto: sulla posizione dell'evento o sul giocatore. */
+export type Place = 'event' | 'self';
+
+/** I "verbi" con cui si compongono reliquie e doni. */
+export type EffectDef =
+  | { do: 'explode'; radius: number; damage: number; at?: Place }
+  | { do: 'status'; status: StatusId; stacks: number; area?: number | 'event'; target?: 'target' | 'nearest'; at?: Place }
+  | { do: 'chain'; jumps: number; damage: number; range: number; hitTarget?: boolean; at?: Place }
+  | { do: 'heal'; amount: number }
+  | { do: 'resetDash' }
+  | { do: 'notes'; amount: number }
+  | { do: 'delay'; beats: number; effects: EffectDef[] }
+  | { do: 'nova'; count: number; damage: number; speed: number; at?: Place };
+
+/** Reazione a un evento di combattimento. */
+export interface Reaction {
+  on: Trigger;
+  /** Chi ha causato l'evento: il giocatore, una Voce o chiunque (predefinito). */
+  source?: 'player' | 'voice' | 'any';
+  chance?: number;
+  /** Si attiva una volta ogni N occorrenze. */
+  every?: number;
+  cond?: Condition;
+  effects: EffectDef[];
+}
+
+/** Regole speciali che cambiano il modo di giocare; interpretate in punti precisi del codice. */
+export type Flag = 'echoMirror' | 'chordAnyVoice' | 'reflectProjectiles' | 'waveRider' | 'dashEmpower' | 'fermata';
+
+/** Lo scatto colpisce i nemici attraversati (anche quando lo ripete una Voce). */
+export interface DashStrike {
+  damage: number;
+  effects: EffectDef[];
+}
+
+/** Ciò che una reliquia o un dono porta con sé. */
+export interface Modifiers {
+  mods?: StatMod[];
+  reactions?: Reaction[];
+  flags?: Flag[];
+  dashStrike?: DashStrike;
+}

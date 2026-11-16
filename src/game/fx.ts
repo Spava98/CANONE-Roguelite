@@ -1,6 +1,7 @@
 import { Rng } from '../engine/rng';
 import type { AudioEngine } from '../engine/audio';
 import { SFX } from '../data/sfx';
+import { STATUSES } from '../data/statuses';
 import { t } from '../data/i18n';
 import { T } from './tuning';
 import type { World } from './sim/world';
@@ -16,6 +17,7 @@ export interface Ring { x: number; y: number; r0: number; r1: number; life: numb
 export interface SwingArc { x: number; y: number; ang: number; range: number; arc: number; life: number; max: number; color: string }
 export interface Beam { x1: number; y1: number; x2: number; y2: number; life: number; max: number; color: string }
 export interface Ghost { x: number; y: number; face: number; life: number; max: number; color: string }
+export interface Bolt { pts: number[]; life: number; max: number }
 
 /**
  * Tutto ciò che è solo presentazione: particelle, numeri, shake, flash, rallentatore, suoni.
@@ -29,12 +31,16 @@ export class Fx {
   arcs: SwingArc[] = [];
   beams: Beam[] = [];
   ghosts: Ghost[] = [];
+  bolts: Bolt[] = [];
   trauma = 0;
   slowmo = 0;
   beatPulse = 0;
   flashA = 0;
   flashColor = '#ffffff';
+  /** Dissolvenza in apertura di stanza (1 = nero). */
+  fade = 0;
   banner = '';
+  bannerColor = '#f1e6c0';
   bannerLife = 0;
   bannerMax = 1;
   hpLag = T.playerMaxHp;
@@ -45,7 +51,7 @@ export class Fx {
   }
 
   private addTrauma(v: number): void {
-    this.trauma = Math.min(1, this.trauma + v);
+    this.trauma = Math.min(1, this.trauma + v * T.shakeScale);
   }
 
   private flash(color: string, a: number): void {
@@ -70,10 +76,27 @@ export class Fx {
     }
   }
 
-  private setBanner(text: string, life: number): void {
+  private setBanner(text: string, life: number, color = '#f1e6c0'): void {
     this.banner = text;
+    this.bannerColor = color;
     this.bannerLife = life;
     this.bannerMax = life;
+  }
+
+  private popup(x: number, y: number, text: string, color: string, life = 0.8): void {
+    this.numbers.push({ x, y, life, max: life, text, color, scale: 1 });
+  }
+
+  /** Svuota gli effetti residui (cambio di stanza). */
+  private clearAll(): void {
+    for (const p of this.parts) this.pool.push(p);
+    this.parts.length = 0;
+    this.numbers.length = 0;
+    this.rings.length = 0;
+    this.arcs.length = 0;
+    this.beams.length = 0;
+    this.ghosts.length = 0;
+    this.bolts.length = 0;
   }
 
   /** Da chiamare dopo ogni tick di simulazione. */
@@ -84,7 +107,7 @@ export class Fx {
     for (const ev of w.events) {
       switch (ev.type) {
         case 'beat':
-          music.onBeat(ev.n, ev.half, activeVoices, w.enemies.length > 0 ? 1 : 0);
+          music.onBeat(ev.n, ev.half, activeVoices, w.boss ? 2 : w.cleared ? 0 : 1);
           if (!ev.half) this.beatPulse = 1;
           break;
         case 'swing': {
@@ -95,25 +118,37 @@ export class Fx {
           break;
         }
         case 'hit': {
+          if (ev.kind === 'status') {
+            this.numbers.push({ x: ev.x + (this.rand() * 8 - 4), y: ev.y - 8, life: 0.45, max: 0.45, text: String(ev.damage), color: '#ffab6b', scale: 1 });
+            this.burst(ev.x, ev.y - 3, 2, 10, 40, 0.3, '#ff8a3d', true, 0, -1, 0.6);
+            if (ev.kill) audio.play(SFX.kill, 1.3);
+            break;
+          }
           const mine = ev.voice < 0;
+          const direct = ev.kind === 'melee' || ev.kind === 'dash';
           const color = mine ? PLAYER_SPARK : VOICE_COLORS[ev.voice % VOICE_COLORS.length];
-          this.burst(ev.x, ev.y, ev.heavy ? 12 : 7, 50, ev.heavy ? 240 : 170, 0.28, color, true, ev.dx, ev.dy, 0.7);
+          this.burst(ev.x, ev.y, ev.heavy ? 12 : direct ? 7 : 4, 50, ev.heavy ? 240 : 170, 0.28, color, true, ev.dx, ev.dy, 0.7);
+          const numColor = ev.crit ? '#ff6b6b' : ev.kind === 'chord' ? '#ffcf5c' : !mine ? color : ev.heavy ? '#ffcf5c' : direct ? '#ffffff' : '#c8d0ff';
           this.numbers.push({
             x: ev.x + (this.rand() * 8 - 4), y: ev.y - 10, life: 0.6, max: 0.6, text: String(ev.damage),
-            color: mine ? (ev.heavy ? '#ffcf5c' : '#ffffff') : color, scale: ev.heavy && mine ? 2 : 1,
+            color: numColor, scale: (ev.heavy && mine) || ev.crit ? 2 : 1,
           });
-          this.addTrauma((ev.heavy ? 0.34 : 0.15) * (mine ? 1 : 0.4));
-          audio.play(ev.shield ? SFX.shieldHit : ev.heavy ? SFX.hitHeavy : SFX.hit, mine ? 1 : 1.3, mine ? 1 : 0.55);
-          music.hitNote(ev.combo, !mine);
+          if (ev.crit) this.popup(ev.x, ev.y - 22, t('banner.crit'), '#ff6b6b', 0.6);
+          if (ev.onBeat) this.popup(ev.x, ev.y - 22, t('banner.onbeat'), '#9dff9a', 0.6);
+          this.addTrauma((ev.heavy ? 0.34 : direct ? 0.15 : 0.06) * (mine ? 1 : 0.4));
+          if (direct || ev.kind === 'reflect') {
+            audio.play(ev.shield ? SFX.shieldHit : ev.heavy ? SFX.hitHeavy : SFX.hit, mine ? 1 : 1.3, mine ? 1 : 0.55);
+            music.hitNote(ev.combo, !mine);
+          }
           break;
         }
         case 'chord':
-          this.rings.push({ x: ev.x, y: ev.y, r0: 4, r1: T.chordRadius + 10, life: 0.32, max: 0.32, color: '#ffcf5c' });
-          this.rings.push({ x: ev.x, y: ev.y, r0: 2, r1: T.chordRadius * 0.6, life: 0.22, max: 0.22, color: '#ffffff' });
+          this.rings.push({ x: ev.x, y: ev.y, r0: 4, r1: ev.r + 10, life: 0.32, max: 0.32, color: '#ffcf5c' });
+          this.rings.push({ x: ev.x, y: ev.y, r0: 2, r1: ev.r * 0.6, life: 0.22, max: 0.22, color: '#ffffff' });
           this.burst(ev.x, ev.y, 28, 60, 260, 0.45, '#ffcf5c', true);
           this.addTrauma(0.5);
           this.flash('#ffe9a8', 0.16);
-          this.numbers.push({ x: ev.x, y: ev.y - 20, life: 0.9, max: 0.9, text: t('banner.chord'), color: '#ffcf5c', scale: 1 });
+          this.popup(ev.x, ev.y - 20, t('banner.chord'), '#ffcf5c', 0.9);
           music.chordStab();
           break;
         case 'dash': {
@@ -126,6 +161,7 @@ export class Fx {
           this.addTrauma(0.7);
           this.flash('#ff3050', 0.3);
           this.burst(ev.x, ev.y, 16, 60, 220, 0.4, '#ff5a7a', true);
+          this.numbers.push({ x: ev.x, y: ev.y - 14, life: 0.8, max: 0.8, text: `-${ev.damage}`, color: '#ff5a7a', scale: 1 });
           audio.play(SFX.hurt);
           break;
         case 'death':
@@ -135,6 +171,16 @@ export class Fx {
           audio.play(SFX.death);
           break;
         case 'enemyDie':
+          if (ev.boss) {
+            this.slowmo = 1.6;
+            this.addTrauma(1);
+            this.flash('#ffffff', 0.6);
+            this.burst(ev.x, ev.y, 120, 40, 360, 1.2, ev.color, true);
+            this.burst(ev.x, ev.y, 60, 20, 200, 1.4, '#ffcf5c', true);
+            for (let i = 0; i < 4; i++) this.rings.push({ x: ev.x, y: ev.y, r0: 10 + i * 10, r1: 80 + i * 40, life: 0.5 + i * 0.15, max: 0.5 + i * 0.15, color: i % 2 ? '#ffcf5c' : '#7fb0ff' });
+            audio.play(SFX.bossPhase, 1.5);
+            break;
+          }
           this.burst(ev.x, ev.y, Math.round(10 + ev.r * 1.6), 40, 200 + ev.r * 8, 0.4, ev.color, true);
           this.burst(ev.x, ev.y, 5, 20, 80, 0.5, '#ffffff', false);
           this.rings.push({ x: ev.x, y: ev.y, r0: ev.r, r1: ev.r * 3 + 6, life: 0.2, max: 0.2, color: ev.color });
@@ -142,7 +188,7 @@ export class Fx {
           audio.play(SFX.kill, 1.45 - ev.r * 0.07);
           break;
         case 'windup':
-          audio.play(ev.ai === 'slammer' ? SFX.windupHeavy : SFX.windup);
+          audio.play(ev.ai === 'slammer' || ev.ai === 'boss' ? SFX.windupHeavy : SFX.windup);
           break;
         case 'lunge':
           audio.play(SFX.lunge);
@@ -165,23 +211,126 @@ export class Fx {
           audio.play(SFX.spawn);
           break;
         case 'projHit':
-          this.burst(ev.x, ev.y, ev.deflect ? 6 : 3, 30, 120, 0.2, ev.deflect ? '#ffffff' : '#ff5a7a', true);
-          if (ev.deflect) audio.play(SFX.deflect);
+          this.burst(ev.x, ev.y, ev.deflect ? 6 : 3, 30, 120, 0.2, ev.reflect ? '#ffcf5c' : ev.deflect ? '#ffffff' : '#ff5a7a', true);
+          if (ev.reflect && ev.deflect) audio.play(SFX.reflect);
+          else if (ev.deflect) audio.play(SFX.deflect);
           break;
-        case 'waveStart':
-          this.setBanner(t('banner.wave', { n: ev.wave }), 1.5);
+        case 'status':
+          this.burst(ev.x, ev.y - 4, 3, 20, 60, 0.25, STATUSES[ev.status].color, true, 0, -1, 1);
+          if (ev.status === 'burn') audio.play(SFX.burn);
           break;
-        case 'waveClear':
+        case 'lightning':
+          this.bolts.push({ pts: ev.pts.slice(), life: 0.2, max: 0.2 });
+          for (let i = 2; i < ev.pts.length; i += 2) this.burst(ev.pts[i], ev.pts[i + 1], 6, 30, 140, 0.25, '#fff27a', true);
+          this.addTrauma(0.14);
+          this.flash('#fff6c0', 0.06);
+          audio.play(SFX.zap);
+          break;
+        case 'explode':
+          this.rings.push({ x: ev.x, y: ev.y, r0: 3, r1: ev.r, life: 0.24, max: 0.24, color: '#ffcf5c' });
+          this.burst(ev.x, ev.y, 18, 40, 200, 0.4, '#ffb347', true);
+          this.addTrauma(0.25);
+          audio.play(SFX.boom);
+          break;
+        case 'pickup':
+          if (ev.kind === 'note') {
+            audio.play(SFX.note, 1 + this.rand() * 0.25);
+          } else if (ev.kind === 'relic') {
+            this.burst(ev.x, ev.y, 30, 40, 180, 0.6, '#ffcf5c', true);
+            this.rings.push({ x: ev.x, y: ev.y, r0: 4, r1: 40, life: 0.4, max: 0.4, color: '#ffcf5c' });
+            audio.play(SFX.relic);
+          } else if (ev.kind === 'pile') {
+            this.burst(ev.x, ev.y, 20, 30, 140, 0.5, '#ffd27a', true);
+            this.popup(ev.x, ev.y - 12, `+${ev.value}`, '#ffd27a');
+            audio.play(SFX.coins);
+          } else if (ev.kind === 'boon') {
+            this.burst(ev.x, ev.y, 24, 40, 160, 0.5, '#ffffff', true);
+          }
+          break;
+        case 'heal':
+          this.burst(ev.x, ev.y, 16, 20, 90, 0.6, '#9dff9a', true, 0, -1, 1.2);
+          this.popup(ev.x, ev.y - 16, `+${ev.amount}`, '#9dff9a');
+          audio.play(SFX.heal);
+          break;
+        case 'roomEnter':
+          this.clearAll();
+          this.fade = 1;
+          if (ev.kind === 'shop') this.setBanner(t('banner.shop'), 1.4, '#ffd27a');
+          else if (ev.kind === 'fountain') this.setBanner(t('banner.fountain'), 1.4, '#6fd6ff');
+          else if (ev.kind === 'boss') this.setBanner(t('banner.boss'), 2.2, '#7fb0ff');
+          break;
+        case 'roomClear':
           this.slowmo = T.slowmoSeconds;
           this.setBanner(t('banner.clear'), 1.2);
           music.fanfare();
+          audio.play(SFX.doors);
+          break;
+        case 'choiceOpen':
+          audio.play(SFX.relic, 0.8);
+          break;
+        case 'choiceMade':
+          audio.play(SFX.choose);
+          this.flash('#ffffff', 0.12);
+          break;
+        case 'buy':
+          this.burst(ev.x, ev.y, 16, 30, 140, 0.5, '#ffd27a', true);
+          audio.play(SFX.buy);
+          break;
+        case 'denied':
+          this.popup(ev.x, ev.y - 22, t('banner.denied'), '#ff6b6b');
+          audio.play(SFX.denied);
+          break;
+        case 'fountain':
+          this.burst(ev.x, ev.y, 40, 30, 160, 0.8, '#6fd6ff', true, 0, -1, 0.8);
+          audio.play(SFX.water);
+          break;
+        case 'hazardWarn':
+          if (ev.kind === 'pipe') audio.play(SFX.pipeWarn);
+          break;
+        case 'hazardHit':
+          this.rings.push({ x: ev.x, y: ev.y, r0: 2, r1: ev.r + 6, life: 0.25, max: 0.25, color: ev.kind === 'emerge' ? '#7fd6b0' : ev.kind === 'pipe' ? '#c9b37a' : '#ffb347' });
+          this.burst(ev.x, ev.y, 14, 40, 190, 0.4, ev.kind === 'emerge' ? '#bff4ff' : '#d8c38a', false, 0, -1, 1.2);
+          this.addTrauma(ev.kind === 'pipe' ? 0.22 : 0.3);
+          audio.play(ev.kind === 'pipe' ? SFX.pipe : ev.kind === 'emerge' ? SFX.splash : SFX.slam);
+          break;
+        case 'waveWarn':
+          audio.play(SFX.waveWarn);
+          break;
+        case 'waveGo':
+          this.addTrauma(0.2);
+          audio.play(SFX.wave);
+          break;
+        case 'submerge':
+        case 'emerge':
+          this.burst(ev.x, ev.y, 12, 20, 110, 0.4, '#bff4ff', true, 0, -1, 1);
+          audio.play(SFX.splash, ev.type === 'emerge' ? 1 : 0.8);
+          break;
+        case 'summon':
+          this.rings.push({ x: ev.x, y: ev.y, r0: 4, r1: 26, life: 0.3, max: 0.3, color: '#9a6fd0' });
+          audio.play(SFX.spawn, 0.8);
+          break;
+        case 'bossPhase':
+          this.slowmo = 1.1;
+          this.flash('#6fd6ff', 0.5);
+          this.addTrauma(1);
+          this.setBanner(t('banner.phase2'), 2.2, '#6fd6ff');
+          for (let i = 0; i < 3; i++) this.rings.push({ x: ev.x, y: ev.y, r0: 10, r1: 120 + i * 60, life: 0.6 + i * 0.2, max: 0.6 + i * 0.2, color: '#6fd6ff' });
+          audio.play(SFX.bossPhase);
+          break;
+        case 'victory':
+          this.setBanner(t('banner.victory'), 3, '#ffcf5c');
+          music.fanfare();
+          break;
+        case 'charged':
+          this.rings.push({ x: ev.x, y: ev.y, r0: 16, r1: 4, life: 0.25, max: 0.25, color: '#ffffff' });
+          audio.play(SFX.charge);
           break;
       }
     }
 
     // Scie dello scatto: una sagoma per tick, per il giocatore e per ogni Voce.
     const p = w.player;
-    if (p.state === 'dash') this.ghosts.push({ x: p.x, y: p.y, face: p.face, life: 0.22, max: 0.22, color: '#f1e6c0' });
+    if (p.state === 'dash') this.ghosts.push({ x: p.x, y: p.y, face: p.face, life: 0.22, max: 0.22, color: w.dashStrike ? '#ffab6b' : '#f1e6c0' });
     for (let i = 0; i < w.voices.length; i++) {
       const v = w.voices[i];
       if (v.active && v.dashing) this.ghosts.push({ x: v.x, y: v.y, face: v.face, life: 0.18, max: 0.18, color: VOICE_COLORS[i % VOICE_COLORS.length] });
@@ -214,9 +363,11 @@ export class Fx {
     decay(this.arcs, dt);
     decay(this.beams, dt);
     decay(this.ghosts, dt);
+    decay(this.bolts, dt);
     this.trauma = Math.max(0, this.trauma - dt * 1.9);
     this.beatPulse = Math.max(0, this.beatPulse - dt * 4);
     this.flashA = Math.max(0, this.flashA - dt * 1.4);
+    this.fade = Math.max(0, this.fade - dt * 3);
     if (this.bannerLife > 0) this.bannerLife -= dt;
     if (this.slowmo > 0) this.slowmo -= dt;
     const hp = w.player.hp;

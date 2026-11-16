@@ -9,12 +9,37 @@
       body { display: flex; align-items: center; justify-content: center; font-family: Georgia, 'Times New Roman', serif; color: #d8dcef; }
       #stage { position: relative; }
       canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; cursor: crosshair; }
-      #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: rgba(5, 6, 12, 0.78); gap: 14px; padding: 24px; box-sizing: border-box; }
+      #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; text-align: center; gap: 12px; padding: 20px; box-sizing: border-box; overflow-y: auto; }
+      #overlay.dim { background: rgba(5, 6, 12, 0.82); }
       #overlay.hidden { display: none; }
-      #overlay h1 { font-size: clamp(36px, 7vw, 84px); letter-spacing: 0.35em; margin: 0 0 0 0.35em; font-weight: normal; color: #f1e6c0; text-shadow: 0 0 24px #6fd6ff66; }
-      #overlay p { margin: 0; max-width: 46em; line-height: 1.5; font-size: clamp(13px, 1.6vw, 18px); color: #aab1cf; }
+      #overlay h1 { font-size: clamp(32px, 6vw, 76px); letter-spacing: 0.3em; margin: 0 0 0 0.3em; font-weight: normal; color: #f1e6c0; text-shadow: 0 0 24px #6fd6ff66; }
+      #overlay h1.gold { color: #ffcf5c; text-shadow: 0 0 24px #ffcf5c66; letter-spacing: 0.08em; margin: 0; }
+      #overlay h2 { font-weight: normal; font-size: clamp(20px, 3vw, 34px); margin: 0; letter-spacing: 0.08em; }
+      #overlay h3 { font-weight: normal; margin: 0 0 6px; color: #f1e6c0; font-size: 16px; letter-spacing: 0.08em; }
+      #overlay p { margin: 0; max-width: 48em; line-height: 1.5; font-size: clamp(13px, 1.5vw, 17px); color: #aab1cf; }
+      #overlay p.small { font-size: clamp(11px, 1.2vw, 14px); }
+      #overlay b { color: #f1e6c0; }
       #overlay .cta { color: #f1e6c0; animation: pulse 1.2s ease-in-out infinite; }
       #overlay kbd { font-family: ui-monospace, Consolas, monospace; background: #1a1e33; border: 1px solid #343a5c; border-radius: 4px; padding: 1px 6px; color: #d8dcef; font-size: 0.9em; }
+      #overlay .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+      #overlay input { font: 16px ui-monospace, Consolas, monospace; letter-spacing: 0.15em; text-transform: uppercase; background: #0b0d18; color: #f1e6c0; border: 1px solid #343a5c; border-radius: 4px; padding: 6px 10px; width: 12em; }
+      #overlay button { font: inherit; cursor: pointer; }
+      #start-btn { background: #1a1e33; color: #f1e6c0; border: 1px solid #6fd6ff88; border-radius: 4px; padding: 6px 18px; font-size: 16px; }
+      #start-btn:hover { background: #26304f; }
+      .cards { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; max-width: 960px; }
+      .card { position: relative; width: 260px; min-height: 150px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; text-align: left; padding: 14px 14px 12px; background: #0d1020ee; color: #d8dcef; border: 1px solid #2a2f4d; border-left: 4px solid var(--t); border-radius: 6px; transition: transform 0.08s, border-color 0.08s; }
+      .card.sel, .card:hover { transform: translateY(-3px); border-color: var(--c); box-shadow: 0 0 18px color-mix(in srgb, var(--c) 35%, transparent); }
+      .card .key { position: absolute; top: 10px; right: 12px; font: 12px ui-monospace, Consolas, monospace; color: #6b7299; }
+      .card .meta { font-size: 12px; color: var(--c); letter-spacing: 0.06em; text-transform: uppercase; }
+      .card .name { font-size: 20px; color: #f1e6c0; }
+      .card .desc { font-size: 14px; line-height: 1.4; color: #c4cae6; flex: 1; }
+      .card .tag { font-size: 12px; color: #9dff9a; }
+      .card .tag.warn { color: #ffab6b; }
+      .lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; width: min(900px, 100%); text-align: left; }
+      .lists ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.4; color: #c4cae6; }
+      .dim { color: #6b7299; }
+      #toast { position: absolute; left: 50%; bottom: 7%; transform: translate(-50%, 20px); max-width: 420px; padding: 8px 14px; background: #0b0d18ee; border: 1px solid #343a5c; border-radius: 6px; font-size: 14px; line-height: 1.4; text-align: center; color: #c4cae6; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; }
+      #toast.show { opacity: 1; transform: translate(-50%, 0); }
       @keyframes pulse { 50% { opacity: 0.45; } }
       #tuning { position: fixed; top: 0; right: 0; bottom: 0; width: 300px; overflow-y: auto; background: #0b0d18ee; border-left: 1px solid #2a2f4d; padding: 10px 12px; font: 12px ui-monospace, Consolas, monospace; color: #c8cde6; display: none; z-index: 10; box-sizing: border-box; }
       #tuning.open { display: block; }
@@ -27,7 +52,8 @@
   <body>
     <div id="stage">
       <canvas id="game"></canvas>
-      <div id="overlay"></div>
+      <div id="overlay" class="hidden"></div>
+      <div id="toast"></div>
     </div>
     <div id="tuning"></div>
     <script type="module" src="/src/main.ts"></script>

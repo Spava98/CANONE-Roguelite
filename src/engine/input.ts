@@ -4,7 +4,10 @@ import { angDiff } from './math';
 
 const MOVE_DEADZONE = 0.22;
 const AIM_DEADZONE = 0.35;
-const GAME_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'ShiftLeft']);
+const GAME_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'KeyE', 'ShiftLeft', 'Tab']);
+
+/** Pulsanti standard del gamepad. */
+export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 
 /**
  * Tastiera+mouse e gamepad, unificati in un `InputFrame` per tick.
@@ -18,28 +21,31 @@ export class Input {
   private mouseAttack = false;
   private attackEdge = false;
   private dashEdge = false;
+  private interactEdge = false;
+  private choose = -1;
   private padAttack = false;
-  private padDash = false;
   private padMoveX = 0;
   private padMoveY = 0;
   private padAimX = 0;
   private padAimY = 0;
-  private lastAimX = 1;
-  private lastAimY = 0;
+  private lastAimX = 0;
+  private lastAimY = -1;
+  private padPrev: boolean[] = [];
+  /** Pulsanti del gamepad premuti in questo frame (fronte di salita). */
+  padEdges: number[] = [];
   /** True se l'ultimo dispositivo usato è il gamepad. */
   usingPad = false;
-  /** Fronte di un qualunque pulsante del gamepad (per avviare o riprovare). */
-  padAnyEdge = false;
-  private padAnyPrev = false;
 
   constructor(canvas: HTMLCanvasElement, toView: (cx: number, cy: number) => { x: number; y: number }) {
     window.addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement) return;
       if (GAME_KEYS.has(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
       this.usingPad = false;
       if (e.code === 'KeyJ') this.attackEdge = true;
       if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'KeyK') this.dashEdge = true;
+      if (e.code === 'KeyE') this.interactEdge = true;
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => {
@@ -68,6 +74,11 @@ export class Input {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
+  /** Scelta di un'opzione di menu: passa alla simulazione con il prossimo tick. */
+  setChoose(i: number): void {
+    this.choose = i;
+  }
+
   /** Da chiamare una volta per frame, prima dei tick. */
   pollPad(): void {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -78,22 +89,24 @@ export class Input {
         break;
       }
     }
-    this.padAnyEdge = false;
+    this.padEdges.length = 0;
     if (!pad) {
       this.padMoveX = this.padMoveY = this.padAimX = this.padAimY = 0;
       this.padAttack = false;
       return;
     }
-    const b = (i: number) => !!pad!.buttons[i] && (pad!.buttons[i].pressed || pad!.buttons[i].value > 0.4);
-    const attack = b(7) || b(2);
-    const dash = b(0) || b(5) || b(6);
-    if (attack && !this.padAttack) this.attackEdge = true;
-    if (dash && !this.padDash) this.dashEdge = true;
-    this.padAttack = attack;
-    this.padDash = dash;
-    const any = attack || dash || b(1) || b(3) || b(9);
-    if (any && !this.padAnyPrev) this.padAnyEdge = true;
-    this.padAnyPrev = any;
+    const pressed = pad.buttons.map((b) => b.pressed || b.value > 0.4);
+    let any = false;
+    pressed.forEach((on, i) => {
+      if (on && !this.padPrev[i]) this.padEdges.push(i);
+      if (on) any = true;
+    });
+    this.padPrev = pressed;
+    const edge = (i: number) => this.padEdges.includes(i);
+    if (edge(PAD.RT) || edge(PAD.X)) this.attackEdge = true;
+    if (edge(PAD.A) || edge(PAD.RB) || edge(PAD.LT)) this.dashEdge = true;
+    if (edge(PAD.Y) || edge(PAD.LB)) this.interactEdge = true;
+    this.padAttack = !!(pressed[PAD.RT] || pressed[PAD.X]);
 
     const mx = pad.axes[0] ?? 0;
     const my = pad.axes[1] ?? 0;
@@ -119,7 +132,7 @@ export class Input {
   }
 
   /** Produce l'input di un tick. `targets` serve all'assistenza di mira del gamepad. */
-  sample(px: number, py: number, targets: readonly { x: number; y: number; dead: boolean }[]): InputFrame {
+  sample(px: number, py: number, targets: readonly { x: number; y: number; dead: boolean; under: boolean }[]): InputFrame {
     let moveX = 0;
     let moveY = 0;
     let aimX = 0;
@@ -149,7 +162,7 @@ export class Input {
         let bx = 0;
         let by = 0;
         for (const e of targets) {
-          if (e.dead) continue;
+          if (e.dead || e.under) continue;
           const dx = e.x - px;
           const dy = e.y - py;
           const d = Math.hypot(dx, dy);
@@ -191,14 +204,19 @@ export class Input {
       this.lastAimX = aimX;
       this.lastAimY = aimY;
     }
-    const frame: InputFrame = { moveX, moveY, aimX, aimY, attackPressed: this.attackEdge, attackHeld: held, dashPressed: this.dashEdge };
-    this.attackEdge = false;
-    this.dashEdge = false;
+    const frame: InputFrame = {
+      moveX, moveY, aimX, aimY,
+      attackPressed: this.attackEdge, attackHeld: held, dashPressed: this.dashEdge,
+      interactPressed: this.interactEdge, choose: this.choose,
+    };
+    this.clearEdges();
     return frame;
   }
 
   clearEdges(): void {
     this.attackEdge = false;
     this.dashEdge = false;
+    this.interactEdge = false;
+    this.choose = -1;
   }
 }
