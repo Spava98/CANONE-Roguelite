@@ -29,7 +29,7 @@ export const BOSSES: Record<string, BossDef> = {
     hudKey: 'hud.boss.organaro',
     enemy: {
       id: 'organaro', nameKey: 'boss.organaro', ai: 'boss', sprite: 'organaro', color: '#7fb0ff',
-      hp: 5200, radius: 13, speed: 24, damage: 0, poise: true, knockResist: 1, cost: 0, minDepth: 99, notes: 0,
+      hp: 6200, radius: 13, speed: 24, damage: 0, poise: true, knockResist: 1, cost: 0, minDepth: 99, notes: 0,
       windup: 36, act: 1, recover: 30, cooldown: 60, range: 0,
     },
     phase2At: 0.5,

@@ -3,7 +3,7 @@
  * solo maiuscole ASCII, cifre e . : ! + - / %.
  */
 export const it: Record<string, string> = {
-  'title.subtitle': 'Milestone 1 — La Navata Allagata',
+  'title.subtitle': 'Milestone 2 — Profondità di build',
   'title.pitch': 'Ogni tua azione viene ripetuta dalla tua Voce due battute dopo. Colpisci lo stesso nemico insieme alla tua eco per far scattare un Accordo. Attraversa la Navata e affronta l’Organaro Annegato.',
   'title.controls': '<kbd>WASD</kbd> muovi · <kbd>Mouse</kbd> mira · <kbd>Click sx</kbd> attacca · <kbd>Click dx</kbd>/<kbd>F</kbd> speciale · <kbd>Spazio</kbd> scatto · <kbd>Q</kbd> Partitura · <kbd>E</kbd> interagisci · <kbd>Esc</kbd> pausa',
   'title.pad': 'Gamepad: levetta sx muovi · levetta dx mira · <kbd>RT</kbd>/<kbd>X</kbd> attacca · <kbd>B</kbd> speciale · <kbd>A</kbd>/<kbd>RB</kbd> scatto · <kbd>LB</kbd> Partitura · <kbd>Y</kbd> interagisci · <kbd>Start</kbd> pausa',

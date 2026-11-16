@@ -12,7 +12,6 @@ for (let i = 0; i < 100; i++) {
       if (ev.type === 'eventDone') bump(`evento ${ev.id}/${ev.option}`);
       if (ev.type === 'secretOpen') bump('crepa aperta');
       if (ev.type === 'roomEnter' && ev.kind === 'secret') bump('stanza segreta');
-      if (ev.type === 'enemyDie') { const e = w.enemies.find(() => false); void e; }
       if (ev.type === 'fusion') bump(`fusione ${ev.into}`);
       if (ev.type === 'reaction') bump(`reazione ${ev.id}`);
     }

@@ -1,6 +1,6 @@
 /** English strings. `hud.*` and `banner.*` use the 3x5 pixel font: uppercase ASCII, digits and . : ! + - / % only. */
 export const en: Record<string, string> = {
-  'title.subtitle': 'Milestone 1 — The Flooded Nave',
+  'title.subtitle': 'Milestone 2 — Build depth',
   'title.pitch': 'Everything you do is repeated by your Voice two beats later. Hit the same enemy together with your echo to trigger a Chord. Cross the Nave and face the Drowned Organist.',
   'title.controls': '<kbd>WASD</kbd> move · <kbd>Mouse</kbd> aim · <kbd>Left click</kbd> attack · <kbd>Right click</kbd>/<kbd>F</kbd> special · <kbd>Space</kbd> dash · <kbd>Q</kbd> Score · <kbd>E</kbd> interact · <kbd>Esc</kbd> pause',
   'title.pad': 'Gamepad: left stick move · right stick aim · <kbd>RT</kbd>/<kbd>X</kbd> attack · <kbd>B</kbd> special · <kbd>A</kbd>/<kbd>RB</kbd> dash · <kbd>LB</kbd> Score · <kbd>Y</kbd> interact · <kbd>Start</kbd> pause',

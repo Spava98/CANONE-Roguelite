@@ -89,9 +89,9 @@ export const WEAPONS = {
     // Cadenza a tempo (battito = 30 tick): tenendo premuto i colpi partono ai tick 0, 15, 30
     // e la combo si chiude in 60 tick, cioè 2 battiti: lo stesso ritardo della prima Voce.
     combo: [
-      { windup: 3, active: 4, recovery: 13, range: 30, arc: deg(125), damage: 12, lunge: 130, knockback: 150, hitstop: 3, shake: 0.18 },
-      { windup: 3, active: 4, recovery: 13, range: 30, arc: deg(125), damage: 12, lunge: 130, knockback: 150, hitstop: 3, shake: 0.18 },
-      { windup: 6, active: 5, recovery: 31, range: 38, arc: deg(160), damage: 28, lunge: 220, knockback: 340, hitstop: 5, shake: 0.4 },
+      { windup: 3, active: 4, recovery: 13, range: 30, arc: deg(125), damage: 14, lunge: 130, knockback: 150, hitstop: 3, shake: 0.18 },
+      { windup: 3, active: 4, recovery: 13, range: 30, arc: deg(125), damage: 14, lunge: 130, knockback: 150, hitstop: 3, shake: 0.18 },
+      { windup: 6, active: 5, recovery: 31, range: 38, arc: deg(160), damage: 32, lunge: 220, knockback: 340, hitstop: 5, shake: 0.4 },
     ],
     parryWindow: 8,
     parryBeatBonus: 6,
@@ -104,12 +104,12 @@ export const WEAPONS = {
   } satisfies ArcoDef,
   campane: {
     id: 'campane', nameKey: 'weapon.campane', descKey: 'weapon.campane.desc', color: '#ffd27a',
-    maxBells: 3, placeMin: 18, placeMax: 90, placeCooldown: 24, strikeWindup: 5, strikeTotal: 28,
-    bellRadius: 26, bellDamage: 6, selfRadius: 24, selfDamage: 5, moveMult: 0.5,
+    maxBells: 3, placeMin: 18, placeMax: 90, placeCooldown: 24, strikeWindup: 5, strikeTotal: 30,
+    bellRadius: 26, bellDamage: 5, selfRadius: 24, selfDamage: 5, moveMult: 0.5,
   } satisfies CampaneDef,
   metronomo: {
     id: 'metronomo', nameKey: 'weapon.metronomo', descKey: 'weapon.metronomo.desc', color: '#6fd6ff',
-    range: 120, tickEvery: 8, tickDamage: 2, pulseDamage: 8, pulseGrowth: 0.4, maxStreak: 4, moveMult: 0.45,
+    range: 120, tickEvery: 10, tickDamage: 2, pulseDamage: 7, pulseGrowth: 0.4, maxStreak: 4, moveMult: 0.45,
     battutaRadius: 40, battutaDamage: 8, battutaCooldown: 90,
   } satisfies MetronomoDef,
 };
