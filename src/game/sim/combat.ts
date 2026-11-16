@@ -7,6 +7,7 @@ import { T } from '../tuning';
 import { TAU, angDiff, clamp } from '../../engine/math';
 import { conditionalDamageMul, fire, runEffects } from '../effects/bus';
 import { DIFFICULTY } from '../../data/difficulty';
+import { STATUSES } from '../../data/statuses';
 
 /** Tiene un cerchio dentro l'arena e fuori dagli ostacoli. */
 export function collideArena(w: World, o: { x: number; y: number }, r: number): void {
@@ -83,6 +84,7 @@ function dropNotes(w: World, x: number, y: number, n: number): void {
 function killEnemy(w: World, e: Enemy, src: number, depth: number): void {
   e.dead = true;
   w.kills++;
+  w.roomKills++;
   w.emit({ type: 'enemyDie', x: e.x, y: e.y, r: e.def.radius, color: e.def.color, boss: e.boss !== null });
   if (!e.summoned && e.def.notes > 0) dropNotes(w, e.x, e.y, e.def.notes);
   if (e.parentId) {
@@ -108,8 +110,11 @@ export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
   let crit = false;
   let onBeat = false;
   const direct = o.kind === 'weapon' || o.kind === 'dash';
+  if (o.kind !== 'status') dmg *= conditionalDamageMul(w, e, o.kind, o.heavy, o.src);
   if (direct) {
-    dmg *= st.damage * conditionalDamageMul(w, e, o.kind, o.heavy);
+    // Sanguinamento: ogni colpo diretto infligge danno extra per cumulo.
+    if (e.status.bleed.stacks > 0) dmg += e.status.bleed.stacks * (STATUSES.bleed.bonusOnHit ?? 0) * st.bleedDamage;
+    dmg *= st.damage;
     if (o.src >= 0) dmg *= st.echoDamage;
     else dmg *= st.playerDamage;
     if (o.heavy) dmg *= st.heavyDamage;
@@ -126,6 +131,7 @@ export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
       crit = true;
     }
   }
+  if (e.status.frail.stacks > 0) dmg *= 1 + e.status.frail.stacks * (STATUSES.frail.damageTakenPerStack ?? 0);
   let shieldHit = false;
   if (e.shield > 0) {
     const absorbed = Math.min(e.shield, dmg);
@@ -162,7 +168,8 @@ export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
       if (s === slot) continue;
       // Senza Accordo perfetto conta solo la coppia giocatore-Voce.
       if (!anyVoice && slot !== 0 && s !== 0) continue;
-      if (w.tick - e.lastHit[s] <= st.chordWindow) sync = true;
+      const window = e.status.mark.stacks > 0 ? st.chordWindow * (STATUSES.mark.chordWindowMul ?? 1) : st.chordWindow;
+      if (w.tick - e.lastHit[s] <= window) sync = true;
     }
     e.lastHit[slot] = w.tick;
     if (sync && w.tick - e.lastChord > 20) {
@@ -171,7 +178,7 @@ export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
     }
   }
 
-  fire(w, 'hit', { x: e.x, y: e.y, target: e, src: o.src, depth: o.depth, kind: o.kind, heavy: o.heavy });
+  fire(w, 'hit', { x: e.x, y: e.y, target: e, src: o.src, depth: o.depth, kind: o.kind, heavy: o.heavy, crit });
   if (e.hp <= 0 && !e.dead) killEnemy(w, e, o.src, o.depth);
 }
 

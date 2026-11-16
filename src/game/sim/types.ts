@@ -145,6 +145,7 @@ export interface Enemy {
   boss: BossState | null;
   /** Note conficcate dall'Arco, da far detonare. */
   stuck: number;
+  lastReaction: number;
   dead: boolean;
 }
 
@@ -246,6 +247,7 @@ export type SimEvent =
   | { type: 'spawn'; x: number; y: number }
   | { type: 'projHit'; x: number; y: number; deflect: boolean; reflect: boolean }
   | { type: 'status'; x: number; y: number; status: StatusId }
+  | { type: 'reaction'; x: number; y: number; id: string; color: string }
   | { type: 'lightning'; pts: number[] }
   | { type: 'explode'; x: number; y: number; r: number }
   | { type: 'pickup'; x: number; y: number; kind: PickupKind; relic: string | null; value: number }

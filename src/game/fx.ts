@@ -280,6 +280,13 @@ export class Fx {
           this.burst(ev.x, ev.y - 4, 3, 20, 60, 0.25, STATUSES[ev.status].color, true, 0, -1, 1);
           if (ev.status === 'burn') audio.play(SFX.burn);
           break;
+        case 'reaction':
+          this.popup(ev.x, ev.y - 26, t(`banner.reaction.${ev.id}`), ev.color, 0.9);
+          this.rings.push({ x: ev.x, y: ev.y, r0: 4, r1: 30, life: 0.3, max: 0.3, color: ev.color });
+          this.burst(ev.x, ev.y, 18, 40, 180, 0.4, ev.color, true);
+          this.addTrauma(0.2);
+          audio.play(SFX.charge, 0.8);
+          break;
         case 'lightning':
           this.bolts.push({ pts: ev.pts.slice(), life: 0.2, max: 0.2 });
           for (let i = 2; i < ev.pts.length; i += 2) this.burst(ev.pts[i], ev.pts[i + 1], 6, 30, 140, 0.25, '#fff27a', true);

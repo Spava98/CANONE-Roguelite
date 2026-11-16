@@ -4,6 +4,7 @@ import { ARENA, PLAYER_R } from './types';
 import { clamp } from '../../engine/math';
 import { runEffects } from '../effects/bus';
 import { hitEnemy, hurtPlayer } from './combat';
+import { applyStatus } from './status';
 
 /**
  * Esaurisce tutte le onde senza toccare l'array: può essere chiamata mentre lo si sta scorrendo
@@ -80,6 +81,7 @@ export function updateWaves(w: World): void {
       wv.hitIds.add(e.id);
       e.vx += wv.dir * 240 * (1 - e.def.knockResist);
       hitEnemy(w, e, { amount: rider ? 18 : 6, src: -1, dx: wv.dir, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'wave', depth: 1 });
+      if (!e.dead) applyStatus(w, e, 'wet', 1, -1, 1);
     }
     if (wv.pos > ARENA.x0 - 10 && wv.pos < ARENA.x1 + 10) w.waves[n++] = wv;
   }

@@ -8,6 +8,7 @@ import { WEAPONS, type SwingDef } from '../data/weapons';
 import { RELIC_BY_ID, RELIC_RARITY_COLOR } from '../data/relics';
 import { BOON_BY_ID, TIMBRO_COLOR } from '../data/boons';
 import { BOSSES } from '../data/bosses';
+import { STATUSES, STATUS_IDS } from '../data/statuses';
 import { t } from '../data/i18n';
 import { T } from './tuning';
 import { ARENA, CENTER, type Actor, type Enemy, type Pedestal } from './sim/types';
@@ -897,20 +898,44 @@ export class GameView {
       c.fillStyle = def.color;
       c.fillRect(Math.round(x - bw / 2), top, Math.max(1, Math.round(bw * clamp(e.hp / e.maxHp, 0, 1))), 1);
     }
-    // Stati: fiamma con il numero di cumuli, pallini gialli per la Carica.
-    let ix = Math.round(x - 5);
-    if (e.status.burn.stacks > 0) {
-      this.drawIcon(c, 'flame', '#ff8a3d', ix + 1, top - 5);
-      drawText(c, String(e.status.burn.stacks), ix + 4, top - 7, '#ffab6b');
-      ix += e.status.burn.stacks >= 10 ? 12 : 8;
+    // Stati: un'icona per stato con i cumuli; la Carica a pallini, lo Stordimento a stelline.
+    let ix = Math.round(x - 6);
+    for (const id of STATUS_IDS) {
+      const st = e.status[id];
+      if (st.stacks <= 0) continue;
+      const col = STATUSES[id].color;
+      if (id === 'burn') {
+        this.drawIcon(c, 'flame', col, ix + 1, top - 5);
+        drawText(c, String(st.stacks), ix + 4, top - 7, '#ffab6b');
+        ix += st.stacks >= 10 ? 12 : 8;
+      } else if (id === 'charge') {
+        for (let i = 0; i < st.stacks; i++) {
+          c.fillStyle = '#05060c';
+          c.fillRect(ix + i * 3, top - 6, 3, 3);
+          c.fillStyle = col;
+          c.fillRect(ix + i * 3, top - 6, 2, 2);
+        }
+        ix += st.stacks * 3 + 2;
+      } else if (id === 'stun') {
+        const a = w.tick * 0.2;
+        for (let k = 0; k < 3; k++) {
+          const ang = a + (k * Math.PI * 2) / 3;
+          c.fillStyle = col;
+          c.fillRect(Math.round(x + Math.cos(ang) * 6), Math.round(top - 8 + Math.sin(ang) * 2), 1, 1);
+        }
+      } else {
+        c.fillStyle = '#05060c';
+        c.fillRect(ix - 1, top - 7, 5, 5);
+        c.fillStyle = col;
+        c.fillRect(ix, top - 6, 3, 3);
+        if (st.stacks > 1) {
+          drawText(c, String(st.stacks), ix + 5, top - 7, col);
+          ix += st.stacks >= 10 ? 13 : 9;
+        } else {
+          ix += 5;
+        }
+      }
     }
-    for (let i = 0; i < e.status.charge.stacks; i++) {
-      c.fillStyle = '#05060c';
-      c.fillRect(ix + i * 3, top - 6, 3, 3);
-      c.fillStyle = '#fff27a';
-      c.fillRect(ix + i * 3, top - 6, 2, 2);
-    }
-    if (e.status.charge.stacks > 0) ix += e.status.charge.stacks * 3 + 2;
     if (e.stuck > 0) {
       this.drawIcon(c, 'note', '#d8ffd0', ix + 1, top - 5);
       drawText(c, String(e.stuck), ix + 4, top - 7, '#d8ffd0');

@@ -6,6 +6,7 @@ import { applyStatus } from '../sim/status';
 import { addNotes, addShot, healPlayer, hitEnemy } from '../sim/combat';
 import { scaleMul } from './stats';
 import type { Condition, DashStrike, EffectDef, Flag, HitKind, Reaction, StatMod, Trigger } from './types';
+import type { StatusId } from '../../data/statuses';
 
 /**
  * Profondità massima delle catene: un effetto innescato da un effetto innescato da...
@@ -14,7 +15,7 @@ import type { Condition, DashStrike, EffectDef, Flag, HitKind, Reaction, StatMod
 export const MAX_DEPTH = 4;
 
 /** Coefficiente di innesco degli effetti "al colpo" in base all'origine del colpo. */
-const PROC: Record<HitKind, number> = { weapon: 1, dash: 1, chord: 0.7, effect: 0.4, reflect: 0.5, status: 0, wave: 0 };
+const PROC: Record<HitKind, number> = { weapon: 1, dash: 1, chord: 0.7, effect: 0.4, chain: 0.4, reflect: 0.5, status: 0, wave: 0 };
 
 /** Contesto di un evento: dove, chi l'ha causato, contro chi, a che profondità di catena. */
 export interface EvCtx {
@@ -26,6 +27,7 @@ export interface EvCtx {
   depth: number;
   kind?: HitKind;
   heavy?: boolean;
+  crit?: boolean;
   radius?: number;
 }
 
@@ -43,22 +45,43 @@ export interface ActiveSource {
 
 export function checkCond(w: World, c: Condition, ctx: EvCtx): boolean {
   if (c.hpBelow !== undefined && w.player.hp / w.player.maxHp >= c.hpBelow) return false;
-  if (c.targetStatus && !(ctx.target && ctx.target.status[c.targetStatus].stacks > 0)) return false;
+  if (c.targetStatus) {
+    const t = ctx.target;
+    if (!t) return false;
+    const list = Array.isArray(c.targetStatus) ? c.targetStatus : [c.targetStatus];
+    for (const s of list) if (t.status[s].stacks <= 0) return false;
+  }
+  if (c.crit && !ctx.crit) return false;
+  if (c.source === 'player' && ctx.src >= 0) return false;
+  if (c.source === 'voice' && ctx.src < 0) return false;
   if (c.heavy && !ctx.heavy) return false;
   if (c.kinds && !(ctx.kind && c.kinds.includes(ctx.kind))) return false;
   return true;
 }
 
-/** Moltiplicatore dei modificatori di danno condizionali (es. Sangue freddo, Tempra). */
-export function conditionalDamageMul(w: World, target: Enemy, kind: HitKind, heavy: boolean): number {
+/**
+ * Moltiplicatore dei modificatori di danno condizionali (Sangue freddo, Tempra...)
+ * e di quelli che crescono durante la stanza (Radice).
+ */
+export function conditionalDamageMul(w: World, target: Enemy, kind: HitKind, heavy: boolean, src: number): number {
   let m = 1;
   for (const s of w.sources) {
     for (const mod of s.mods) {
-      if (!mod.when || mod.stat !== 'damage' || mod.mul === undefined) continue;
-      if (checkCond(w, mod.when, { x: target.x, y: target.y, target, src: -1, depth: 0, kind, heavy })) m *= scaleMul(mod.mul, s.power);
+      if (mod.stat !== 'damage') continue;
+      if (mod.perRoomKill) m *= 1 + mod.perRoomKill * s.power * w.roomKills;
+      if (!mod.when || mod.mul === undefined) continue;
+      if (checkCond(w, mod.when, { x: target.x, y: target.y, target, src, depth: 0, kind, heavy })) m *= scaleMul(mod.mul, s.power);
     }
   }
   return m;
+}
+
+function stacksOf(e: Enemy | null, ids: StatusId | StatusId[] | undefined): number {
+  if (!e || !ids) return 0;
+  const list = Array.isArray(ids) ? ids : [ids];
+  let n = 0;
+  for (const id of list) n += e.status[id].stacks;
+  return n;
 }
 
 /** Notifica un evento a tutte le reliquie e i doni attivi. */
@@ -90,11 +113,12 @@ export function runEffects(w: World, effects: readonly EffectDef[], ctx: EvCtx, 
   for (const e of effects) runEffect(w, e, ctx, power);
 }
 
-function nearestEnemy(w: World, x: number, y: number, range: number, exclude: Set<number> | null): Enemy | null {
+function nearestEnemy(w: World, x: number, y: number, range: number, exclude: Set<number> | null, onlyMarked = false): Enemy | null {
   let best: Enemy | null = null;
   let bd = range;
   for (const e of w.enemies) {
     if (e.dead || e.under || (exclude && exclude.has(e.id))) continue;
+    if (onlyMarked && e.status.mark.stacks <= 0) continue;
     const d = Math.hypot(e.x - x, e.y - y);
     if (d < bd) {
       bd = d;
@@ -113,7 +137,8 @@ function runEffect(w: World, e: EffectDef, ctx: EvCtx, power: number): void {
   switch (e.do) {
     case 'explode': {
       const c = centerOf(w, e.at, ctx);
-      const dmg = e.damage * power * w.stats.damage;
+      const base = e.perStack ? e.damage * Math.max(1, stacksOf(ctx.target, e.perStack)) : e.damage;
+      const dmg = base * power * w.stats.damage;
       w.emit({ type: 'explode', x: c.x, y: c.y, r: e.radius });
       for (const en of w.enemies) {
         if (en.dead || en.under) continue;
@@ -162,15 +187,34 @@ function runEffect(w: World, e: EffectDef, ctx: EvCtx, power: number): void {
         const d = Math.hypot(dx, dy) || 1;
         px = en.x;
         py = en.y;
-        hitEnemy(w, en, { amount: dmg, src: ctx.src, dx: dx / d, dy: dy / d, knock: 40, hitstop: 0, heavy: false, combo: 0, kind: 'effect', depth });
+        hitEnemy(w, en, { amount: dmg, src: ctx.src, dx: dx / d, dy: dy / d, knock: 40, hitstop: 0, heavy: false, combo: 0, kind: 'chain', depth });
       };
       if (e.hitTarget && ctx.target && !ctx.target.dead) strike(ctx.target);
       while (jumps-- > 0) {
-        const en = nearestEnemy(w, px, py, e.range, hit);
+        const en = nearestEnemy(w, px, py, e.range, hit, e.onlyMarked === true);
         if (!en) break;
         strike(en);
       }
       if (pts.length > 2) w.emit({ type: 'lightning', pts });
+      break;
+    }
+    case 'strike': {
+      const t = ctx.target;
+      if (!t || t.dead) break;
+      const amount = (e.damage + (e.mult ?? 1) * stacksOf(t, e.perStack)) * power;
+      if (amount <= 0) break;
+      hitEnemy(w, t, { amount, src: ctx.src, dx: 0, dy: 0, knock: 0, hitstop: 1, heavy: false, combo: 0, kind: 'effect', depth });
+      break;
+    }
+    case 'spread': {
+      const t = ctx.target;
+      if (!t) break;
+      const n = t.status[e.status].stacks;
+      if (n <= 0) break;
+      for (const en of w.enemies) {
+        if (en === t || en.dead || en.under) continue;
+        if (Math.hypot(en.x - t.x, en.y - t.y) <= e.radius + en.def.radius) applyStatus(w, en, e.status, n, ctx.src, depth);
+      }
       break;
     }
     case 'heal':

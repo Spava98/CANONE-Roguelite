@@ -5,7 +5,7 @@ import { ENEMIES, type EnemyDef } from '../../data/enemies';
 import { DIFFICULTY } from '../../data/difficulty';
 import { addHazard, currentAt } from './environment';
 import { addShot, collideArena, hurtPlayer } from './combat';
-import { createStatusMap } from './status';
+import { createStatusMap, isStunned } from './status';
 import { updateBoss } from './boss';
 import { ARENA } from './types';
 import { TAU, clamp } from '../../engine/math';
@@ -22,7 +22,7 @@ export function createEnemy(w: World, def: EnemyDef, x: number, y: number, depth
     strafe: w.rng.combat.chance(0.5) ? 1 : -1, targetId: 0,
     lastHit: new Array(MAX_VOICES + 1).fill(NEVER), lastChord: NEVER,
     status: createStatusMap(), under: false, bounces: 0, children: 0,
-    parentId, summoned: parentId !== 0, boss: null, stuck: 0, dead: false,
+    parentId, summoned: parentId !== 0, boss: null, stuck: 0, lastReaction: NEVER, dead: false,
   };
 }
 
@@ -58,9 +58,11 @@ export function updateEnemies(w: World): void {
     const ny = dy / dist;
     let mvx = 0;
     let mvy = 0;
-    e.t++;
+    // Stordito: niente IA, solo il contraccolpo e le correnti.
+    const stunned = isStunned(e);
+    if (!stunned) e.t++;
 
-    switch (def.ai) {
+    if (!stunned) switch (def.ai) {
       case 'rusher':
         if (e.state === 'idle') {
           mvx = nx * def.speed;

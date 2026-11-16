@@ -62,7 +62,7 @@ function rollRarity(rng: Rng, layer: number): BoonRarity {
 export function boonOptions(w: World, timbro: TimbroId, rng: Rng): BoonOption[] {
   const cands: BoonOption[] = [];
   for (const b of BOONS) {
-    if (b.timbro !== timbro) continue;
+    if (b.duo || b.timbro !== timbro) continue;
     // La rarità si estrae sempre, così le opzioni non dipendono dall'ordine in cui si scartano.
     const rarity = rollRarity(rng, w.node.layer);
     const owned = w.boons.find((o) => o.id === b.id);
@@ -77,8 +77,28 @@ export function boonOptions(w: World, timbro: TimbroId, rng: Rng): BoonOption[] 
     const j = rng.int(i + 1);
     [cands[i], cands[j]] = [cands[j], cands[i]];
   }
-  return cands.slice(0, 3);
+  const options = cands.slice(0, 3);
+
+  // Duetti: se possiedi doni di entrambi i Timbri di un Duetto, a volte ne compare uno.
+  const ownedTimbri = new Set(w.boons.filter((o) => !BOON_BY_ID[o.id].duo).map((o) => BOON_BY_ID[o.id].timbro));
+  const duos: BoonOption[] = [];
+  for (const b of BOONS) {
+    if (!b.duo || !b.duo.includes(timbro) || !ownedTimbri.has(b.duo[0]) || !ownedTimbri.has(b.duo[1])) continue;
+    const owned = w.boons.find((o) => o.id === b.id);
+    if (owned) {
+      if (owned.level < MAX_BOON_LEVEL) duos.push({ id: b.id, rarity: 'duo', level: owned.level + 1, replaces: null });
+    } else {
+      duos.push({ id: b.id, rarity: 'duo', level: 1, replaces: null });
+    }
+  }
+  const roll = rng.next();
+  const pickIdx = rng.int(Math.max(1, duos.length));
+  if (duos.length > 0 && options.length > 0 && roll < DUO_CHANCE) options[options.length - 1] = duos[pickIdx];
+  return options;
 }
+
+/** Probabilità che un Duetto disponibile sostituisca l'ultima opzione. */
+export const DUO_CHANCE = 0.4;
 
 export function applyBoon(w: World, opt: BoonOption): void {
   if (opt.replaces) w.boons = w.boons.filter((b) => b.id !== opt.replaces);

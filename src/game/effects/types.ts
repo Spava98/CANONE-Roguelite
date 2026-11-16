@@ -5,20 +5,25 @@ export type StatId =
   | 'damage' | 'echoDamage' | 'heavyDamage' | 'onBeatDamage' | 'critChance' | 'critMult'
   | 'speed' | 'dashCooldown' | 'maxHp' | 'damageTaken'
   | 'chordDamage' | 'chordRadius' | 'chordWindow' | 'voices' | 'echoDelayBeats'
-  | 'notesGain' | 'burnDamage' | 'burnDuration' | 'chainDamage' | 'chainJumps'
+  | 'notesGain' | 'burnDamage' | 'statusDuration' | 'chainDamage' | 'chainJumps'
+  | 'bleedDamage' | 'poisonDamage' | 'stunDuration' | 'reactionDamage'
   | 'playerDamage' | 'weaponRange' | 'chargeSpeed' | 'arrowPierce' | 'detonateDamage'
   | 'bellMax' | 'bellRadius' | 'bellDamage' | 'beamRange' | 'pulseDamage'
   | 'fiatoGain' | 'partituraCost';
 
 /** Origine di un colpo: decide moltiplicatori, hitstop e probabilità di innesco degli effetti. */
-export type HitKind = 'weapon' | 'dash' | 'chord' | 'effect' | 'status' | 'wave' | 'reflect';
+export type HitKind = 'weapon' | 'dash' | 'chord' | 'effect' | 'chain' | 'status' | 'wave' | 'reflect';
 
 /** Condizione valutata al momento dell'evento. Tutti i campi presenti devono essere veri. */
 export interface Condition {
   /** Vita del giocatore sotto questa frazione del massimo. */
   hpBelow?: number;
-  /** Il bersaglio ha almeno un cumulo di questo stato. */
-  targetStatus?: StatusId;
+  /** Il bersaglio ha almeno un cumulo di questo stato (o di tutti, se è un elenco). */
+  targetStatus?: StatusId | StatusId[];
+  /** Solo colpi critici. */
+  crit?: boolean;
+  /** Solo colpi del giocatore o solo delle Voci. */
+  source?: 'player' | 'voice';
   /** Solo colpi pesanti (ultimo colpo della combo). */
   heavy?: boolean;
   /** Solo questi tipi di colpo. */
@@ -31,6 +36,8 @@ export interface StatMod {
   add?: number;
   mul?: number;
   when?: Condition;
+  /** Solo per il danno: +x per ogni nemico ucciso nella stanza in corso (crescita). */
+  perRoomKill?: number;
 }
 
 export type Trigger =
@@ -42,9 +49,11 @@ export type Place = 'event' | 'self';
 
 /** I "verbi" con cui si compongono reliquie e doni. */
 export type EffectDef =
-  | { do: 'explode'; radius: number; damage: number; at?: Place }
+  | { do: 'explode'; radius: number; damage: number; at?: Place; perStack?: StatusId }
+  | { do: 'strike'; damage: number; perStack?: StatusId | StatusId[]; mult?: number }
+  | { do: 'spread'; status: StatusId; radius: number }
   | { do: 'status'; status: StatusId; stacks: number; area?: number | 'event'; target?: 'target' | 'nearest'; at?: Place }
-  | { do: 'chain'; jumps: number; damage: number; range: number; hitTarget?: boolean; at?: Place }
+  | { do: 'chain'; jumps: number; damage: number; range: number; hitTarget?: boolean; at?: Place; onlyMarked?: boolean }
   | { do: 'heal'; amount: number }
   | { do: 'resetDash' }
   | { do: 'notes'; amount: number }

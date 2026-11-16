@@ -20,7 +20,7 @@ import { addNotes, addShot, healPlayer, hitEnemy, hurtPlayer } from './combat';
 import { createWeaponState } from '../weapons';
 import { createEnemy, updateEnemies } from './enemies';
 import { createPlayer, updatePlayer } from './player';
-import { tickStatuses } from './status';
+import { applyStatus, tickStatuses } from './status';
 import { clearHazards, clearWaves, currentAt, updateDelayed, updateHazards, updateWaves } from './environment';
 import { createBossState } from './boss';
 import {
@@ -109,6 +109,7 @@ export class World {
 
   nextId = 1;
   kills = 0;
+  roomKills = 0;
   chords = 0;
   roomsCleared = 0;
   /** Registro delle offerte (stanze, ricompense, negozi, doni): serve ai test di riproducibilità. */
@@ -203,6 +204,7 @@ export class World {
     this.rec.write(this.tick, p);
     updateVoices(this);
     updateEnemies(this);
+    if (this.tick % 20 === 0) this.soakInPools();
     tickStatuses(this);
     this.updateProjectiles();
     updateHazards(this);
@@ -305,6 +307,7 @@ export class World {
     this.roomWaveIdx = 0;
     this.roomWaveTimer = 0;
     this.rerolls = 0;
+    this.roomKills = 0;
     switch (node.kind) {
       case 'start':
       case 'combat':
@@ -601,6 +604,23 @@ export class World {
     this.cleared = true;
     this.roomsCleared++;
     this.victoryTimer = 110;
+  }
+
+  /** I nemici dentro una pozza si bagnano. */
+  private soakInPools(): void {
+    if (this.pools.length === 0) return;
+    for (const e of this.enemies) {
+      if (e.dead || e.under) continue;
+      for (const pool of this.pools) {
+        const nx = (e.x - pool.x) / pool.rx;
+        const ny = (e.y - pool.y) / pool.ry;
+        if (nx * nx + ny * ny <= 1) {
+          if (e.status.wet.stacks > 0) e.status.wet.t = Math.max(e.status.wet.t, 120);
+          else applyStatus(this, e, 'wet', 1, -1, 1);
+          break;
+        }
+      }
+    }
   }
 
   // ─── Proiettili e comparse ──────────────────────────────────────────────
