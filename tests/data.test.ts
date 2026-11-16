@@ -7,6 +7,7 @@ import { BOSSES, BOSS_VERBS } from '../src/data/bosses';
 import { BIOMES } from '../src/data/biomes';
 import { ROOMS, COMBAT_ROOMS } from '../src/data/rooms';
 import { STATUSES } from '../src/data/statuses';
+import { SPRITES } from '../src/data/sprites';
 import type { EffectDef } from '../src/game/effects/types';
 
 const TELEGRAPH_MIN_TICKS = 21; // 350 ms a 60 tick/s
@@ -156,5 +157,35 @@ describe('nemici, boss e stanze', () => {
   it('ci sono 12 template di combattimento e tutti esistono', () => {
     expect(COMBAT_ROOMS.length).toBe(12);
     for (const id of COMBAT_ROOMS) expect(ROOMS[id]).toBeDefined();
+  });
+});
+
+describe('biomi e sprite', () => {
+  it('ogni sprite è rettangolare e ogni nemico e boss ne ha uno', () => {
+    for (const [id, sp] of Object.entries(SPRITES)) {
+      const w0 = sp.rows[0].length;
+      for (const r of sp.rows) expect(r.length, id).toBe(w0);
+      for (const r of sp.rows) for (const ch of r) if (ch !== '.') expect(sp.palette[ch], `${id}:${ch}`).toBeDefined();
+    }
+    for (const d of Object.values(ENEMIES)) expect(SPRITES[d.sprite], d.id).toBeDefined();
+    for (const b of Object.values(BOSSES)) expect(SPRITES[b.enemy.sprite], b.id).toBeDefined();
+  });
+
+  it('nemici, stanze e boss di ogni bioma esistono', () => {
+    for (const b of BIOMES) {
+      for (const id of b.enemies) expect(ENEMIES[id], `${b.id}:${id}`).toBeDefined();
+      for (const id of b.rooms) expect(ROOMS[id], `${b.id}:${id}`).toBeDefined();
+      expect(ROOMS[b.bossRoom], b.id).toBeDefined();
+      expect(b.enemies.some((id) => ENEMIES[id].minDepth === 0), `${b.id}: serve un nemico per il primo strato`).toBe(true);
+    }
+  });
+
+  it("il Canneto ha 12 nemici, tutti a tempo, 3 boss, 2 mini-boss e canne in ogni stanza", () => {
+    const c = BIOMES.find((b) => b.id === 'canneto')!;
+    expect(c.enemies.length).toBe(12);
+    for (const id of c.enemies) expect(ENEMIES[id].onBeat, id).toBe(true);
+    expect(c.bosses.length).toBe(3);
+    expect(c.minibosses.length).toBe(2);
+    for (const id of [...c.rooms, c.bossRoom]) expect(ROOMS[id].organs?.length ?? 0, id).toBeGreaterThan(0);
   });
 });

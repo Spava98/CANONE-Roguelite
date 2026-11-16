@@ -1,9 +1,10 @@
+import { T } from '../tuning';
 import type { World } from './world';
-import type { Current, HazardKind } from './types';
+import type { Current, HazardKind, Organ } from './types';
 import { ARENA, PLAYER_R } from './types';
 import { clamp } from '../../engine/math';
 import { runEffects } from '../effects/bus';
-import { hitEnemy, hurtPlayer } from './combat';
+import { addShot, hitEnemy, hurtPlayer } from './combat';
 import { applyStatus } from './status';
 
 /**
@@ -117,4 +118,88 @@ export function updateDelayed(w: World): void {
     else ready.push(d);
   }
   for (const d of ready) runEffects(w, d.effects, { x: d.x, y: d.y, target: null, src: d.src, depth: d.depth }, d.power);
+}
+
+/** Danno di una salva d'organo al giocatore; ai nemici fa di più, accordata ancora di più. */
+const ORGAN = { speed: 105, playerDamage: 7, enemyMult: 1.8, tunedDamage: 22, tunedSpeed: 150, warnBeats: 1, tuneRadius: 18 };
+
+/** Allinea le canne alla battuta: la prima salva arriva almeno un secondo dopo l'ingresso. */
+export function primeOrgans(w: World): void {
+  const beat = T.beatTicks;
+  const base = Math.ceil((w.tick + 60) / beat) * beat;
+  for (const o of w.organs) o.nextFire = base + o.offset * beat;
+}
+
+function nearestEnemy(w: World, x: number, y: number): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null;
+  let bd = Infinity;
+  for (const e of w.enemies) {
+    if (e.dead || e.under) continue;
+    const d = Math.hypot(e.x - x, e.y - y);
+    if (d < bd) {
+      bd = d;
+      best = e;
+    }
+  }
+  return best;
+}
+
+function fireOrgan(w: World, o: Organ): void {
+  const tuned = o.tuned;
+  const target = tuned ? nearestEnemy(w, o.x, o.y) : w.player;
+  const aim = target ? Math.atan2(target.y - o.y, target.x - o.x) : -Math.PI / 2;
+  let angles: number[];
+  switch (o.pattern) {
+    case 'croce': {
+      const off = o.salvo % 2 === 1 ? Math.PI / 4 : 0;
+      angles = [0, 1, 2, 3].map((i) => off + (i * Math.PI) / 2);
+      break;
+    }
+    case 'anello':
+      angles = Array.from({ length: 8 }, (_, i) => (o.salvo % 2) * (Math.PI / 8) + (i * Math.PI) / 4);
+      break;
+    case 'mira':
+      angles = [-0.22, 0, 0.22].map((d) => aim + d);
+      break;
+    default:
+      angles = [-0.6, -0.3, 0, 0.3, 0.6].map((d) => aim + d);
+  }
+  const speed = tuned ? ORGAN.tunedSpeed : ORGAN.speed;
+  const damage = tuned ? Math.round(ORGAN.tunedDamage * (1 + 0.1 * w.depth)) : Math.round(ORGAN.playerDamage * (1 + 0.04 * w.depth));
+  for (const a of angles) {
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    addShot(w, { x: o.x + c * 11, y: o.y + s * 11, vx: c * speed, vy: s * speed, damage, kind: 'wave', friendly: tuned, src: -1, life: 300 });
+  }
+  w.emit({ type: 'organ', x: o.x, y: o.y, tuned });
+}
+
+/** Moltiplicatore del danno di una salva d'organo non accordata quando colpisce un nemico. */
+export function organEnemyDamage(w: World, base: number): number {
+  return base * (ORGAN.enemyMult + 0.1 * w.depth);
+}
+
+/** Tick in cui la canna è in carica (telegrafo): da `warnBeats` battiti prima della salva. */
+export function organWarn(w: World, o: Organ): number {
+  const left = o.nextFire - w.tick;
+  const win = ORGAN.warnBeats * T.beatTicks;
+  return left > 0 && left <= win ? 1 - left / win : 0;
+}
+
+/** Canne d'organo: sparano a tempo finché la stanza non è libera. */
+export function updateOrgans(w: World): void {
+  if (w.organs.length === 0 || w.cleared || w.phase !== 'room') return;
+  const p = w.player;
+  for (const o of w.organs) {
+    if (!o.tuned && organWarn(w, o) > 0 && p.state === 'dash' && Math.hypot(p.x - o.x, p.y - o.y) < ORGAN.tuneRadius + PLAYER_R) {
+      o.tuned = true;
+      w.emit({ type: 'tune', x: o.x, y: o.y });
+    }
+    if (w.tick >= o.nextFire) {
+      fireOrgan(w, o);
+      o.nextFire += o.every * T.beatTicks;
+      o.salvo++;
+      o.tuned = false;
+    }
+  }
 }

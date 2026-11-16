@@ -86,7 +86,7 @@ export function generateMap(seed: string, biome: BiomeDef = BIOMES[0]): BiomeMap
     return n;
   };
 
-  layers.push([mk(0, 'start', 'boon', 'navata')]);
+  layers.push([mk(0, 'start', 'boon', biome.rooms[0])]);
   for (let l = 1; l < count; l++) {
     if (l === count - 1) {
       const n = mk(l, 'shop', 'none', 'anticamera');
@@ -94,7 +94,7 @@ export function generateMap(seed: string, biome: BiomeDef = BIOMES[0]): BiomeMap
       layers.push([n]);
     } else if (l === rest - 1 && count >= 5 && biome.minibosses.length > 0) {
       // Mini-boss a metà bioma, subito prima del riposo.
-      const n = mk(l, 'miniboss', 'relic', 'boss');
+      const n = mk(l, 'miniboss', 'relic', biome.bossRoom);
       n.boss = rng.pick(biome.minibosses);
       layers.push([n]);
     } else if (l === rest && count >= 5) {
@@ -132,7 +132,7 @@ export function generateMap(seed: string, biome: BiomeDef = BIOMES[0]): BiomeMap
       layers.push(layer);
     }
   }
-  const bossNode = mk(count, 'boss', 'none', 'boss');
+  const bossNode = mk(count, 'boss', 'none', biome.bossRoom);
   bossNode.boss = rng.pick(biome.bosses);
   layers.push([bossNode]);
   return { seed, biome: biome.id, layers, nodes };

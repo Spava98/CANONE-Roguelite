@@ -418,6 +418,15 @@ export class Fx {
           for (let i = 0; i < 3; i++) this.rings.push({ x: ev.x, y: ev.y, r0: 10, r1: 120 + i * 60, life: 0.6 + i * 0.2, max: 0.6 + i * 0.2, color: '#6fd6ff' });
           audio.play(SFX.bossPhase);
           break;
+        case 'organ':
+          this.rings.push({ x: ev.x, y: ev.y - 10, r0: 4, r1: 18, life: 0.25, max: 0.25, color: ev.tuned ? '#fff0a0' : '#ffb85c' });
+          audio.play(SFX.pulse, ev.tuned ? 0.9 : 0.6);
+          break;
+        case 'tune':
+          this.popup(ev.x, ev.y - 30, t('banner.tune'), '#fff0a0', 0.8);
+          this.rings.push({ x: ev.x, y: ev.y - 10, r0: 20, r1: 6, life: 0.3, max: 0.3, color: '#fff0a0' });
+          audio.play(SFX.parry, 0.7);
+          break;
         case 'biome':
           this.flash('#ffffff', 0.35);
           this.setBanner(t(`hud.biome.${ev.biome}`), 3, '#ffcf5c');

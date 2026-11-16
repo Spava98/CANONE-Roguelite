@@ -132,4 +132,96 @@ export const BOSSES: Record<string, BossDef> = {
   },
 };
 
+// --- Canneto d'Ottone ---
+Object.assign(BOSSES, {
+  fanfara: {
+    id: 'fanfara', nameKey: 'boss.fanfara', hudKey: 'hud.boss.fanfara', biome: 'canneto',
+    enemy: bossEnemy('fanfara', '#ffcf5c', 8600, 12, 34),
+    move: 'chase',
+    summons: ['tromba', 'ottavino'],
+    transition: 100,
+    phases: [
+      { at: 1, attacks: ['squillo', 'marcia', 'rullo'], idle: 60 },
+      { at: 0.5, attacks: ['squillo2', 'marcia2', 'rullo', 'girandola'], idle: 40, enter: ['summon'], bannerKey: 'banner.fanfara2' },
+    ],
+    attacks: {
+      squillo: { verb: 'fan', windup: 32, volleys: 3, bullets: 7, spread: 0.8, speed: 130, gap: 14, damage: 13 },
+      squillo2: { verb: 'fan', windup: 30, volleys: 4, bullets: 9, spread: 0.9, speed: 135, gap: 13, damage: 13 },
+      marcia: { verb: 'charge', windup: 40, speed: 260, damage: 20, count: 2, gap: 26, ticks: 36 },
+      marcia2: { verb: 'charge', windup: 36, speed: 280, damage: 20, count: 4, gap: 22, ticks: 34 },
+      rullo: { verb: 'ring', windup: 40, ring: 16, rings: 3, ringGap: 15, speed: 85, radius: 40, damage: 20, bulletDamage: 11 },
+      girandola: { verb: 'spiral', windup: 30, duration: 140, every: 4, speed: 105, step: 0.22, damage: 11, arms: 3 },
+    },
+  },
+  ventilabro: {
+    id: 'ventilabro', nameKey: 'boss.ventilabro', hudKey: 'hud.boss.ventilabro', biome: 'canneto',
+    enemy: bossEnemy('ventilabro', '#d8a040', 9400, 14, 18),
+    move: 'anchor',
+    transition: 110,
+    phases: [
+      { at: 1, attacks: ['soffio', 'respiro', 'grandine'], idle: 70 },
+      { at: 0.5, attacks: ['soffio', 'respiro2', 'grandine2', 'vortice'], idle: 44, bannerKey: 'banner.ventilabro2' },
+    ],
+    attacks: {
+      soffio: { verb: 'pull', windup: 90, pull: 70, radius: 50, damage: 26 },
+      respiro: { verb: 'ring', windup: 44, ring: 20, rings: 2, ringGap: 22, speed: 80, radius: 46, damage: 22, bulletDamage: 10 },
+      respiro2: { verb: 'ring', windup: 40, ring: 24, rings: 3, ringGap: 20, speed: 84, radius: 46, damage: 22, bulletDamage: 10 },
+      grandine: { verb: 'rain', windup: 44, count: 10, radius: 14, damage: 16, gap: 5 },
+      grandine2: { verb: 'rain', windup: 40, count: 16, radius: 14, damage: 16, gap: 4 },
+      vortice: { verb: 'spiral', windup: 30, duration: 160, every: 5, speed: 95, step: 0.3, damage: 10, arms: 4 },
+    },
+  },
+  ottonaio: {
+    id: 'ottonaio', nameKey: 'boss.ottonaio', hudKey: 'hud.boss.ottonaio', biome: 'canneto',
+    enemy: bossEnemy('ottonaio', '#e8b860', 9000, 13, 26),
+    move: 'float',
+    transition: 100,
+    phases: [
+      { at: 1, attacks: ['canne', 'balzo', 'raffica'], idle: 64 },
+      { at: 0.5, attacks: ['canne2', 'balzo2', 'raffica', 'colata'], idle: 40, bannerKey: 'banner.ottonaio2' },
+    ],
+    attacks: {
+      canne: { verb: 'pipes', windup: 46, cast: 18, count: 6, spread: 40, radius: 14, damage: 18, act: 6, repeats: 1, repeatGap: 36 },
+      canne2: { verb: 'pipes', windup: 46, cast: 18, count: 7, spread: 44, radius: 14, damage: 18, act: 6, repeats: 3, repeatGap: 36 },
+      balzo: { verb: 'leap', windup: 50, radius: 34, damage: 24, ring: 12, speed: 90, bulletDamage: 10 },
+      balzo2: { verb: 'leap', windup: 42, radius: 34, damage: 24, ring: 18, speed: 95, bulletDamage: 10 },
+      raffica: { verb: 'fan', windup: 34, volleys: 5, bullets: 3, spread: 0.3, speed: 160, gap: 8, damage: 12 },
+      colata: { verb: 'rain', windup: 40, count: 14, radius: 16, damage: 18, gap: 4 },
+    },
+  },
+  trombettiere: {
+    id: 'trombettiere', nameKey: 'boss.trombettiere', hudKey: 'hud.boss.trombettiere', biome: 'canneto', mini: true,
+    enemy: bossEnemy('trombettiere', '#ffd27a', 2000, 9, 34),
+    move: 'chase',
+    summons: ['tromba'],
+    transition: 60,
+    phases: [
+      { at: 1, attacks: ['carica', 'squillo', 'chiamata'], idle: 56 },
+      { at: 0.4, attacks: ['carica2', 'squillo', 'chiamata'], idle: 40 },
+    ],
+    attacks: {
+      carica: { verb: 'charge', windup: 38, speed: 270, damage: 16, count: 2, gap: 26, ticks: 30 },
+      carica2: { verb: 'charge', windup: 34, speed: 280, damage: 16, count: 3, gap: 24, ticks: 30 },
+      squillo: { verb: 'fan', windup: 32, volleys: 2, bullets: 5, spread: 0.6, speed: 120, gap: 16, damage: 11 },
+      chiamata: { verb: 'summon', windup: 40, count: 2 },
+    },
+  },
+  timpanista: {
+    id: 'timpanista', nameKey: 'boss.timpanista', hudKey: 'hud.boss.timpanista', biome: 'canneto', mini: true,
+    enemy: bossEnemy('timpanista', '#c98a3a', 2300, 10, 26),
+    move: 'float',
+    transition: 60,
+    phases: [
+      { at: 1, attacks: ['tonfo', 'rullata', 'grandine'], idle: 60 },
+      { at: 0.4, attacks: ['tonfo2', 'rullata', 'grandine'], idle: 42 },
+    ],
+    attacks: {
+      tonfo: { verb: 'leap', windup: 48, radius: 32, damage: 20, ring: 10, speed: 85, bulletDamage: 9 },
+      tonfo2: { verb: 'leap', windup: 40, radius: 32, damage: 20, ring: 14, speed: 90, bulletDamage: 9 },
+      rullata: { verb: 'ring', windup: 38, ring: 12, rings: 3, ringGap: 14, speed: 80, radius: 30, damage: 16, bulletDamage: 9 },
+      grandine: { verb: 'rain', windup: 42, count: 8, radius: 13, damage: 14, gap: 6 },
+    },
+  },
+} satisfies Record<string, BossDef>);
+
 export const BOSS_LIST = Object.values(BOSSES);

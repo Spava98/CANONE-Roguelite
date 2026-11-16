@@ -219,3 +219,131 @@ export const SPRITES: Record<string, SpriteDef> = {
     ],
   },
 };
+
+/** Mescola un colore #rrggbb verso un altro (k da 0 a 1). */
+function mix(a: string, b: string, k: number): string {
+  const pa = parseInt(a.slice(1), 16);
+  const pb = parseInt(b.slice(1), 16);
+  const ch = (sh: number) => Math.round(((pa >> sh) & 255) * (1 - k) + ((pb >> sh) & 255) * k);
+  return `#${((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1)}`;
+}
+
+/** Variante di uno sprite con la palette virata verso una tinta (gli occhi `e` restano com'erano). */
+function variant(base: string, tint: string, k = 0.55): SpriteDef {
+  const b = SPRITES[base];
+  const palette: Record<string, string> = {};
+  for (const [key, c] of Object.entries(b.palette)) palette[key] = key === 'e' ? c : mix(c, tint, k);
+  return { ...b, palette };
+}
+
+// Ottoni del Canneto: sagome dei ruoli base, virate al bronzo.
+Object.assign(SPRITES, {
+  tromba: variant('sordina', '#ffcf5c'),
+  flicorno: variant('sordina', '#ffb85c', 0.7),
+  trombone: variant('risacca', '#d8a040'),
+  cornetta: variant('stonatore', '#e8a84a'),
+  ottavino: variant('stonatore', '#fff0a0', 0.7),
+  sassofono: variant('stonatore', '#d89a3a', 0.45),
+  cimbasso: variant('stonatore', '#9a6a2a', 0.75),
+  tuba: variant('basso', '#c98a3a', 0.4),
+  bombarda: variant('basso', '#a8682a', 0.7),
+  piatti: variant('basso', '#fff6c8', 0.6),
+  fagotto: variant('mantice', '#b0703a'),
+  leggio: variant('corista', '#ffe6a0'),
+  fanfara: {
+    mirror: true,
+    palette: { g: '#ffcf5c', G: '#a8742a', r: '#c84a3a', R: '#7a2a20', w: '#fff2c0', e: '#1a1020', k: '#2a1a10' },
+    rows: [
+      '...gg...',
+      '..gGGg..',
+      '..GwwG..',
+      '..Gwew..',
+      '..GwwG..',
+      '.kkkkkkk',
+      'grrrrrrr',
+      'gRrrgrrr',
+      'gRrrgrrr',
+      'gRrrrrrr',
+      '.RrrgGgg',
+      '.RrrrrrG',
+      '.RRRRRRR',
+      '..k..k..',
+    ],
+  },
+  ventilabro: {
+    mirror: true,
+    palette: { b: '#8a6428', B: '#5a3e18', l: '#d8a040', g: '#ffd27a', d: '#2a1a08', e: '#ff5a7a' },
+    rows: [
+      '.g..g..g',
+      '.l..l..l',
+      '.l.bl..l',
+      'bbbbbbbb',
+      'bBBBBBBB',
+      'bBdddddd',
+      'bBdeddde',
+      'bBdddddd',
+      'bBBBBBBB',
+      'bBllllll',
+      'bBBBBBBB',
+      'bBlBlBlB',
+      'bBBBBBBB',
+      '.bbbbbbb',
+    ],
+  },
+  ottonaio: {
+    mirror: true,
+    palette: { h: '#3a2a1a', H: '#6a4a2a', f: '#e8c090', e: '#ff8a3a', a: '#e8b860', A: '#a87c32', k: '#1a1008', g: '#fff0a0' },
+    rows: [
+      '...hhhh.',
+      '..hHHHHh',
+      '..hffff.',
+      '..hfefe.',
+      '..hffff.',
+      '...kkkk.',
+      '.aaaaaaa',
+      'aAaaaaag',
+      'aAaaaaaa',
+      'aAaaAAAa',
+      'aAaaaaaa',
+      '.Aaaaaaa',
+      '.AAAAAAA',
+      '..k...k.',
+    ],
+  },
+  trombettiere: {
+    mirror: true,
+    palette: { c: '#c84a3a', C: '#7a2a20', f: '#f1d9b5', e: '#1a1020', g: '#ffd27a', G: '#a8742a', w: '#fff2c0' },
+    rows: [
+      '...ccc..',
+      '..cCCCc.',
+      '..ffff..',
+      '..fefe..',
+      '..ffff..',
+      '.cccccc.',
+      'cCccccgg',
+      'cCcccgGw',
+      'cCccccgg',
+      '.Cccccc.',
+      '.CCCCCC.',
+      '..C..C..',
+    ],
+  },
+  timpanista: {
+    mirror: true,
+    palette: { k: '#3a2410', K: '#6a4420', s: '#f1e6c0', S: '#c2b184', e: '#ff5a7a', g: '#ffd27a', m: '#c98a3a' },
+    rows: [
+      '....kk..',
+      '...kKKk.',
+      '...kees.',
+      '...kKKk.',
+      '..g.kk.g',
+      '.gm.kk.m',
+      'mmmmmmmm',
+      'mSsssssS',
+      'mSsssssS',
+      'mmmmmmmm',
+      '.KmmmmmK',
+      '..K..K..',
+    ],
+  },
+} satisfies Record<string, SpriteDef>);

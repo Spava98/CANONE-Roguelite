@@ -1,4 +1,5 @@
 import { ap } from './sim/boss';
+import { organWarn } from './sim/environment';
 import { Renderer, VIEW_H, VIEW_W, makeCanvas } from '../engine/renderer';
 import { buildSprite, tinted, type Sprite } from '../engine/sprites';
 import { drawText, drawTextShadow } from '../engine/font';
@@ -50,25 +51,49 @@ function makeGlow(size: number, color: string): HTMLCanvasElement {
   return c;
 }
 
-function buildPillar(): HTMLCanvasElement {
+function buildPillar(stone: readonly string[]): HTMLCanvasElement {
+  const [body, light, dark, cap, capHi] = stone;
   const cv = makeCanvas(24, 36);
   const g = cv.getContext('2d')!;
   g.fillStyle = '#080a14';
   g.fillRect(3, 5, 18, 28);
   g.fillRect(1, 1, 22, 7);
   g.fillRect(1, 29, 22, 7);
-  g.fillStyle = '#2c3a68';
+  g.fillStyle = body;
   g.fillRect(4, 7, 16, 23);
-  g.fillStyle = '#42548f';
+  g.fillStyle = light;
   g.fillRect(5, 7, 4, 23);
-  g.fillStyle = '#1e2849';
+  g.fillStyle = dark;
   g.fillRect(16, 7, 4, 23);
-  g.fillStyle = '#5567a6';
+  g.fillStyle = cap;
   g.fillRect(2, 2, 20, 5);
-  g.fillStyle = '#7a8cd0';
+  g.fillStyle = capHi;
   g.fillRect(2, 2, 20, 1);
-  g.fillStyle = '#1e2849';
+  g.fillStyle = dark;
   g.fillRect(2, 30, 20, 5);
+  return cv;
+}
+
+/** Canna d'organo: tre tubi d'ottone di altezze diverse con le bocche scure. */
+function buildOrgan(): HTMLCanvasElement {
+  const cv = makeCanvas(20, 34);
+  const g = cv.getContext('2d')!;
+  const tubes: [number, number][] = [[1, 22], [7, 32], [13, 26]];
+  for (const [x, h] of tubes) {
+    const y = 34 - h;
+    g.fillStyle = '#1a1008';
+    g.fillRect(x - 1, y - 1, 7, h + 1);
+    g.fillStyle = '#a8742a';
+    g.fillRect(x, y, 5, h);
+    g.fillStyle = '#ffd27a';
+    g.fillRect(x + 1, y, 1, h);
+    g.fillStyle = '#6a4418';
+    g.fillRect(x + 4, y, 1, h);
+    g.fillStyle = '#1a1008';
+    g.fillRect(x + 1, y + Math.round(h * 0.55), 3, 2);
+  }
+  g.fillStyle = '#5a3e18';
+  g.fillRect(0, 30, 20, 4);
   return cv;
 }
 
@@ -215,7 +240,8 @@ export class GameView {
   private sprites: Record<string, Sprite> = {};
   private floor: HTMLCanvasElement | null = null;
   private floorKey = '';
-  private pillar = buildPillar();
+  private pillars = new Map<string, HTMLCanvasElement>();
+  private organ = buildOrgan();
   private vignette = buildVignette();
   private glowWarm = makeGlow(120, 'rgba(255,220,150,0.22)');
   private glowShot = makeGlow(16, 'rgba(255,70,110,0.75)');
@@ -593,6 +619,35 @@ export class GameView {
     c.moveTo(px + 6, py + 5);
     c.ellipse(px, py + 5, 6, 2.5, 0, 0, TAU);
     c.fill();
+  }
+
+  /** Canna d'organo con il telegrafo della salva: si illumina e mostra le direzioni di tiro nel battito prima. */
+  private drawOrgan(c: CanvasRenderingContext2D, w: World, idx: number): void {
+    const o = w.organs[idx];
+    if (!o) return;
+    const k = w.cleared ? 0 : organWarn(w, o);
+    c.drawImage(this.organ, Math.round(o.x - 10), Math.round(o.y + 8 - 34));
+    if (k <= 0) return;
+    const color = o.tuned ? '255,240,160' : '255,140,90';
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = `rgba(${color},${0.15 + 0.45 * k})`;
+    c.fillRect(Math.round(o.x - 10), Math.round(o.y - 26), 20, 34);
+    c.globalCompositeOperation = 'source-over';
+    let angles: number[];
+    const aimT = o.tuned ? null : w.player;
+    const aim = aimT ? Math.atan2(aimT.y - o.y, aimT.x - o.x) : -Math.PI / 2;
+    if (o.pattern === 'croce') angles = [0, 1, 2, 3].map((i) => (o.salvo % 2 === 1 ? Math.PI / 4 : 0) + (i * Math.PI) / 2);
+    else if (o.pattern === 'anello') angles = Array.from({ length: 8 }, (_, i) => (o.salvo % 2) * (Math.PI / 8) + (i * Math.PI) / 4);
+    else if (o.pattern === 'mira') angles = o.tuned ? [] : [-0.22, 0, 0.22].map((d) => aim + d);
+    else angles = o.tuned ? [] : [-0.6, -0.3, 0, 0.3, 0.6].map((d) => aim + d);
+    c.strokeStyle = `rgba(${color},${0.2 + 0.5 * k})`;
+    c.lineWidth = 1;
+    c.beginPath();
+    for (const a of angles) {
+      c.moveTo(o.x + Math.cos(a) * 12, o.y + Math.sin(a) * 12);
+      c.lineTo(o.x + Math.cos(a) * (12 + 22 * k), o.y + Math.sin(a) * (12 + 22 * k));
+    }
+    c.stroke();
   }
 
   private drawBossTelegraph(c: CanvasRenderingContext2D, w: World, e: Enemy, ex: number, ey: number): void {
@@ -1078,10 +1133,19 @@ export class GameView {
     for (const it of items) {
       if (it.kind === 0) {
         const ob = w.obstacles[it.idx];
+        if (ob.organ !== undefined) {
+          this.drawOrgan(c, w, ob.organ);
+          continue;
+        }
         const s = ob.r / 9;
         const pw = Math.round(24 * s);
         const ph = Math.round(36 * s);
-        c.drawImage(this.pillar, Math.round(ob.x - pw / 2), Math.round(ob.y + ob.r - ph + 2 * s), pw, ph);
+        let pillar = this.pillars.get(w.biome.id);
+        if (!pillar) {
+          pillar = buildPillar(w.biome.palette.stone);
+          this.pillars.set(w.biome.id, pillar);
+        }
+        c.drawImage(pillar, Math.round(ob.x - pw / 2), Math.round(ob.y + ob.r - ph + 2 * s), pw, ph);
       } else if (it.kind === 1) {
         this.drawEnemy(c, w, w.enemies[it.idx], alpha);
       } else if (it.kind === 2) {

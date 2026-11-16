@@ -15,7 +15,14 @@ export interface RoomTemplate {
   waveEvery?: number;
   /** Dove compare la ricompensa (predefinito: centro). */
   reward?: [number, number];
+  /**
+   * Canne d'organo (Canneto d'Ottone): x, y, schema, ogni quanti battiti sparano, sfasamento in battiti.
+   * Schemi: croce (4 colpi, alterna + e x), anello (8 colpi), mira (3 colpi verso il bersaglio), ventaglio (5 colpi verso il bersaglio).
+   */
+  organs?: [number, number, OrganPattern, number, number][];
 }
+
+export type OrganPattern = 'croce' | 'anello' | 'mira' | 'ventaglio';
 
 const ROOM_LIST: RoomTemplate[] = [
   {
@@ -112,7 +119,23 @@ const ROOM_LIST: RoomTemplate[] = [
   { id: 'boss', pillars: [[70, 70, 10], [410, 70, 10], [70, 206, 10], [410, 206, 10]], pools: [[240, 150, 120, 50]], currents: [] },
 ];
 
-export const ROOMS: Record<string, RoomTemplate> = Object.fromEntries(ROOM_LIST.map((r) => [r.id, r]));
+/** Stanze del Canneto d'Ottone: le canne d'organo sparano a tempo e colpiscono chiunque. */
+const CANNETO_LIST: RoomTemplate[] = [
+  { id: 'canneto', pillars: [[150, 150, 8], [330, 150, 8]], pools: [], currents: [], organs: [[240, 92, 'croce', 4, 0]], reward: [240, 190] },
+  { id: 'fanfara', pillars: [[240, 182, 9]], pools: [], currents: [], organs: [[120, 82, 'mira', 4, 0], [360, 82, 'mira', 4, 2]] },
+  { id: 'mantici', pillars: [[240, 88, 8], [240, 196, 8]], pools: [], currents: [], organs: [[96, 138, 'anello', 4, 0], [384, 138, 'anello', 4, 2]] },
+  { id: 'tubi', pillars: [[320, 100, 8], [160, 180, 8]], pools: [], currents: [], organs: [[160, 100, 'croce', 2, 0], [320, 180, 'croce', 2, 1]] },
+  { id: 'registro', pillars: [[130, 80, 8], [350, 80, 8], [130, 200, 8], [350, 200, 8]], pools: [], currents: [], organs: [[240, 130, 'anello', 4, 0]], reward: [240, 200] },
+  { id: 'cassa', pillars: [], pools: [], currents: [], organs: [[90, 72, 'ventaglio', 4, 0], [390, 72, 'ventaglio', 4, 1], [90, 208, 'ventaglio', 4, 2], [390, 208, 'ventaglio', 4, 3]] },
+  { id: 'pedaliera', pillars: [[240, 110, 10]], pools: [], currents: [], organs: [[140, 200, 'mira', 2, 0], [340, 200, 'mira', 2, 1]], reward: [240, 160] },
+  { id: 'consolle', pillars: [[100, 120, 7], [380, 120, 7]], pools: [], currents: [], organs: [[240, 72, 'croce', 4, 0], [150, 180, 'mira', 4, 2], [330, 180, 'mira', 4, 2]] },
+  { id: 'boss_canneto', pillars: [], pools: [], currents: [], organs: [[64, 62, 'anello', 8, 0], [416, 62, 'anello', 8, 2], [64, 214, 'anello', 8, 4], [416, 214, 'anello', 8, 6]] },
+];
+
+/** Template di combattimento del Canneto (la stanza del boss è a parte). */
+export const CANNETO_ROOMS = CANNETO_LIST.filter((r) => r.id !== 'boss_canneto').map((r) => r.id);
+
+export const ROOMS: Record<string, RoomTemplate> = Object.fromEntries([...ROOM_LIST, ...CANNETO_LIST].map((r) => [r.id, r]));
 
 /** Template estratti per le stanze di combattimento. */
 export const COMBAT_ROOMS = ['navata', 'chiostro', 'corrente', 'gorgo', 'colonnato', 'canale', 'risacca', 'cripta', 'allagata', 'altare', 'diagonale', 'aperta'];

@@ -1,3 +1,4 @@
+import { T } from '../tuning';
 import type { World } from './world';
 import type { Enemy, EnemyState } from './types';
 import { MAX_VOICES, PLAYER_R } from './types';
@@ -67,6 +68,16 @@ function updateElite(w: World, e: Enemy): void {
   }
 }
 
+/** Anello di note sparato da un nemico (schianti e fine carica degli ottoni). */
+function enemyRing(w: World, e: Enemy, n: number, speed: number, damage: number): void {
+  const off = w.rng.combat.range(0, Math.PI);
+  for (let i = 0; i < n; i++) {
+    const a = off + (i / n) * Math.PI * 2;
+    addShot(w, { x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, damage });
+  }
+  w.emit({ type: 'shoot', x: e.x, y: e.y });
+}
+
 export function updateEnemies(w: World): void {
   const p = w.player;
   for (const e of w.enemies) {
@@ -87,6 +98,8 @@ export function updateEnemies(w: World): void {
     // Stordito: niente IA, solo il contraccolpo e le correnti.
     const stunned = isStunned(e);
     if (!stunned) e.t++;
+    // Nemici a tempo: l'attacco parte solo se il telegrafo finisce su un battito.
+    if (def.onBeat && e.state === 'idle' && e.cd <= 0 && (w.tick + def.windup) % T.beatTicks !== 0) e.cd = 0.5;
 
     if (!stunned) switch (def.ai) {
       case 'rusher':
@@ -126,7 +139,10 @@ export function updateEnemies(w: World): void {
           if (!e.hitDone && dist < def.radius + PLAYER_R + 2) {
             if (hurtPlayer(w, edmg(e), e.ax, e.ay, e)) e.hitDone = true;
           }
-          if (e.t >= def.act) setState(e, 'recover');
+          if (e.t >= def.act) {
+            setState(e, 'recover');
+            if (def.lungeShots) enemyRing(w, e, def.lungeShots, 85, Math.round(edmg(e) * 0.5));
+          }
         } else if (e.t >= def.recover) {
           setState(e, 'idle');
           e.cd = def.cooldown;
@@ -159,7 +175,14 @@ export function updateEnemies(w: World): void {
             const sp = def.projSpeed!;
             const sx = e.x + e.ax * 7;
             const sy = e.y + e.ay * 7;
-            addShot(w, { x: sx, y: sy, vx: e.ax * sp, vy: e.ay * sp, damage: edmg(e) });
+            const n = def.projCount ?? 1;
+            const spread = def.projSpread ?? 0;
+            const full = spread >= 6.28;
+            const base = Math.atan2(e.ay, e.ax);
+            for (let i = 0; i < n; i++) {
+              const a = n === 1 ? base : full ? base + (i / n) * spread : base - spread / 2 + (i / (n - 1)) * spread;
+              addShot(w, { x: sx, y: sy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, damage: edmg(e) });
+            }
             w.emit({ type: 'shoot', x: e.x, y: e.y });
           }
         } else if (e.state === 'act') {
@@ -183,6 +206,7 @@ export function updateEnemies(w: World): void {
             setState(e, 'act');
             w.emit({ type: 'slam', x: e.x, y: e.y, r: def.slamRadius! });
             if (dist < def.slamRadius! + PLAYER_R * 0.5) hurtPlayer(w, edmg(e), nx, ny, e);
+            if (def.slamShots) enemyRing(w, e, def.slamShots, 90, Math.round(edmg(e) * 0.5));
           }
         } else if (e.state === 'act') {
           if (e.t >= def.act) setState(e, 'recover');

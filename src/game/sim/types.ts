@@ -88,7 +88,18 @@ export const ENTRY = { x: 240, y: 236 };
 export const PLAYER_R = 5;
 export const MAX_VOICES = 5;
 
-export interface Obstacle { x: number; y: number; r: number }
+export interface Obstacle { x: number; y: number; r: number; organ?: number }
+/** Canna d'organo del Canneto: spara a tempo e colpisce tutti; uno scatto mentre si carica la accorda (salva tua). */
+export interface Organ {
+  x: number;
+  y: number;
+  pattern: 'croce' | 'anello' | 'mira' | 'ventaglio';
+  every: number;
+  offset: number;
+  nextFire: number;
+  salvo: number;
+  tuned: boolean;
+}
 export interface Pool { x: number; y: number; rx: number; ry: number }
 /** Zona di corrente: spinge tutto ciò che contiene di `strength` px/s lungo (dx, dy). */
 export interface Current { x: number; y: number; w: number; h: number; dx: number; dy: number; strength: number }
@@ -295,5 +306,7 @@ export type SimEvent =
   | { type: 'summon'; x: number; y: number }
   | { type: 'bossPhase'; phase: number; x: number; y: number; banner: string | null }
   | { type: 'victory' }
+  | { type: 'organ'; x: number; y: number; tuned: boolean }
+  | { type: 'tune'; x: number; y: number }
   | { type: 'biome'; biome: string }
   | { type: 'charged'; x: number; y: number };

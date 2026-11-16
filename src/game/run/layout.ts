@@ -1,5 +1,5 @@
 import { ROOMS } from '../../data/rooms';
-import { CENTER, type Current, type Obstacle, type Pool } from '../sim/types';
+import { CENTER, type Current, type Obstacle, type Organ, type Pool } from '../sim/types';
 
 export interface Layout {
   obstacles: Obstacle[];
@@ -7,14 +7,24 @@ export interface Layout {
   currents: Current[];
   waveEvery: number;
   reward: { x: number; y: number };
+  organs: Organ[];
 }
+
+export const ORGAN_RADIUS = 8;
 
 /** Costruisce colonne, pozze e correnti di una stanza dal template, eventualmente specchiato. */
 export function buildLayout(id: string, mirror: boolean): Layout {
   const t = ROOMS[id];
   const mx = (x: number) => (mirror ? 2 * CENTER.x - x : x);
+  const organs: Organ[] = (t.organs ?? []).map(([x, y, pattern, every, offset]) => ({
+    x: mx(x), y, pattern, every, offset, nextFire: 0, salvo: 0, tuned: false,
+  }));
   return {
-    obstacles: t.pillars.map(([x, y, r]) => ({ x: mx(x), y, r })),
+    organs,
+    obstacles: [
+      ...t.pillars.map(([x, y, r]) => ({ x: mx(x), y, r })),
+      ...organs.map((o, i) => ({ x: o.x, y: o.y, r: ORGAN_RADIUS, organ: i })),
+    ],
     pools: t.pools.map(([x, y, rx, ry]) => ({ x: mx(x), y, rx, ry })),
     currents: t.currents.map(([x, y, w, h, dx, dy, s]) => ({
       x: mirror ? 2 * CENTER.x - x - w : x, y, w, h, dx: mirror ? -dx : dx, dy, strength: s,

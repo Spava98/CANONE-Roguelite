@@ -192,3 +192,81 @@ describe('dati del quarto blocco', () => {
     }
   });
 });
+
+describe("Canneto d'Ottone", () => {
+  function canneto(seed = 'CANNETO'): World {
+    const w = new World(seed, { biome: 1 });
+    w.player.invuln = 1e9;
+    return w;
+  }
+
+  it('le canne sparano esattamente sul battito e colpiscono anche i nemici', () => {
+    const w = canneto();
+    expect(w.biome.id).toBe('canneto');
+    expect(w.organs.length).toBeGreaterThan(0);
+    const o = w.organs[0];
+    expect(o.nextFire % T.beatTicks).toBe(0);
+    // Un nemico sulla linea di tiro, nessun altro.
+    w.enemies.length = 0;
+    w.roomWaves = [];
+    w.roomWaveIdx = 0;
+    const target = createEnemy(w, ENEMIES.tuba, o.x + 40, o.y);
+    w.enemies.push(target);
+    o.pattern = 'croce';
+    o.salvo = 0;
+    const fireAt = o.nextFire;
+    let firedTick = -1;
+    for (let guard = 0; w.tick <= fireAt + 60 && guard < 2000; guard++) {
+      w.hitstop = 0;
+      w.step(NO_INPUT);
+      if (firedTick < 0 && w.events.some((e) => e.type === 'organ')) firedTick = w.tick;
+      w.events.length = 0;
+      target.x = o.x + 40;
+      target.y = o.y;
+    }
+    expect(firedTick).toBe(fireAt);
+    expect(target.hp).toBeLessThan(target.maxHp);
+  });
+
+  it('uno scatto vicino alla canna in carica la accorda: la salva diventa tua', () => {
+    const w = canneto('ACCORDA');
+    const o = w.organs[0];
+    for (let g = 0; o.nextFire - w.tick > T.beatTicks / 2 && g < 2000; g++) {
+      w.hitstop = 0;
+      w.step(NO_INPUT);
+    }
+    w.player.x = w.player.px = o.x + 14;
+    w.player.y = w.player.py = o.y + 6;
+    w.player.dashCd = 0;
+    w.player.state = 'free';
+    let tuned = false;
+    for (let i = 0; i < 4 && !tuned; i++) {
+      w.step({ ...NO_INPUT, dashPressed: true, moveX: -1, moveY: 0 });
+      tuned = o.tuned || w.events.some((e) => e.type === 'tune');
+      w.events.length = 0;
+    }
+    expect(tuned, 'accordata').toBe(true);
+    const fireAt = o.nextFire;
+    for (let g = 0; w.tick < fireAt && g < 2000; g++) {
+      w.hitstop = 0;
+      w.step(NO_INPUT);
+    }
+    const shots = w.projectiles.filter((p) => p.kind === 'wave' && !p.dead);
+    expect(shots.length).toBeGreaterThan(0);
+    expect(shots.filter((p) => !p.friendly).length, 'salve ostili').toBe(0);
+  });
+
+  it('gli ottoni attaccano a tempo: il telegrafo finisce su un battito', () => {
+    const w = new World('OTTONI', { mode: 'sandbox', biome: 1 });
+    w.player.invuln = 1e9;
+    const e = createEnemy(w, ENEMIES.tromba, w.player.x + 40, w.player.y);
+    w.enemies.push(e);
+    let start = -1;
+    for (let i = 0; i < 400 && start < 0; i++) {
+      w.step(NO_INPUT);
+      if (e.state === 'windup' && e.t === 1) start = w.tick;
+    }
+    expect(start).toBeGreaterThan(0);
+    expect((start - 1 + ENEMIES.tromba.windup) % T.beatTicks).toBe(0);
+  });
+});

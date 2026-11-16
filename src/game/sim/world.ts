@@ -25,10 +25,10 @@ import { createWeaponState } from '../weapons';
 import { createEnemy, updateEnemies } from './enemies';
 import { createPlayer, updatePlayer } from './player';
 import { applyStatus, tickStatuses } from './status';
-import { clearHazards, clearWaves, currentAt, updateDelayed, updateHazards, updateWaves } from './environment';
+import { clearHazards, clearWaves, currentAt, organEnemyDamage, primeOrgans, updateDelayed, updateHazards, updateOrgans, updateWaves } from './environment';
 import { createBossState } from './boss';
 import {
-  ARENA, CENTER, ENTRY, MAX_VOICES, PLAYER_R,
+  ARENA, CENTER, ENTRY, MAX_VOICES, PLAYER_R, type Organ,
   type Bell, type Choice, type Crack, type Current, type Zone, type Delayed, type Door, type Enemy, type Fountain, type Hazard, type InputFrame,
   type Obstacle, type OwnedBoon, type Pedestal, type PendingSpawn, type Pickup, type Player, type Pool,
   type Projectile, type SimEvent, type Wave,
@@ -78,6 +78,7 @@ export class World {
   waves: Wave[] = [];
   delayed: Delayed[] = [];
   obstacles: Obstacle[] = [];
+  organs: Organ[] = [];
   pools: Pool[] = [];
   currents: Current[] = [];
   doors: Door[] = [];
@@ -321,6 +322,7 @@ export class World {
       updateWaves(this);
     }
     updateDelayed(this);
+    updateOrgans(this);
     this.updateZones();
     if (this.flags.has('poolHeal') && this.tick % 60 === 0 && this.inPool(p.x, p.y)) healPlayer(this, 1);
     this.updateSpawns();
@@ -362,6 +364,8 @@ export class World {
   private applyLayout(template: string, mirror: boolean): void {
     const l = buildLayout(template, mirror);
     this.obstacles = l.obstacles;
+    this.organs = l.organs;
+    primeOrgans(this);
     this.pools = l.pools;
     this.currents = l.currents;
     this.waveEvery = l.waveEvery;
@@ -933,6 +937,21 @@ export class World {
           break;
         }
         continue;
+      }
+      // Salve d'organo non accordate: colpiscono anche i nemici.
+      if (pr.kind === 'wave') {
+        let struck = false;
+        for (const e of this.enemies) {
+          if (e.dead || e.under || Math.hypot(pr.x - e.x, pr.y - e.y) >= pr.r + e.def.radius) continue;
+          const m = Math.hypot(pr.vx, pr.vy) || 1;
+          hitEnemy(this, e, { amount: organEnemyDamage(this, pr.damage), src: -1, dx: pr.vx / m, dy: pr.vy / m, knock: 110, hitstop: 1, heavy: false, combo: 0, kind: 'wave', depth: 1 });
+          struck = true;
+          break;
+        }
+        if (struck) {
+          pr.dead = true;
+          continue;
+        }
       }
       if (Math.hypot(pr.x - p.x, pr.y - p.y) < pr.r + PLAYER_R - 1) {
         const m = Math.hypot(pr.vx, pr.vy) || 1;
