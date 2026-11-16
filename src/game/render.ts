@@ -293,6 +293,10 @@ export class GameView {
     this.drawEffects(c, fx);
     c.restore();
 
+    if (w.freeze > 0) {
+      c.fillStyle = 'rgba(160,190,255,0.16)';
+      c.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
     c.drawImage(this.vignette, 0, 0);
     if (fx.flashA > 0) {
       c.globalAlpha = fx.flashA;
@@ -374,10 +378,15 @@ export class GameView {
         c.fillStyle = '#34448a';
         for (let bx = x - 8; bx <= x + 8; bx += 4) c.fillRect(bx, 11, 1, ARENA.y0 - 11);
       }
-      c.fillStyle = '#5567a6';
+      c.fillStyle = n.cursed ? '#b05cff' : '#5567a6';
       c.fillRect(x - 12, 9, 24, 2);
+      if (n.cursed) {
+        c.fillRect(x - 12, 9, 2, ARENA.y0 - 9);
+        c.fillRect(x + 10, 9, 2, ARENA.y0 - 9);
+      }
       c.globalAlpha = open ? 1 : 0.45;
       this.drawIcon(c, icon, color, x, 4);
+      if (n.cursed) this.drawIcon(c, 'boss', '#b05cff', x + 10, 4);
       c.globalAlpha = 1;
     }
   }
@@ -439,6 +448,20 @@ export class GameView {
           c.fillRect(Math.round(h.x - 5), Math.round(h.y - hgt - 8), 10, 2);
         }
       }
+    }
+
+    // Zone persistenti del giocatore (Nota tenuta).
+    for (const z of w.zones) {
+      const k = 1 - z.t / z.dur;
+      const pulse = 0.5 + 0.5 * Math.sin(z.t * 0.4);
+      c.fillStyle = `rgba(255,207,92,${0.08 + 0.08 * pulse * k})`;
+      c.beginPath();
+      c.arc(z.x, z.y, z.r, 0, TAU);
+      c.fill();
+      c.strokeStyle = `rgba(255,207,92,${0.3 + 0.4 * k})`;
+      c.beginPath();
+      c.arc(z.x, z.y, z.r, 0, TAU);
+      c.stroke();
     }
 
     // Telegrafi degli attacchi nemici.

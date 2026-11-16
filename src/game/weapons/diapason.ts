@@ -36,7 +36,7 @@ export const diapason: WeaponImpl = {
       if (a.src >= 0) return;
       const ph = w.tick % T.beatTicks;
       const onBeat = Math.min(ph, T.beatTicks - ph) <= 4;
-      ws.parry = def.parryWindow + (onBeat ? def.parryBeatBonus : 0);
+      ws.parry = def.parryWindow + w.stats.parryWindow + (onBeat ? def.parryBeatBonus : 0);
       ws.cd = def.parryCooldown;
       w.emit({ type: 'parryStart', x: a.x, y: a.y, voice: a.src });
       return;

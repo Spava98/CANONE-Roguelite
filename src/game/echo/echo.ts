@@ -100,6 +100,7 @@ const ACTING: Partial<Record<ActionKind, boolean>> = { swing: true, shoot: true,
 export function updateVoices(w: World): void {
   const impl = WEAPON_IMPLS[w.weapon.id];
   const mirrorFlag = w.flags.has('echoMirror');
+  const flipFlag = w.flags.has('echoFlip');
   for (let i = 0; i < w.voices.length; i++) {
     const v = w.voices[i];
     const f = w.rec.get(w.tick - voiceDelay(i, w.stats.echoDelayBeats));
@@ -112,20 +113,24 @@ export function updateVoices(w: World): void {
     const mirror = i === 0 && mirrorFlag;
     const sx = mirror ? -1 : 1;
     const x = mirror ? clamp(2 * CENTER.x - f.x, ARENA.x0 + PLAYER_R, ARENA.x1 - PLAYER_R) : f.x;
+    // Canone inverso: la seconda Voce è capovolta rispetto all'asse orizzontale della stanza.
+    const flip = i === 1 && flipFlag;
+    const sy = flip ? -1 : 1;
+    const y = flip ? clamp(2 * CENTER.y - f.y, ARENA.y0 + PLAYER_R, ARENA.y1 - PLAYER_R) : f.y;
     if (v.active) {
       v.px = v.x;
       v.py = v.y;
     } else {
       v.px = x;
-      v.py = f.y;
+      v.py = y;
       v.ws = createWeaponState();
     }
     v.active = true;
     v.x = x;
-    v.y = f.y;
+    v.y = y;
     v.face = f.face * sx;
     v.aimX = f.aimX * sx;
-    v.aimY = f.aimY;
+    v.aimY = f.aimY * sy;
     v.dashing = f.dashing;
     v.ws.charge = f.charge;
     v.ws.charging = f.charging;
@@ -134,16 +139,16 @@ export function updateVoices(w: World): void {
       if (s.kind === 'cancel') {
         impl.cancel(w, v);
       } else {
-        impl.start(w, v, { kind: s.kind, dx: s.dx * sx, dy: s.dy, value: s.value });
-        if (ACTING[s.kind]) fire(w, 'echoAct', { x, y: f.y, target: null, src: i, depth: 0 });
+        impl.start(w, v, { kind: s.kind, dx: s.dx * sx, dy: s.dy * sy, value: s.value });
+        if (ACTING[s.kind]) fire(w, 'echoAct', { x, y, target: null, src: i, depth: 0 });
       }
     }
     if (f.dashStart) {
       v.dashHit.clear();
-      w.emit({ type: 'dash', x, y: f.y, dx: v.aimX, dy: f.aimY, voice: i });
-      fire(w, 'echoDash', { x, y: f.y, target: null, src: i, depth: 0 });
+      w.emit({ type: 'dash', x, y, dx: v.aimX, dy: v.aimY, voice: i });
+      fire(w, 'echoDash', { x, y, target: null, src: i, depth: 0 });
     }
-    if (f.dashing && w.dashStrike) dashStrikeAt(w, x, f.y, v.aimX, f.aimY, v.dashHit, i);
+    if (f.dashing && w.dashStrike) dashStrikeAt(w, x, y, v.aimX, v.aimY, v.dashHit, i);
     impl.tick(w, v);
   }
 }

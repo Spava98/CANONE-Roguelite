@@ -23,7 +23,9 @@ export function applyStatus(w: World, e: Enemy, id: StatusId, stacks: number, sr
   const def = STATUSES[id];
   const s = e.status[id];
   const fresh = s.stacks <= 0;
-  s.stacks = Math.min(def.maxStacks, s.stacks + stacks);
+  const max = def.maxStacks + (id === 'poison' ? w.stats.poisonMax : 0);
+  const add = def.stun ? stacks : Math.max(1, Math.round(stacks * w.stats.statusStacks));
+  s.stacks = Math.min(max, s.stacks + add);
   let dur = def.duration * w.stats.statusDuration;
   if (def.stun) {
     dur = def.duration * w.stats.stunDuration * (e.boss ? 0.3 : 1);
@@ -51,7 +53,7 @@ export function applyStatus(w: World, e: Enemy, id: StatusId, stacks: number, sr
     }
   }
 
-  if (def.onMax && s.stacks >= def.maxStacks) {
+  if (def.onMax && s.stacks >= max) {
     if (def.consumeOnMax) {
       s.stacks = 0;
       s.tick = 0;

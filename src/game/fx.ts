@@ -280,6 +280,12 @@ export class Fx {
           this.burst(ev.x, ev.y - 4, 3, 20, 60, 0.25, STATUSES[ev.status].color, true, 0, -1, 1);
           if (ev.status === 'burn') audio.play(SFX.burn);
           break;
+        case 'fusion':
+          this.flash('#ffffff', 0.3);
+          this.setBanner(t('toast.fusion').toUpperCase(), 1.4, '#ffffff');
+          audio.play(SFX.relic, 1.3);
+          audio.play(SFX.choose);
+          break;
         case 'reaction':
           this.popup(ev.x, ev.y - 26, t(`banner.reaction.${ev.id}`), ev.color, 0.9);
           this.rings.push({ x: ev.x, y: ev.y, r0: 4, r1: 30, life: 0.3, max: 0.3, color: ev.color });

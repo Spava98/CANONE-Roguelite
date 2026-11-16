@@ -69,6 +69,11 @@ export function addShot(w: World, o: ShotOpts): Projectile {
     bounce: o.bounce ?? false, friendly: o.friendly ?? false, src: o.src ?? -1, kind: o.kind ?? 'effect',
     pierce: o.pierce ?? 0, stick: o.stick ?? false, burst: o.burst ?? false, hitIds: null, dead: false,
   };
+  // I proiettili nemici risentono di Sordina di gomma e Stonatura.
+  if (!pr.friendly && !pr.bounce) {
+    pr.vx *= w.stats.enemyProjSpeed;
+    pr.vy *= w.stats.enemyProjSpeed;
+  }
   w.projectiles.push(pr);
   return pr;
 }
@@ -117,6 +122,16 @@ export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
     dmg *= st.damage;
     if (o.src >= 0) dmg *= st.echoDamage;
     else dmg *= st.playerDamage;
+    // Ostinato rosso: colpi consecutivi sullo stesso nemico, +10% ciascuno fino a +60%.
+    if (o.src < 0 && w.flags.has('focus')) {
+      const p = w.player;
+      if (p.focusId === e.id) p.focusStreak = Math.min(6, p.focusStreak + 1);
+      else {
+        p.focusId = e.id;
+        p.focusStreak = 0;
+      }
+      dmg *= 1 + 0.1 * p.focusStreak;
+    }
     if (o.heavy) dmg *= st.heavyDamage;
     if (o.mult) dmg *= o.mult;
     if (o.src < 0 && o.kind === 'weapon' && st.onBeatDamage !== 1) {
@@ -126,7 +141,8 @@ export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
         onBeat = true;
       }
     }
-    if (st.critChance > 0 && w.rng.combat.chance(st.critChance)) {
+    const staccato = o.src < 0 && w.flags.has('staccato') && w.player.moveIdle >= T.beatTicks;
+    if (staccato || (st.critChance > 0 && w.rng.combat.chance(st.critChance))) {
       dmg *= st.critMult;
       crit = true;
     }
@@ -155,6 +171,8 @@ export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
     type: 'hit', x: e.x, y: e.y, dx: o.dx, dy: o.dy, damage: Math.max(1, Math.round(dmg + (shieldHit ? 0 : 0))),
     kill, voice: o.src, heavy: o.heavy, shield: shieldHit, combo: o.combo, crit, kind: o.kind, onBeat,
   });
+  // Fiato: si carica colpendo (meno con le Voci).
+  if (direct) w.player.fiato = Math.min(100, w.player.fiato + (o.src < 0 ? 1.5 : 0.5) * st.fiatoGain);
   if (o.hitstop > 0) {
     const hs = Math.round((o.hitstop + (kill ? 1 : 0) + (crit ? 1 : 0)) * T.hitstopScale);
     if (hs > w.hitstop) w.hitstop = hs;
@@ -183,8 +201,10 @@ export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
 }
 
 /** Accordo: esplosione ad area centrata sul nemico colpito in sincrono. */
-function triggerChord(w: World, x: number, y: number, depth: number): void {
+export function triggerChord(w: World, x: number, y: number, depth: number): void {
   w.chords++;
+  w.roomChords++;
+  w.player.fiato = Math.min(100, w.player.fiato + 6 * w.stats.fiatoGain);
   const r = w.stats.chordRadius;
   w.emit({ type: 'chord', x, y, r });
   const hs = Math.round(6 * T.hitstopScale);
@@ -297,12 +317,14 @@ export function hurtPlayer(w: World, amount: number, dx: number, dy: number, att
     fire(w, 'parry', { x: p.x, y: p.y, target: attacker, src: -1, depth: 0 });
     return 2;
   }
-  const dmg = Math.max(1, Math.round(amount * w.stats.damageTaken));
+  const dmg = Math.max(1, Math.round(amount * w.stats.damageTaken) - w.stats.damageFlat);
   p.hp -= dmg;
   p.invuln = T.hurtInvulnTicks;
   p.blink = T.hurtInvulnTicks;
-  p.vx += dx * 230;
-  p.vy += dy * 230;
+  if (!w.flags.has('immovable')) {
+    p.vx += dx * 230;
+    p.vy += dy * 230;
+  }
   w.emit({ type: 'hurt', x: p.x, y: p.y, damage: dmg });
   const hs = Math.round(6 * T.hitstopScale);
   if (hs > w.hitstop) w.hitstop = hs;
@@ -316,6 +338,7 @@ export function hurtPlayer(w: World, amount: number, dx: number, dy: number, att
 }
 
 export function healPlayer(w: World, amount: number): void {
+  if (w.flags.has('noHeal')) return;
   const p = w.player;
   const before = p.hp;
   p.hp = Math.min(p.maxHp, p.hp + Math.round(amount));
@@ -323,5 +346,7 @@ export function healPlayer(w: World, amount: number): void {
 }
 
 export function addNotes(w: World, base: number): void {
-  w.notes += Math.max(1, Math.round(base * w.stats.notesGain));
+  const gain = w.stats.notesGain;
+  if (gain <= 0) return;
+  w.notes += Math.max(1, Math.round(base * gain));
 }

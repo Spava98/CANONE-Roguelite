@@ -131,6 +131,9 @@ function handleUiEvents(): void {
     if (ev.type === 'pickup' && ev.kind === 'relic' && ev.relic) {
       const r = relicText(ev.relic);
       ui.toast(r.name, r.desc, r.color);
+    } else if (ev.type === 'fusion') {
+      const r = relicText(ev.into);
+      ui.toast(r.name, r.desc, r.color);
     }
   }
 }

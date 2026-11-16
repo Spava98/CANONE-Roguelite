@@ -60,6 +60,7 @@ export function updateWaves(w: World): void {
   }
   const p = w.player;
   const rider = w.flags.has('waveRider');
+  const harsh = rider || w.flags.has('currentsHurt');
   let n = 0;
   for (const wv of w.waves) {
     wv.t++;
@@ -73,14 +74,14 @@ export function updateWaves(w: World): void {
     // Chi scatta mentre l'onda passa la attraversa senza danni: l'onda colpisce una volta sola.
     if (!wv.hitPlayer && Math.abs(p.x - wv.pos) < half + PLAYER_R) {
       wv.hitPlayer = true;
-      if (!rider) hurtPlayer(w, wv.damage, wv.dir, 0);
+      if (!rider) hurtPlayer(w, wv.damage, w.flags.has('immovable') ? 0 : wv.dir, 0);
     }
     for (const e of w.enemies) {
       if (e.dead || e.under || wv.hitIds.has(e.id)) continue;
       if (Math.abs(e.x - wv.pos) > half + e.def.radius) continue;
       wv.hitIds.add(e.id);
-      e.vx += wv.dir * 240 * (1 - e.def.knockResist);
-      hitEnemy(w, e, { amount: rider ? 18 : 6, src: -1, dx: wv.dir, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'wave', depth: 1 });
+      e.vx += wv.dir * 240 * (1 - e.def.knockResist) * (harsh ? 1.5 : 1);
+      hitEnemy(w, e, { amount: harsh ? 18 : 6, src: -1, dx: wv.dir, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'wave', depth: 1 });
       if (!e.dead) applyStatus(w, e, 'wet', 1, -1, 1);
     }
     if (wv.pos > ARENA.x0 - 10 && wv.pos < ARENA.x1 + 10) w.waves[n++] = wv;

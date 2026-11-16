@@ -110,7 +110,20 @@ export interface Player extends Actor {
   nextBurst: boolean;
   /** Tick consecutivi da fermo e senza attaccare (Corona). */
   stillTicks: number;
+  /** Tick da quando il giocatore non si muove (Staccato). */
+  moveIdle: number;
+  /** Ostinato rosso: ultimo bersaglio colpito e colpi consecutivi su di lui. */
+  focusId: number;
+  focusStreak: number;
   fiato: number;
+}
+
+/** Zona persistente del giocatore (Nota tenuta): ferisce a intervalli chi ci resta dentro. */
+export interface Zone {
+  x: number; y: number; r: number;
+  t: number; dur: number; every: number;
+  damage: number; src: number; depth: number;
+  status: StatusId | null; stacks: number;
 }
 
 export type EnemyState = 'idle' | 'windup' | 'act' | 'recover';
@@ -248,6 +261,7 @@ export type SimEvent =
   | { type: 'projHit'; x: number; y: number; deflect: boolean; reflect: boolean }
   | { type: 'status'; x: number; y: number; status: StatusId }
   | { type: 'reaction'; x: number; y: number; id: string; color: string }
+  | { type: 'fusion'; into: string; from: [string, string] }
   | { type: 'lightning'; pts: number[] }
   | { type: 'explode'; x: number; y: number; r: number }
   | { type: 'pickup'; x: number; y: number; kind: PickupKind; relic: string | null; value: number }

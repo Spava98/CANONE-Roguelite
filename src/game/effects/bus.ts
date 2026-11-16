@@ -3,9 +3,9 @@ import type { Enemy } from '../sim/types';
 import { T } from '../tuning';
 import { TAU } from '../../engine/math';
 import { applyStatus } from '../sim/status';
-import { addNotes, addShot, healPlayer, hitEnemy } from '../sim/combat';
+import { addNotes, addShot, healPlayer, hitEnemy, triggerChord } from '../sim/combat';
 import { scaleMul } from './stats';
-import type { Condition, DashStrike, EffectDef, Flag, HitKind, Reaction, StatMod, Trigger } from './types';
+import type { Condition, DashStrike, EffectDef, Flag, HitKind, Place, Reaction, StatMod, Trigger } from './types';
 import type { StatusId } from '../../data/statuses';
 
 /**
@@ -54,6 +54,7 @@ export function checkCond(w: World, c: Condition, ctx: EvCtx): boolean {
   if (c.crit && !ctx.crit) return false;
   if (c.source === 'player' && ctx.src >= 0) return false;
   if (c.source === 'voice' && ctx.src < 0) return false;
+  if (c.still && w.player.moveIdle < T.beatTicks) return false;
   if (c.heavy && !ctx.heavy) return false;
   if (c.kinds && !(ctx.kind && c.kinds.includes(ctx.kind))) return false;
   return true;
@@ -69,6 +70,8 @@ export function conditionalDamageMul(w: World, target: Enemy, kind: HitKind, hea
     for (const mod of s.mods) {
       if (mod.stat !== 'damage') continue;
       if (mod.perRoomKill) m *= 1 + mod.perRoomKill * s.power * w.roomKills;
+      if (mod.perRoomClear) m *= 1 + Math.min(mod.cap ?? Infinity, mod.perRoomClear * s.power * w.roomsCleared);
+      if (mod.perRoomChord) m *= 1 + Math.min(mod.cap ?? Infinity, mod.perRoomChord * s.power * w.roomChords);
       if (!mod.when || mod.mul === undefined) continue;
       if (checkCond(w, mod.when, { x: target.x, y: target.y, target, src, depth: 0, kind, heavy })) m *= scaleMul(mod.mul, s.power);
     }
@@ -128,17 +131,23 @@ function nearestEnemy(w: World, x: number, y: number, range: number, exclude: Se
   return best;
 }
 
-function centerOf(w: World, at: 'event' | 'self' | undefined, ctx: EvCtx): { x: number; y: number } {
+function centerOf(w: World, at: Place | undefined, ctx: EvCtx): { x: number; y: number } {
   return at === 'self' ? { x: w.player.x, y: w.player.y } : { x: ctx.x, y: ctx.y };
+}
+
+/** Centri di un effetto: uno solo, oppure ogni Voce attiva. */
+function centersOf(w: World, at: Place | undefined, ctx: EvCtx): { x: number; y: number }[] {
+  if (at !== 'voices') return [centerOf(w, at, ctx)];
+  return w.voices.filter((v) => v.active).map((v) => ({ x: v.x, y: v.y }));
 }
 
 function runEffect(w: World, e: EffectDef, ctx: EvCtx, power: number): void {
   const depth = ctx.depth + 1;
   switch (e.do) {
     case 'explode': {
-      const c = centerOf(w, e.at, ctx);
       const base = e.perStack ? e.damage * Math.max(1, stacksOf(ctx.target, e.perStack)) : e.damage;
       const dmg = base * power * w.stats.damage;
+      for (const c of centersOf(w, e.at, ctx)) {
       w.emit({ type: 'explode', x: c.x, y: c.y, r: e.radius });
       for (const en of w.enemies) {
         if (en.dead || en.under) continue;
@@ -149,6 +158,7 @@ function runEffect(w: World, e: EffectDef, ctx: EvCtx, power: number): void {
         const nx = d > 0.5 ? dx / d : 0;
         const ny = d > 0.5 ? dy / d : 0;
         hitEnemy(w, en, { amount: dmg, src: ctx.src, dx: nx, dy: ny, knock: 160, hitstop: 0, heavy: false, combo: 0, kind: 'effect', depth });
+      }
       }
       break;
     }
@@ -220,6 +230,39 @@ function runEffect(w: World, e: EffectDef, ctx: EvCtx, power: number): void {
     case 'heal':
       healPlayer(w, e.amount * power);
       break;
+    case 'empower':
+      w.player.nextMult *= e.mult;
+      break;
+    case 'fiato':
+      w.player.fiato = Math.min(100, w.player.fiato + e.amount * power * w.stats.fiatoGain);
+      break;
+    case 'shot': {
+      const p = w.player;
+      const base = Math.atan2(p.aimY, p.aimX);
+      const dmg = e.damage * power * w.stats.damage;
+      for (let i = 0; i < e.count; i++) {
+        const a = base + (e.count > 1 ? (i / (e.count - 1) - 0.5) * e.spread * 2 : 0);
+        addShot(w, { x: p.x, y: p.y, vx: Math.cos(a) * e.speed, vy: Math.sin(a) * e.speed, damage: dmg, life: 70, friendly: true, src: ctx.src, kind: 'effect' });
+      }
+      break;
+    }
+    case 'freeze':
+      w.freeze = Math.max(w.freeze, e.ticks);
+      break;
+    case 'chordAt': {
+      const p = w.player;
+      const en = nearestEnemy(w, p.x, p.y, e.range, null);
+      if (en) triggerChord(w, en.x, en.y, depth);
+      break;
+    }
+    case 'zone': {
+      const c = centerOf(w, undefined, ctx);
+      w.zones.push({
+        x: c.x, y: c.y, r: e.radius, t: 0, dur: Math.round(e.beats * T.beatTicks), every: 15,
+        damage: e.damage * power * w.stats.damage, src: ctx.src, depth, status: e.status ?? null, stacks: e.stacks ?? 0,
+      });
+      break;
+    }
     case 'resetDash':
       w.player.dashCd = 0;
       break;

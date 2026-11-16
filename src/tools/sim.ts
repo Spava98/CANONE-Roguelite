@@ -3,7 +3,7 @@
  * Il bot gioca run complete e il report segnala crash, blocchi, durata e frequenza delle reliquie.
  */
 import { World } from '../game/sim/world';
-import { RELICS } from '../data/relics';
+import { ALL_RELICS as RELICS } from '../data/relics';
 import { WEAPON_IDS, type WeaponId } from '../data/weapons';
 import { AGGRESSIVE, CAREFUL, botInput } from './bot';
 

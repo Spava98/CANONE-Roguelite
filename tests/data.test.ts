@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TABLES } from '../src/data/i18n';
-import { RELICS } from '../src/data/relics';
+import { ALL_RELICS, DISSONANCES, FUSIONS, FUSION_RELICS, RELICS, RELIC_BY_ID } from '../src/data/relics';
 import { BOONS, TIMBRO_IDS } from '../src/data/boons';
 import { ENEMIES } from '../src/data/enemies';
 import { BOSSES } from '../src/data/bosses';
@@ -39,9 +39,9 @@ describe('testi', () => {
 
   it('ogni reliquia, dono, nemico e boss ha nome (e descrizione) in entrambe le lingue', () => {
     for (const lang of Object.values(TABLES)) {
-      for (const r of RELICS) {
-        expect(lang[`relic.${r.id}.name`]).toBeTruthy();
-        expect(lang[`relic.${r.id}.desc`]).toBeTruthy();
+      for (const r of ALL_RELICS) {
+        expect(lang[`relic.${r.id}.name`], r.id).toBeTruthy();
+        expect(lang[`relic.${r.id}.desc`], r.id).toBeTruthy();
       }
       for (const b of BOONS) {
         expect(lang[`boon.${b.id}.name`]).toBeTruthy();
@@ -66,20 +66,32 @@ describe('testi', () => {
 });
 
 describe('reliquie', () => {
-  it('sono 30: 16 comuni, 10 rare, 4 leggendarie, id unici', () => {
-    expect(RELICS.length).toBe(30);
-    expect(RELICS.filter((r) => r.rarity === 'common').length).toBe(16);
-    expect(RELICS.filter((r) => r.rarity === 'rare').length).toBe(10);
-    expect(RELICS.filter((r) => r.rarity === 'legendary').length).toBe(4);
-    expect(new Set(RELICS.map((r) => r.id)).size).toBe(30);
+  it('sono 90: 44 comuni, 32 rare, 14 leggendarie, id unici', () => {
+    expect(RELICS.length).toBe(90);
+    expect(RELICS.filter((r) => r.rarity === 'common').length).toBe(44);
+    expect(RELICS.filter((r) => r.rarity === 'rare').length).toBe(32);
+    expect(RELICS.filter((r) => r.rarity === 'legendary').length).toBe(14);
+    expect(new Set(ALL_RELICS.map((r) => r.id)).size).toBe(ALL_RELICS.length);
   });
 
-  it('almeno 10 cambiano il modo di giocare, e ognuna lo fa davvero', () => {
+  it('almeno un terzo cambia il modo di giocare, e ognuna lo fa davvero', () => {
     const rule = RELICS.filter((r) => r.rule);
-    expect(rule.length).toBeGreaterThanOrEqual(10);
+    expect(rule.length).toBeGreaterThanOrEqual(30);
+    const structural = new Set(['onBeatDamage', 'echoDelayBeats', 'playerDamage', 'statusStacks', 'bellMax']);
     for (const r of rule) {
-      const hasRule = (r.flags?.length ?? 0) > 0 || (r.reactions?.length ?? 0) > 0 || (r.mods ?? []).some((m) => m.when || m.stat === 'onBeatDamage' || m.stat === 'echoDelayBeats');
+      const hasRule = (r.flags?.length ?? 0) > 0 || (r.reactions?.length ?? 0) > 0 ||
+        (r.mods ?? []).some((m) => m.when || m.perRoomKill || m.perRoomClear || m.perRoomChord || m.perTimbro || structural.has(m.stat));
       expect(hasRule, r.id).toBe(true);
+    }
+  });
+
+  it('12 Dissonanze e 8 Fusioni coerenti', () => {
+    expect(DISSONANCES.length).toBe(12);
+    expect(FUSION_RELICS.length).toBe(8);
+    expect(FUSIONS.length).toBe(8);
+    for (const f of FUSIONS) {
+      expect(RELIC_BY_ID[f.into].rarity).toBe('fusion');
+      for (const id of f.from) expect(RELICS.some((r) => r.id === id), id).toBe(true);
     }
   });
 

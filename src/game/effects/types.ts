@@ -7,6 +7,7 @@ export type StatId =
   | 'chordDamage' | 'chordRadius' | 'chordWindow' | 'voices' | 'echoDelayBeats'
   | 'notesGain' | 'burnDamage' | 'statusDuration' | 'chainDamage' | 'chainJumps'
   | 'bleedDamage' | 'poisonDamage' | 'stunDuration' | 'reactionDamage'
+  | 'shopPrice' | 'damageFlat' | 'enemyProjSpeed' | 'statusStacks' | 'parryWindow' | 'poisonMax' | 'enemySpeed'
   | 'playerDamage' | 'weaponRange' | 'chargeSpeed' | 'arrowPierce' | 'detonateDamage'
   | 'bellMax' | 'bellRadius' | 'bellDamage' | 'beamRange' | 'pulseDamage'
   | 'fiatoGain' | 'partituraCost';
@@ -24,6 +25,8 @@ export interface Condition {
   crit?: boolean;
   /** Solo colpi del giocatore o solo delle Voci. */
   source?: 'player' | 'voice';
+  /** Il giocatore non si muove da almeno un battito. */
+  still?: boolean;
   /** Solo colpi pesanti (ultimo colpo della combo). */
   heavy?: boolean;
   /** Solo questi tipi di colpo. */
@@ -38,6 +41,14 @@ export interface StatMod {
   when?: Condition;
   /** Solo per il danno: +x per ogni nemico ucciso nella stanza in corso (crescita). */
   perRoomKill?: number;
+  /** Solo per il danno: +x per ogni stanza ripulita nella run. */
+  perRoomClear?: number;
+  /** Solo per il danno: +x per ogni Accordo nella stanza in corso. */
+  perRoomChord?: number;
+  /** Aggiunta per ogni Timbro diverso posseduto. */
+  perTimbro?: number;
+  /** Tetto delle crescite qui sopra. */
+  cap?: number;
 }
 
 export type Trigger =
@@ -45,7 +56,7 @@ export type Trigger =
   | 'damageTaken' | 'roomEnter' | 'roomClear' | 'beat' | 'parry';
 
 /** Dove si centra un effetto: sulla posizione dell'evento o sul giocatore. */
-export type Place = 'event' | 'self';
+export type Place = 'event' | 'self' | 'voices';
 
 /** I "verbi" con cui si compongono reliquie e doni. */
 export type EffectDef =
@@ -58,7 +69,13 @@ export type EffectDef =
   | { do: 'resetDash' }
   | { do: 'notes'; amount: number }
   | { do: 'delay'; beats: number; effects: EffectDef[] }
-  | { do: 'nova'; count: number; damage: number; speed: number; at?: Place };
+  | { do: 'nova'; count: number; damage: number; speed: number; at?: Place }
+  | { do: 'empower'; mult: number }
+  | { do: 'fiato'; amount: number }
+  | { do: 'shot'; count: number; damage: number; speed: number; spread: number }
+  | { do: 'freeze'; ticks: number }
+  | { do: 'chordAt'; range: number }
+  | { do: 'zone'; radius: number; damage: number; beats: number; status?: StatusId; stacks?: number };
 
 /** Reazione a un evento di combattimento. */
 export interface Reaction {
@@ -75,7 +92,9 @@ export interface Reaction {
 /** Regole speciali che cambiano il modo di giocare; interpretate in punti precisi del codice. */
 export type Flag =
   | 'echoMirror' | 'chordAnyVoice' | 'reflectProjectiles' | 'waveRider' | 'dashEmpower' | 'fermata'
-  | 'arrowSplit' | 'streakKeep';
+  | 'arrowSplit' | 'streakKeep'
+  | 'staccato' | 'focus' | 'echoFlip' | 'fiatoRefund' | 'immovable' | 'poolHeal' | 'noHeal'
+  | 'currentsHurt' | 'twoBoonOptions' | 'fiatoRoomFill';
 
 /** Lo scatto colpisce i nemici attraversati (anche quando lo ripete una Voce). */
 export interface DashStrike {

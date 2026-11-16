@@ -18,6 +18,8 @@ export interface MapNode {
   seed: number;
   /** La stanza ha anche una fonte (anticamera prima del boss). */
   fountain: boolean;
+  /** Porta maledetta: ricompensa doppia, ma entrando ricevi una Dissonanza. */
+  cursed: boolean;
 }
 
 /**
@@ -62,6 +64,7 @@ export function generateMap(seed: string): BiomeMap {
       id: nodes.length, layer, kind, reward,
       timbro: reward === 'boon' ? rng.pick(TIMBRO_IDS) : null,
       template, mirror: rng.chance(0.5), seed: rng.nextU32(), fountain: false,
+      cursed: kind === 'combat' && layer >= 2 && reward !== 'heal' && rng.chance(0.18),
     };
     nodes.push(n);
     return n;
@@ -93,6 +96,6 @@ export function generateMap(seed: string): BiomeMap {
 /** Impronta della mappa per i test di riproducibilità. */
 export function mapHash(m: BiomeMap): string {
   return m.layers
-    .map((l) => l.map((n) => `${n.id}.${n.kind}.${n.reward}.${n.timbro ?? '-'}.${n.template}.${n.mirror ? 1 : 0}.${n.seed}.${n.fountain ? 1 : 0}`).join(','))
+    .map((l) => l.map((n) => `${n.id}.${n.kind}.${n.reward}.${n.timbro ?? '-'}.${n.template}.${n.mirror ? 1 : 0}.${n.seed}.${n.fountain ? 1 : 0}.${n.cursed ? 1 : 0}`).join(','))
     .join('|');
 }

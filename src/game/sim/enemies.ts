@@ -4,7 +4,7 @@ import { MAX_VOICES, PLAYER_R } from './types';
 import { ENEMIES, type EnemyDef } from '../../data/enemies';
 import { DIFFICULTY } from '../../data/difficulty';
 import { addHazard, currentAt } from './environment';
-import { addShot, collideArena, hurtPlayer } from './combat';
+import { addShot, collideArena, hitEnemy, hurtPlayer } from './combat';
 import { createStatusMap, isStunned } from './status';
 import { updateBoss } from './boss';
 import { ARENA } from './types';
@@ -293,12 +293,17 @@ export function updateEnemies(w: World): void {
         break;
     }
 
+    mvx *= w.stats.enemySpeed;
+    mvy *= w.stats.enemySpeed;
     if (!e.boss) {
       const c = currentAt(w, e.x, e.y);
       if (c) {
-        const k = def.currentMult ?? 1;
+        // Arpa eolia: le correnti spingono i nemici il triplo e li feriscono.
+        const harsh = w.flags.has('currentsHurt');
+        const k = (def.currentMult ?? 1) * (harsh ? 3 : 1);
         mvx += c.dx * c.strength * k;
         mvy += c.dy * c.strength * k;
+        if (harsh && w.tick % 30 === 0) hitEnemy(w, e, { amount: 4, src: -1, dx: c.dx, dy: c.dy, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'wave', depth: 1 });
       }
     }
     e.x += (mvx + e.vx) / 60;

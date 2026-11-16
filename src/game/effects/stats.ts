@@ -14,6 +14,7 @@ export function baseStats(voices: number): Stats {
     voices, echoDelayBeats: T.echoDelayBeats,
     notesGain: 1, burnDamage: 1, statusDuration: 1, chainDamage: 1, chainJumps: 0,
     bleedDamage: 1, poisonDamage: 1, stunDuration: 1, reactionDamage: 1,
+    shopPrice: 1, damageFlat: 0, enemyProjSpeed: 1, statusStacks: 1, parryWindow: 0, poisonMax: 0, enemySpeed: 1,
     playerDamage: 1, weaponRange: 1, chargeSpeed: 1, arrowPierce: 0, detonateDamage: 1,
     bellMax: 0, bellRadius: 1, bellDamage: 1, beamRange: 1, pulseDamage: 1,
     fiatoGain: 1, partituraCost: 1,
@@ -29,7 +30,7 @@ export interface ModSource {
 }
 
 /** Statistiche finali: base × prodotto dei moltiplicatori + somma delle aggiunte. */
-export function computeStats(sources: readonly ModSource[], voices: number): Stats {
+export function computeStats(sources: readonly ModSource[], voices: number, timbri = 0): Stats {
   const s = baseStats(voices);
   const keys = Object.keys(s) as StatId[];
   const mul = {} as Stats;
@@ -43,6 +44,7 @@ export function computeStats(sources: readonly ModSource[], voices: number): Sta
       if (m.when) continue;
       if (m.mul !== undefined) mul[m.stat] *= scaleMul(m.mul, src.power);
       if (m.add !== undefined) add[m.stat] += m.add * src.power;
+      if (m.perTimbro !== undefined) add[m.stat] += Math.min(m.cap ?? Infinity, m.perTimbro * timbri);
     }
   }
   for (const k of keys) s[k] = s[k] * mul[k] + add[k];
@@ -54,5 +56,7 @@ export function computeStats(sources: readonly ModSource[], voices: number): Sta
   s.chordWindow = Math.max(0, Math.round(s.chordWindow));
   s.arrowPierce = Math.max(0, Math.round(s.arrowPierce));
   s.bellMax = Math.round(s.bellMax);
+  s.shopPrice = Math.max(0.1, s.shopPrice);
+  s.damageFlat = Math.max(0, s.damageFlat);
   return s;
 }

@@ -19,7 +19,7 @@ export function createPlayer(): Player {
     dashDX: 0, dashDY: 0, dashCd: 0,
     invuln: 0, blink: 0,
     bufAttack: 0, bufDash: 0, bufSpecial: 0,
-    started: null, nextMult: 1, nextBurst: false, stillTicks: 0, fiato: 0,
+    started: null, nextMult: 1, nextBurst: false, stillTicks: 0, moveIdle: 0, focusId: 0, focusStreak: 0, fiato: 0,
   };
 }
 
@@ -42,6 +42,8 @@ export function updatePlayer(w: World, inp: InputFrame): void {
   const moving = Math.hypot(inp.moveX, inp.moveY) > 0.15;
   if (moving || busy || p.state !== 'free') p.stillTicks = 0;
   else p.stillTicks++;
+  if (moving || p.state === 'dash') p.moveIdle = 0;
+  else p.moveIdle++;
 
   // Lo scatto annulla qualunque azione: la registrazione dice alle Voci di fare lo stesso.
   if (p.bufDash > 0 && p.state !== 'dash' && p.dashCd <= 0) {
@@ -99,7 +101,7 @@ export function updatePlayer(w: World, inp: InputFrame): void {
 
   p.x += p.vx / 60;
   p.y += p.vy / 60;
-  if (!w.flags.has('waveRider')) {
+  if (!w.flags.has('waveRider') && !w.flags.has('immovable')) {
     const c = currentAt(w, p.x, p.y);
     if (c) {
       p.x += (c.dx * c.strength) / 60;

@@ -1,7 +1,7 @@
 import type { World } from '../sim/world';
 import type { BoonOption } from '../sim/types';
 import type { Rng } from '../../engine/rng';
-import { RELICS, RELIC_BY_ID } from '../../data/relics';
+import { DISSONANCES, FUSIONS, RELICS, RELIC_BY_ID } from '../../data/relics';
 import { BOONS, BOON_BY_ID, MAX_BOON_LEVEL, boonPower, type BoonRarity, type TimbroId } from '../../data/boons';
 import { ECONOMY } from '../../data/economy';
 import type { ActiveSource } from '../effects/bus';
@@ -26,6 +26,7 @@ export function rebuildSources(w: World): void {
   for (const b of w.boons) sources.push(makeSource(b.id, 'boon', boonPower(b.rarity, b.level), BOON_BY_ID[b.id]));
   w.sources = sources;
   w.flags = new Set(sources.flatMap((s) => s.flags));
+  w.timbri = new Set(w.boons.filter((b) => !BOON_BY_ID[b.id].duo).map((b) => BOON_BY_ID[b.id].timbro)).size;
   w.dashStrike = null;
   for (const s of sources) {
     if (s.dashStrike) w.dashStrike = { damage: s.dashStrike.damage * s.power, effects: s.dashStrike.effects, power: s.power };
@@ -35,7 +36,7 @@ export function rebuildSources(w: World): void {
 
 /** Estrae una reliquia non posseduta. Le leggendarie diventano più probabili in profondità. */
 export function pickRelic(w: World, rng: Rng, exclude: readonly string[] = []): string | null {
-  const avail = RELICS.filter((r) => !w.relics.includes(r.id) && !exclude.includes(r.id));
+  const avail = RELICS.filter((r) => !w.relics.includes(r.id) && !exclude.includes(r.id) && (!r.weapon || r.weapon === w.weapon.id));
   if (avail.length === 0) return null;
   const W = ECONOMY.relicWeights;
   const leg = W.legendary + W.legendaryPerLayer * w.node.layer;
@@ -77,7 +78,9 @@ export function boonOptions(w: World, timbro: TimbroId, rng: Rng): BoonOption[] 
     const j = rng.int(i + 1);
     [cands[i], cands[j]] = [cands[j], cands[i]];
   }
-  const options = cands.slice(0, 3);
+  // Spartito strappato: due sole opzioni, ma mai comuni.
+  const two = w.flags.has('twoBoonOptions');
+  const options = cands.slice(0, two ? 2 : 3).map((o) => (two && o.rarity === 'common' ? { ...o, rarity: 'rare' as BoonRarity } : o));
 
   // Duetti: se possiedi doni di entrambi i Timbri di un Duetto, a volte ne compare uno.
   const ownedTimbri = new Set(w.boons.filter((o) => !BOON_BY_ID[o.id].duo).map((o) => BOON_BY_ID[o.id].timbro));
@@ -99,6 +102,25 @@ export function boonOptions(w: World, timbro: TimbroId, rng: Rng): BoonOption[] 
 
 /** Probabilità che un Duetto disponibile sostituisca l'ultima opzione. */
 export const DUO_CHANCE = 0.4;
+
+/** Una Dissonanza non ancora posseduta. */
+export function pickDissonance(w: World, rng: Rng): string | null {
+  const avail = DISSONANCES.filter((d) => !w.relics.includes(d.id));
+  return avail.length > 0 ? rng.pick(avail).id : null;
+}
+
+/** Fonde le coppie di reliquie complete. Ritorna le fusioni avvenute. */
+export function applyFusions(w: World): { into: string; from: [string, string] }[] {
+  const done: { into: string; from: [string, string] }[] = [];
+  for (const f of FUSIONS) {
+    if (w.relics.includes(f.into) || !f.from.every((id) => w.relics.includes(id))) continue;
+    w.relics = w.relics.filter((id) => !f.from.includes(id));
+    w.relics.push(f.into);
+    done.push(f);
+  }
+  if (done.length > 0) rebuildSources(w);
+  return done;
+}
 
 export function applyBoon(w: World, opt: BoonOption): void {
   if (opt.replaces) w.boons = w.boons.filter((b) => b.id !== opt.replaces);

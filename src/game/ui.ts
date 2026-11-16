@@ -135,8 +135,18 @@ export class Ui {
   }
 
   private buildList(w: World): string {
-    const relics = w.relics.length
-      ? w.relics
+    const own = w.relics.filter((id) => RELIC_BY_ID[id].rarity !== 'dissonance');
+    const curses = w.relics.filter((id) => RELIC_BY_ID[id].rarity === 'dissonance');
+    const cursesHtml = curses.length
+      ? `<div><h3>${t('pause.dissonances')}</h3><ul>${curses
+          .map((id) => {
+            const r = relicText(id);
+            return `<li><b style="color:${r.color}">${esc(r.name)}</b><br>${esc(r.desc)}</li>`;
+          })
+          .join('')}</ul></div>`
+      : '';
+    const relics = own.length
+      ? own
           .map((id) => {
             const r = relicText(id);
             return `<li><b style="color:${r.color}">${esc(r.name)}</b> <span class="dim">${esc(r.rarity)}</span><br>${esc(r.desc)}</li>`;
@@ -152,7 +162,7 @@ export class Ui {
           })
           .join('')
       : `<li class="dim">${t('pause.none')}</li>`;
-    return `<div class="lists"><div><h3>${t('pause.boons')}</h3><ul>${boons}</ul></div><div><h3>${t('pause.relics')}</h3><ul>${relics}</ul></div></div>`;
+    return `<div class="lists"><div><h3>${t('pause.boons')}</h3><ul>${boons}</ul></div><div><h3>${t('pause.relics')}</h3><ul>${relics}</ul></div>${cursesHtml}</div>`;
   }
 
   showPause(w: World): void {

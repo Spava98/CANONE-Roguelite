@@ -15,7 +15,7 @@ import type { EffectDef, Flag } from '../effects/types';
 import { generateMap, type BiomeMap, type MapNode } from '../run/map';
 import { buildLayout } from '../run/layout';
 import { planEnemyWaves } from '../run/director';
-import { applyBoon, boonOptions, pickRelic, rebuildSources } from '../run/inventory';
+import { applyBoon, applyFusions, boonOptions, pickDissonance, pickRelic, rebuildSources } from '../run/inventory';
 import { addNotes, addShot, healPlayer, hitEnemy, hurtPlayer } from './combat';
 import { createWeaponState } from '../weapons';
 import { createEnemy, updateEnemies } from './enemies';
@@ -25,7 +25,7 @@ import { clearHazards, clearWaves, currentAt, updateDelayed, updateHazards, upda
 import { createBossState } from './boss';
 import {
   ARENA, CENTER, ENTRY, MAX_VOICES, PLAYER_R,
-  type Bell, type Choice, type Current, type Delayed, type Door, type Enemy, type Fountain, type Hazard, type InputFrame,
+  type Bell, type Choice, type Current, type Zone, type Delayed, type Door, type Enemy, type Fountain, type Hazard, type InputFrame,
   type Obstacle, type OwnedBoon, type Pedestal, type PendingSpawn, type Pickup, type Player, type Pool,
   type Projectile, type SimEvent, type Wave,
 } from './types';
@@ -82,6 +82,9 @@ export class World {
   rec = new Recorder();
   weapon: WeaponDef;
   bells: Bell[] = [];
+  zones: Zone[] = [];
+  /** Tick di tempo fermo per i nemici (Il silenzio). */
+  freeze = 0;
   events: SimEvent[] = [];
 
   node: MapNode;
@@ -110,6 +113,9 @@ export class World {
   nextId = 1;
   kills = 0;
   roomKills = 0;
+  roomChords = 0;
+  /** Timbri diversi posseduti (Orchestra). */
+  timbri = 0;
   chords = 0;
   roomsCleared = 0;
   /** Registro delle offerte (stanze, ricompense, negozi, doni): serve ai test di riproducibilità. */
@@ -157,7 +163,7 @@ export class World {
 
   /** Ricalcola le statistiche (dopo un cambio di inventario o del pannello di tuning). */
   refreshStats(): void {
-    this.stats = computeStats(this.sources, this.baseVoices);
+    this.stats = computeStats(this.sources, this.baseVoices, this.timbri);
     const p = this.player;
     const delta = this.stats.maxHp - p.maxHp;
     p.maxHp = this.stats.maxHp;
@@ -203,13 +209,20 @@ export class World {
     updatePlayer(this, inp);
     this.rec.write(this.tick, p);
     updateVoices(this);
-    updateEnemies(this);
+    // Il silenzio: per qualche tick i nemici, i loro colpi e l'ambiente restano immobili.
+    const frozen = this.freeze > 0;
+    if (frozen) this.freeze--;
+    if (!frozen) updateEnemies(this);
     if (this.tick % 20 === 0) this.soakInPools();
     tickStatuses(this);
-    this.updateProjectiles();
-    updateHazards(this);
-    updateWaves(this);
+    if (!frozen) {
+      this.updateProjectiles();
+      updateHazards(this);
+      updateWaves(this);
+    }
     updateDelayed(this);
+    this.updateZones();
+    if (this.flags.has('poolHeal') && this.tick % 60 === 0 && this.inPool(p.x, p.y)) healPlayer(this, 1);
     this.updateSpawns();
     if (inp.interactPressed) this.interact();
     this.updatePickups();
@@ -286,6 +299,8 @@ export class World {
     this.fountain = null;
     this.boss = null;
     this.bells = [];
+    this.zones = [];
+    this.freeze = 0;
     this.applyLayout(node.template, node.mirror);
 
     const p = this.player;
@@ -308,6 +323,8 @@ export class World {
     this.roomWaveTimer = 0;
     this.rerolls = 0;
     this.roomKills = 0;
+    this.roomChords = 0;
+    if (this.flags.has('fiatoRoomFill')) p.fiato = 100;
     switch (node.kind) {
       case 'start':
       case 'combat':
@@ -328,6 +345,14 @@ export class World {
     }
     this.offerLog.push(`room:${node.id}:${node.kind}:${node.reward}`);
     this.emit({ type: 'roomEnter', node: node.id, layer: node.layer, kind: node.kind });
+    // Porta maledetta: una Dissonanza all'ingresso, in cambio di una ricompensa doppia.
+    if (node.cursed) {
+      const d = pickDissonance(this, this.lootRng);
+      if (d) {
+        this.offerLog.push(`curse:${d}`);
+        this.addRelic(d, p.x, p.y - 20);
+      }
+    }
     fire(this, 'roomEnter', { x: p.x, y: p.y, target: null, src: -1, depth: 0 });
   }
 
@@ -390,7 +415,17 @@ export class World {
     for (const pr of this.projectiles) if (!pr.friendly) pr.dead = true;
     this.emit({ type: 'roomClear', x: this.rewardPos.x, y: this.rewardPos.y });
     fire(this, 'roomClear', { x: this.player.x, y: this.player.y, target: null, src: -1, depth: 0 });
+    for (const f of applyFusions(this)) {
+      this.offerLog.push(`fusion:${f.into}`);
+      this.emit({ type: 'fusion', into: f.into, from: f.from });
+    }
     this.spawnReward();
+    if (this.node.cursed) {
+      const first = this.rewardPos;
+      this.rewardPos = this.freeSpot(first.x + 30, first.y);
+      this.spawnReward();
+      this.rewardPos = first;
+    }
   }
 
   private addPickup(kind: Pickup['kind'], value: number, relic: string | null = null, timbro: TimbroId | null = null): void {
@@ -434,8 +469,8 @@ export class World {
 
   private relicPedestal(x: number, y: number, exclude: string[]): Pedestal {
     const id = pickRelic(this, this.lootRng, exclude);
-    if (!id) return { kind: 'heal', x, y, relic: null, timbro: null, price: ECONOMY.healPrice, sold: false };
-    return { kind: 'relic', x, y, relic: id, timbro: null, price: ECONOMY.relicPrice[RELIC_BY_ID[id].rarity], sold: false };
+    if (!id) return { kind: 'heal', x, y, relic: null, timbro: null, price: this.price(ECONOMY.healPrice), sold: false };
+    return { kind: 'relic', x, y, relic: id, timbro: null, price: this.price(ECONOMY.relicPrice[RELIC_BY_ID[id].rarity as 'common' | 'rare' | 'legendary']), sold: false };
   }
 
   private setupShop(): void {
@@ -447,11 +482,16 @@ export class World {
     this.pedestals = [
       a,
       b,
-      { kind: 'boon', x: xs[2], y, relic: null, timbro, price: ECONOMY.boonPrice, sold: false },
-      { kind: 'heal', x: xs[3], y, relic: null, timbro: null, price: ECONOMY.healPrice, sold: false },
-      { kind: 'reroll', x: xs[4], y, relic: null, timbro: null, price: ECONOMY.rerollBase, sold: false },
+      { kind: 'boon', x: xs[2], y, relic: null, timbro, price: this.price(ECONOMY.boonPrice), sold: false },
+      { kind: 'heal', x: xs[3], y, relic: null, timbro: null, price: this.price(ECONOMY.healPrice), sold: false },
+      { kind: 'reroll', x: xs[4], y, relic: null, timbro: null, price: this.price(ECONOMY.rerollBase), sold: false },
     ];
     this.logShop();
+  }
+
+  /** Prezzo scontato (Moneta forata, Cassa vuota). */
+  private price(base: number): number {
+    return Math.max(1, Math.round(base * this.stats.shopPrice));
   }
 
   private logShop(): void {
@@ -472,7 +512,7 @@ export class World {
       } else if (ped.kind === 'boon') {
         ped.timbro = this.lootRng.pick(TIMBRO_IDS);
       } else if (ped.kind === 'reroll') {
-        ped.price = ECONOMY.rerollBase + ECONOMY.rerollStep * this.rerolls;
+        ped.price = this.price(ECONOMY.rerollBase + ECONOMY.rerollStep * this.rerolls);
       }
     }
     this.logShop();
@@ -604,6 +644,34 @@ export class World {
     this.cleared = true;
     this.roomsCleared++;
     this.victoryTimer = 110;
+  }
+
+  private inPool(x: number, y: number): boolean {
+    for (const pool of this.pools) {
+      const nx = (x - pool.x) / pool.rx;
+      const ny = (y - pool.y) / pool.ry;
+      if (nx * nx + ny * ny <= 1) return true;
+    }
+    return false;
+  }
+
+  /** Zone persistenti: feriscono a intervalli chi ci resta dentro. */
+  private updateZones(): void {
+    if (this.zones.length === 0) return;
+    const list = this.zones;
+    this.zones = [];
+    for (const z of list) {
+      z.t++;
+      if (z.t % z.every === 0) {
+        for (const e of this.enemies) {
+          if (e.dead || e.under) continue;
+          if (Math.hypot(e.x - z.x, e.y - z.y) > z.r + e.def.radius) continue;
+          hitEnemy(this, e, { amount: z.damage, src: z.src, dx: 0, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'effect', depth: z.depth });
+          if (z.status && !e.dead) applyStatus(this, e, z.status, z.stacks, z.src, z.depth);
+        }
+      }
+      if (z.t < z.dur) this.zones.push(z);
+    }
   }
 
   /** I nemici dentro una pozza si bagnano. */
