@@ -1,4 +1,4 @@
-import { COMBAT_ROOMS, CANNETO_ROOMS } from './rooms';
+import { COMBAT_ROOMS, CANNETO_ROOMS, BIBLIOTECA_ROOMS } from './rooms';
 
 export type BiomeId = 'navata' | 'canneto' | 'biblioteca' | 'campanile' | 'silenzio';
 
@@ -42,6 +42,7 @@ export interface BiomeDef {
 }
 
 const NAVATA_ENEMIES = ['sordina', 'stonatore', 'basso', 'corista', 'annegato', 'mantice', 'risacca'];
+const BIBLIOTECA_ENEMIES = ['tarlo', 'pagina', 'copista', 'inchiostro', 'tomo', 'segnalibro', 'ceralacca', 'lettore', 'bibliotecaria', 'zittitore', 'archivista', 'censore'];
 const CANNETO_ENEMIES = ['tromba', 'cornetta', 'ottavino', 'flicorno', 'piatti', 'sassofono', 'tuba', 'trombone', 'fagotto', 'leggio', 'bombarda', 'cimbasso'];
 
 export const BIOMES: BiomeDef[] = [
@@ -64,7 +65,7 @@ export const BIOMES: BiomeDef[] = [
     },
   },
   {
-    id: 'biblioteca', index: 2, rooms: COMBAT_ROOMS, enemies: NAVATA_ENEMIES, bosses: ['organaro'], minibosses: ['sagrestano', 'cantoria'], roomsMin: 8, roomsMax: 9, bossRoom: 'boss',
+    id: 'biblioteca', index: 2, rooms: BIBLIOTECA_ROOMS, enemies: BIBLIOTECA_ENEMIES, bosses: ['bibliotecario', 'palinsesto', 'indice'], minibosses: ['rilegatore', 'amanuense'], roomsMin: 8, roomsMax: 9, bossRoom: 'boss_biblioteca',
     palette: {
       bg: '#100e15', brick: '#08070c', tiles: ['#1e1a26', '#221d2b', '#1b1722', '#25202f'], grid: '#16131c',
       speck: ['#3a3248', '#120f17'], crack: '#0d0b11', wall: '#2a2236', wallTop: '#5c4e78', border: '#3e3452',

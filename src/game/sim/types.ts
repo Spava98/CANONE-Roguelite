@@ -100,6 +100,18 @@ export interface Organ {
   salvo: number;
   tuned: boolean;
 }
+/** Zona di silenzio: dentro, quando è attiva, le Voci tacciono e non nascono Accordi. */
+export interface Silence {
+  x: number;
+  y: number;
+  r: number;
+  /** Periodo in battiti (0 = sempre attiva) e sfasamento. */
+  period: number;
+  offset: number;
+  /** Tick di comparsa e di scomparsa (i boss la telegrafano prima di attivarla). */
+  from: number;
+  until: number;
+}
 export interface Pool { x: number; y: number; rx: number; ry: number }
 /** Zona di corrente: spinge tutto ciò che contiene di `strength` px/s lungo (dx, dy). */
 export interface Current { x: number; y: number; w: number; h: number; dx: number; dy: number; strength: number }
@@ -160,6 +172,8 @@ export interface Enemy {
   /** Ultimo tick in cui è stato colpito da ciascuna fonte: [giocatore, Voce 0, Voce 1, ...]. */
   lastHit: number[];
   lastChord: number;
+  /** Voce rubata da questo nemico (-1 nessuna). */
+  stolen: number;
   status: StatusMap;
   /** Sott'acqua: non colpibile. */
   under: boolean;
@@ -308,5 +322,7 @@ export type SimEvent =
   | { type: 'victory' }
   | { type: 'organ'; x: number; y: number; tuned: boolean }
   | { type: 'tune'; x: number; y: number }
+  | { type: 'steal'; x: number; y: number; voice: number }
+  | { type: 'voiceFree'; x: number; y: number; voice: number }
   | { type: 'biome'; biome: string }
   | { type: 'charged'; x: number; y: number };

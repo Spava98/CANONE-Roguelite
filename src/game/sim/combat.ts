@@ -90,6 +90,12 @@ function dropNotes(w: World, x: number, y: number, n: number): void {
 
 function killEnemy(w: World, e: Enemy, src: number, depth: number): void {
   e.dead = true;
+  if (e.stolen >= 0) {
+    const v = w.voices[e.stolen];
+    if (v && v.stolenBy === e.id) v.stolenBy = 0;
+    w.emit({ type: 'voiceFree', x: e.x, y: e.y, voice: e.stolen });
+    e.stolen = -1;
+  }
   w.kills++;
   w.roomKills++;
   w.emit({ type: 'enemyDie', x: e.x, y: e.y, r: e.def.radius, color: e.def.color, boss: e.boss !== null });
@@ -199,7 +205,7 @@ export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
       if (w.tick - e.lastHit[s] <= window) sync = true;
     }
     e.lastHit[slot] = w.tick;
-    if (sync && w.tick - e.lastChord > 20) {
+    if (sync && w.tick - e.lastChord > 20 && !w.isSilenced(e.x, e.y)) {
       e.lastChord = w.tick;
       triggerChord(w, e.x, e.y, o.depth);
     }

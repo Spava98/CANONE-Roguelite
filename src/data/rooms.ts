@@ -20,6 +20,11 @@ export interface RoomTemplate {
    * Schemi: croce (4 colpi, alterna + e x), anello (8 colpi), mira (3 colpi verso il bersaglio), ventaglio (5 colpi verso il bersaglio).
    */
   organs?: [number, number, OrganPattern, number, number][];
+  /**
+   * Zone di silenzio (Biblioteca Muta): x, y, raggio, periodo in battiti (0 = sempre attiva), sfasamento in battiti.
+   * Dentro una zona attiva le Voci tacciono e non nascono Accordi.
+   */
+  silence?: [number, number, number, number, number][];
 }
 
 export type OrganPattern = 'croce' | 'anello' | 'mira' | 'ventaglio';
@@ -132,10 +137,25 @@ const CANNETO_LIST: RoomTemplate[] = [
   { id: 'boss_canneto', pillars: [], pools: [], currents: [], organs: [[64, 62, 'anello', 8, 0], [416, 62, 'anello', 8, 2], [64, 214, 'anello', 8, 4], [416, 214, 'anello', 8, 6]] },
 ];
 
+/** Stanze della Biblioteca Muta: zone di silenzio fisse o a intermittenza. */
+const BIBLIOTECA_LIST: RoomTemplate[] = [
+  { id: 'biblioteca', pillars: [[130, 90, 8], [350, 90, 8], [130, 190, 8], [350, 190, 8]], pools: [], currents: [], silence: [[240, 138, 40, 0, 0]], reward: [240, 200] },
+  { id: 'scaffali', pillars: [[100, 80, 7], [160, 80, 7], [320, 80, 7], [380, 80, 7], [100, 200, 7], [160, 200, 7], [320, 200, 7], [380, 200, 7]], pools: [], currents: [], silence: [[240, 80, 34, 4, 0], [240, 200, 34, 4, 4]] },
+  { id: 'lettura', pillars: [[240, 138, 10]], pools: [], currents: [], silence: [[130, 138, 44, 0, 0], [350, 138, 44, 0, 0]], reward: [240, 190] },
+  { id: 'archivio', pillars: [[180, 110, 8], [300, 110, 8], [180, 170, 8], [300, 170, 8]], pools: [], currents: [], silence: [[240, 138, 60, 4, 0]] },
+  { id: 'corridoio', pillars: [[120, 138, 7], [200, 138, 7], [280, 138, 7], [360, 138, 7]], pools: [], currents: [], silence: [[80, 80, 34, 2, 0], [400, 200, 34, 2, 1]], reward: [240, 190] },
+  { id: 'scriptorium', pillars: [[100, 100, 8], [380, 100, 8], [100, 180, 8], [380, 180, 8]], pools: [], currents: [], silence: [[240, 90, 30, 0, 0], [170, 190, 30, 4, 2], [310, 190, 30, 4, 0]] },
+  { id: 'indice', pillars: [], pools: [], currents: [], silence: [[120, 80, 36, 4, 0], [360, 80, 36, 4, 1], [120, 200, 36, 4, 2], [360, 200, 36, 4, 3]] },
+  { id: 'legatoria', pillars: [[240, 90, 9], [160, 190, 8], [320, 190, 8]], pools: [], currents: [], silence: [[240, 170, 50, 8, 0]], reward: [240, 130] },
+  { id: 'boss_biblioteca', pillars: [[100, 138, 8], [380, 138, 8]], pools: [], currents: [], silence: [[240, 138, 36, 8, 0]] },
+];
+
+export const BIBLIOTECA_ROOMS = BIBLIOTECA_LIST.filter((r) => r.id !== 'boss_biblioteca').map((r) => r.id);
+
 /** Template di combattimento del Canneto (la stanza del boss è a parte). */
 export const CANNETO_ROOMS = CANNETO_LIST.filter((r) => r.id !== 'boss_canneto').map((r) => r.id);
 
-export const ROOMS: Record<string, RoomTemplate> = Object.fromEntries([...ROOM_LIST, ...CANNETO_LIST].map((r) => [r.id, r]));
+export const ROOMS: Record<string, RoomTemplate> = Object.fromEntries([...ROOM_LIST, ...CANNETO_LIST, ...BIBLIOTECA_LIST].map((r) => [r.id, r]));
 
 /** Template estratti per le stanze di combattimento. */
 export const COMBAT_ROOMS = ['navata', 'chiostro', 'corrente', 'gorgo', 'colonnato', 'canale', 'risacca', 'cripta', 'allagata', 'altare', 'diagonale', 'aperta'];

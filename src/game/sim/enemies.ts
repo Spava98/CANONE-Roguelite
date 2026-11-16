@@ -24,7 +24,7 @@ export function createEnemy(w: World, def: EnemyDef, x: number, y: number, depth
     hp, maxHp: hp, shield: 0, state: 'idle', t: 0, ax: 1, ay: 0,
     cd: 20 + w.rng.combat.int(50), flash: 0, hitDone: false,
     strafe: w.rng.combat.chance(0.5) ? 1 : -1, targetId: 0,
-    lastHit: new Array(MAX_VOICES + 1).fill(NEVER), lastChord: NEVER,
+    lastHit: new Array(MAX_VOICES + 1).fill(NEVER), lastChord: NEVER, stolen: -1,
     status: createStatusMap(), under: false, bounces: 0, children: 0,
     parentId, summoned: parentId !== 0, boss: null, stuck: 0, lastReaction: NEVER, elite, eliteT: 0, dead: false,
   };
@@ -262,6 +262,46 @@ export function updateEnemies(w: World): void {
           e.cd = def.cooldown;
         }
         break;
+
+      case 'thief': {
+        // Ladro di Voci: punta la Voce attiva più vicina; rubata, scappa da te finché non muore.
+        if (e.stolen < 0) {
+          let best = -1;
+          let bd = Infinity;
+          for (let i = 0; i < w.voices.length; i++) {
+            const v = w.voices[i];
+            if (!v.active || v.stolenBy) continue;
+            const d = Math.hypot(v.x - e.x, v.y - e.y);
+            if (d < bd) {
+              bd = d;
+              best = i;
+            }
+          }
+          if (best >= 0) {
+            const v = w.voices[best];
+            mvx = ((v.x - e.x) / (bd || 1)) * def.speed;
+            mvy = ((v.y - e.y) / (bd || 1)) * def.speed;
+            e.targetId = best + 1;
+            if (bd < def.radius + PLAYER_R + 2) {
+              e.stolen = best;
+              v.stolenBy = e.id;
+              e.targetId = 0;
+              w.emit({ type: 'steal', x: e.x, y: e.y, voice: best });
+            }
+            break;
+          }
+          e.targetId = 0;
+        }
+        if (dist < (e.stolen >= 0 ? def.keepMax! : def.keepMin!)) {
+          mvx = -nx * def.speed * (e.stolen >= 0 ? 1.15 : 0.9);
+          mvy = -ny * def.speed * (e.stolen >= 0 ? 1.15 : 0.9);
+        } else {
+          if (w.rng.combat.chance(0.01)) e.strafe = -e.strafe;
+          mvx = -ny * def.speed * 0.5 * e.strafe;
+          mvy = nx * def.speed * 0.5 * e.strafe;
+        }
+        break;
+      }
 
       case 'spawner':
         if (e.state === 'idle') {

@@ -80,12 +80,16 @@ export interface Voice extends Actor {
   py: number;
   dashing: boolean;
   dashHit: Set<number>;
+  /** Rubata da un ladro (id del nemico, 0 = libera). */
+  stolenBy: number;
+  /** In una zona di silenzio: si muove ma non agisce. */
+  muted: boolean;
 }
 
 export function createVoice(index: number): Voice {
   return {
     src: index, active: false, x: 0, y: 0, px: 0, py: 0, face: 1, aimX: 1, aimY: 0,
-    ws: createWeaponState(), dashing: false, dashHit: new Set(),
+    ws: createWeaponState(), dashing: false, dashHit: new Set(), stolenBy: 0, muted: false,
   };
 }
 
@@ -104,6 +108,11 @@ export function updateVoices(w: World): void {
   const unison = w.hasBuff('unison');
   for (let i = 0; i < w.voices.length; i++) {
     const v = w.voices[i];
+    if (v.stolenBy) {
+      if (v.active) impl.cancel(w, v);
+      v.active = false;
+      continue;
+    }
     // Unisono: per qualche battito le Voci ti seguono quasi senza ritardo.
     const delay = unison ? 2 + i * 2 : voiceDelay(i, w.stats.echoDelayBeats);
     const f = w.rec.get(w.tick - delay);
@@ -137,6 +146,11 @@ export function updateVoices(w: World): void {
     v.dashing = f.dashing;
     v.ws.charge = f.charge;
     v.ws.charging = f.charging;
+    // Biblioteca Muta: nel silenzio la Voce ti segue ma non suona.
+    const muted = w.isSilenced(x, y);
+    if (muted && !v.muted) impl.cancel(w, v);
+    v.muted = muted;
+    if (muted) continue;
     if (f.hasStart) {
       const s = f.start;
       if (s.kind === 'cancel') {

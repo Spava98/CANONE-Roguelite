@@ -13,9 +13,10 @@ import type { BiomeId } from './biomes';
  * - leap: balzo sul punto del giocatore, schianto e anello (`radius`, `damage`, `ring`, `speed`, `bulletDamage`)
  * - rain: pioggia di colpi a terra sparsi per l'arena (`count`, `radius`, `damage`, `gap`)
  * - summon: evoca i servitori del boss (`count`)
+ * - hush: zone di silenzio temporanee, la prima sotto il giocatore (`count`, `radius`, `duration`)
  */
-export type BossVerb = 'pipes' | 'fan' | 'ring' | 'pull' | 'spiral' | 'flood' | 'charge' | 'leap' | 'rain' | 'summon';
-export const BOSS_VERBS: BossVerb[] = ['pipes', 'fan', 'ring', 'pull', 'spiral', 'flood', 'charge', 'leap', 'rain', 'summon'];
+export type BossVerb = 'pipes' | 'fan' | 'ring' | 'pull' | 'spiral' | 'flood' | 'charge' | 'leap' | 'rain' | 'summon' | 'hush';
+export const BOSS_VERBS: BossVerb[] = ['pipes', 'fan', 'ring', 'pull', 'spiral', 'flood', 'charge', 'leap', 'rain', 'summon', 'hush'];
 
 /** Parametri di un attacco. `windup` è il telegrafo in tick e non scende mai sotto i 21 (350 ms). */
 export interface AttackDef {
@@ -25,7 +26,7 @@ export interface AttackDef {
 }
 
 /** Cosa succede all'ingresso in una fase: `flood` allaga la stanza (onde e correnti), `summon` chiama i servitori. */
-export type PhaseEnter = 'flood' | 'summon';
+export type PhaseEnter = 'flood' | 'summon' | 'silence';
 
 export interface PhaseDef {
   /** Frazione di vita sotto cui parte la fase (la prima vale 1). */
@@ -220,6 +221,98 @@ Object.assign(BOSSES, {
       tonfo2: { verb: 'leap', windup: 40, radius: 32, damage: 20, ring: 14, speed: 90, bulletDamage: 9 },
       rullata: { verb: 'ring', windup: 38, ring: 12, rings: 3, ringGap: 14, speed: 80, radius: 30, damage: 16, bulletDamage: 9 },
       grandine: { verb: 'rain', windup: 42, count: 8, radius: 13, damage: 14, gap: 6 },
+    },
+  },
+} satisfies Record<string, BossDef>);
+
+// --- Biblioteca Muta ---
+Object.assign(BOSSES, {
+  bibliotecario: {
+    id: 'bibliotecario', nameKey: 'boss.bibliotecario', hudKey: 'hud.boss.bibliotecario', biome: 'biblioteca',
+    enemy: bossEnemy('bibliotecario', '#b090e0', 10400, 13, 24),
+    move: 'float',
+    summons: ['tarlo', 'copista'],
+    transition: 100,
+    phases: [
+      { at: 1, attacks: ['sentenza', 'zitto', 'catalogo'], idle: 64 },
+      { at: 0.5, attacks: ['sentenza2', 'zitto2', 'catalogo', 'spirale'], idle: 42, enter: ['silence'], bannerKey: 'banner.bibliotecario2' },
+    ],
+    attacks: {
+      sentenza: { verb: 'fan', windup: 34, volleys: 3, bullets: 7, spread: 0.9, speed: 125, gap: 15, damage: 14 },
+      sentenza2: { verb: 'fan', windup: 32, volleys: 4, bullets: 9, spread: 0.95, speed: 128, gap: 14, damage: 14 },
+      zitto: { verb: 'hush', windup: 40, radius: 46, duration: 300, count: 1 },
+      zitto2: { verb: 'hush', windup: 40, radius: 46, duration: 300, count: 3 },
+      catalogo: { verb: 'summon', windup: 40, count: 3 },
+      spirale: { verb: 'spiral', windup: 30, duration: 150, every: 5, speed: 100, step: 0.25, damage: 12, arms: 3 },
+    },
+  },
+  palinsesto: {
+    id: 'palinsesto', nameKey: 'boss.palinsesto', hudKey: 'hud.boss.palinsesto', biome: 'biblioteca',
+    enemy: bossEnemy('palinsesto', '#e8dcc0', 11000, 14, 18),
+    move: 'anchor',
+    transition: 110,
+    phases: [
+      { at: 1, attacks: ['cancellatura', 'raschiatura', 'pioggia'], idle: 66 },
+      { at: 0.5, attacks: ['cancellatura', 'raschiatura2', 'pioggia2', 'zitto'], idle: 44, enter: ['silence'], bannerKey: 'banner.palinsesto2' },
+    ],
+    attacks: {
+      cancellatura: { verb: 'leap', windup: 50, radius: 36, damage: 26, ring: 14, speed: 90, bulletDamage: 11 },
+      raschiatura: { verb: 'ring', windup: 44, ring: 20, rings: 2, ringGap: 22, speed: 82, radius: 44, damage: 22, bulletDamage: 11 },
+      raschiatura2: { verb: 'ring', windup: 40, ring: 24, rings: 3, ringGap: 20, speed: 85, radius: 44, damage: 22, bulletDamage: 11 },
+      pioggia: { verb: 'rain', windup: 44, count: 12, radius: 14, damage: 18, gap: 5 },
+      pioggia2: { verb: 'rain', windup: 40, count: 18, radius: 14, damage: 18, gap: 4 },
+      zitto: { verb: 'hush', windup: 40, radius: 50, duration: 360, count: 2 },
+    },
+  },
+  indice: {
+    id: 'indice', nameKey: 'boss.indice', hudKey: 'hud.boss.indice', biome: 'biblioteca',
+    enemy: bossEnemy('indice', '#d84a5a', 10000, 12, 30),
+    move: 'chase',
+    transition: 100,
+    phases: [
+      { at: 1, attacks: ['dito', 'sguardo', 'richiamo'], idle: 60 },
+      { at: 0.5, attacks: ['dito2', 'sguardo', 'richiamo', 'vortice', 'zitto'], idle: 40, bannerKey: 'banner.indice2' },
+    ],
+    attacks: {
+      dito: { verb: 'charge', windup: 40, speed: 270, damage: 22, count: 2, gap: 26, ticks: 36 },
+      dito2: { verb: 'charge', windup: 36, speed: 290, damage: 22, count: 4, gap: 22, ticks: 34 },
+      sguardo: { verb: 'fan', windup: 32, volleys: 3, bullets: 5, spread: 0.5, speed: 150, gap: 12, damage: 13 },
+      richiamo: { verb: 'pull', windup: 80, pull: 65, radius: 48, damage: 26 },
+      vortice: { verb: 'spiral', windup: 30, duration: 140, every: 4, speed: 105, step: 0.3, damage: 11, arms: 2 },
+      zitto: { verb: 'hush', windup: 36, radius: 40, duration: 300, count: 2 },
+    },
+  },
+  rilegatore: {
+    id: 'rilegatore', nameKey: 'boss.rilegatore', hudKey: 'hud.boss.rilegatore', biome: 'biblioteca', mini: true,
+    enemy: bossEnemy('rilegatore', '#7a4a3a', 2600, 9, 32),
+    move: 'chase',
+    summons: ['tarlo'],
+    transition: 60,
+    phases: [
+      { at: 1, attacks: ['cucitura', 'pressa', 'chiamata'], idle: 56 },
+      { at: 0.4, attacks: ['cucitura2', 'pressa', 'chiamata'], idle: 40 },
+    ],
+    attacks: {
+      cucitura: { verb: 'charge', windup: 38, speed: 260, damage: 18, count: 2, gap: 26, ticks: 32 },
+      cucitura2: { verb: 'charge', windup: 34, speed: 270, damage: 18, count: 3, gap: 24, ticks: 32 },
+      pressa: { verb: 'ring', windup: 38, ring: 12, rings: 2, ringGap: 16, speed: 80, radius: 32, damage: 18, bulletDamage: 10 },
+      chiamata: { verb: 'summon', windup: 40, count: 3 },
+    },
+  },
+  amanuense: {
+    id: 'amanuense', nameKey: 'boss.amanuense', hudKey: 'hud.boss.amanuense', biome: 'biblioteca', mini: true,
+    enemy: bossEnemy('amanuense', '#e8dcc0', 2400, 9, 24),
+    move: 'float',
+    transition: 60,
+    phases: [
+      { at: 1, attacks: ['dettato', 'zitto', 'macchie'], idle: 58 },
+      { at: 0.4, attacks: ['dettato2', 'zitto', 'macchie'], idle: 40 },
+    ],
+    attacks: {
+      dettato: { verb: 'fan', windup: 32, volleys: 2, bullets: 5, spread: 0.6, speed: 115, gap: 16, damage: 12 },
+      dettato2: { verb: 'fan', windup: 30, volleys: 3, bullets: 7, spread: 0.7, speed: 118, gap: 15, damage: 12 },
+      zitto: { verb: 'hush', windup: 40, radius: 44, duration: 300, count: 1 },
+      macchie: { verb: 'rain', windup: 42, count: 9, radius: 13, damage: 15, gap: 6 },
     },
   },
 } satisfies Record<string, BossDef>);

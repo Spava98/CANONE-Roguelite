@@ -28,7 +28,7 @@ import { applyStatus, tickStatuses } from './status';
 import { clearHazards, clearWaves, currentAt, organEnemyDamage, primeOrgans, updateDelayed, updateHazards, updateOrgans, updateWaves } from './environment';
 import { createBossState } from './boss';
 import {
-  ARENA, CENTER, ENTRY, MAX_VOICES, PLAYER_R, type Organ,
+  ARENA, CENTER, ENTRY, MAX_VOICES, PLAYER_R, type Organ, type Silence,
   type Bell, type Choice, type Crack, type Current, type Zone, type Delayed, type Door, type Enemy, type Fountain, type Hazard, type InputFrame,
   type Obstacle, type OwnedBoon, type Pedestal, type PendingSpawn, type Pickup, type Player, type Pool,
   type Projectile, type SimEvent, type Wave,
@@ -79,6 +79,7 @@ export class World {
   delayed: Delayed[] = [];
   obstacles: Obstacle[] = [];
   organs: Organ[] = [];
+  silences: Silence[] = [];
   pools: Pool[] = [];
   currents: Current[] = [];
   doors: Door[] = [];
@@ -172,6 +173,24 @@ export class World {
 
   get totalRooms(): number {
     return this.map.layers.length;
+  }
+
+  /** Zona di silenzio attiva in questo momento (le intermittenti si accendono e spengono a battiti). */
+  silenceOn(s: Silence): boolean {
+    if (this.tick < s.from || this.tick >= s.until) return false;
+    if (!s.period) return true;
+    const beat = Math.floor(this.tick / T.beatTicks) + s.offset;
+    return Math.floor(beat / s.period) % 2 === 0;
+  }
+
+  /** Il punto è nel silenzio: zone della stanza, dei boss o aure dei nemici. */
+  isSilenced(x: number, y: number): boolean {
+    for (const s of this.silences) if (this.silenceOn(s) && Math.hypot(x - s.x, y - s.y) < s.r) return true;
+    for (const e of this.enemies) {
+      const a = e.def.silenceAura;
+      if (a && !e.dead && Math.hypot(x - e.x, y - e.y) < a) return true;
+    }
+    return false;
   }
 
   get biome(): BiomeDef {
@@ -365,6 +384,7 @@ export class World {
     const l = buildLayout(template, mirror);
     this.obstacles = l.obstacles;
     this.organs = l.organs;
+    this.silences = l.silences;
     primeOrgans(this);
     this.pools = l.pools;
     this.currents = l.currents;
@@ -426,7 +446,11 @@ export class World {
     p.invuln = 30;
     p.dashCd = 0;
     this.rec.reset(this.tick + 1);
-    for (const v of this.voices) v.active = false;
+    for (const v of this.voices) {
+      v.active = false;
+      v.stolenBy = 0;
+      v.muted = false;
+    }
 
     const next = this.map.layers[node.layer + 1];
     this.doors = next ? next.map((n, i) => ({ x: CENTER.x + (i - (next.length - 1) / 2) * 80, nodeId: n.id })) : [];
@@ -983,6 +1007,7 @@ export class World {
   }
 
   private cleanup(): void {
+    if (this.silences.length > 0 && this.tick % 30 === 0) this.silences = this.silences.filter((s) => s.until > this.tick);
     let n = 0;
     for (const e of this.enemies) if (!e.dead) this.enemies[n++] = e;
     this.enemies.length = n;

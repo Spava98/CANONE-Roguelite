@@ -1,4 +1,4 @@
-export type AiKind = 'rusher' | 'shooter' | 'slammer' | 'support' | 'spawner' | 'diver' | 'boss';
+export type AiKind = 'rusher' | 'shooter' | 'slammer' | 'support' | 'spawner' | 'diver' | 'thief' | 'boss';
 
 /** Definizione di un nemico. Tempi in tick (60/s), velocità in px/s. */
 export interface EnemyDef {
@@ -52,6 +52,8 @@ export interface EnemyDef {
   slamShots?: number;
   /** Carica: anello di colpi alla fine della corsa. */
   lungeShots?: number;
+  /** Aura di silenzio attorno al nemico (raggio): le Voci lì dentro tacciono. */
+  silenceAura?: number;
 }
 
 export const ENEMIES: Record<string, EnemyDef> = {
@@ -126,6 +128,27 @@ Object.assign(ENEMIES, {
   bombarda: brass({ id: 'bombarda', ai: 'slammer', color: '#a8682a', hp: 170, radius: 10, speed: 22, damage: 28, poise: true, knockResist: 0.85, cost: 4, minDepth: 8, notes: 4, windup: 50, act: 8, recover: 56, cooldown: 30, range: 40, slamRadius: 52 }),
   // Cimbasso: anello lento di dieci note.
   cimbasso: brass({ id: 'cimbasso', ai: 'shooter', color: '#9a6a2a', hp: 60, radius: 7, speed: 30, damage: 10, poise: true, knockResist: 0.5, cost: 3, minDepth: 8, notes: 3, windup: 36, act: 1, recover: 30, cooldown: 140, range: 170, projSpeed: 90, keepMin: 70, keepMax: 130, projCount: 10, projSpread: 6.283 }),
+} satisfies Record<string, EnemyDef>);
+
+// --- Biblioteca Muta: carta, inchiostro e ladri di Voci ---
+const lib = (d: Omit<EnemyDef, 'nameKey' | 'sprite'>): EnemyDef => ({ ...d, nameKey: `enemy.${d.id}`, sprite: d.id });
+Object.assign(ENEMIES, {
+  tarlo: lib({ id: 'tarlo', ai: 'rusher', color: '#c8b48a', hp: 40, radius: 5, speed: 58, damage: 15, poise: false, knockResist: 0, cost: 1, minDepth: 0, notes: 1, windup: 26, act: 14, recover: 30, cooldown: 36, range: 64, lungeSpeed: 320 }),
+  pagina: lib({ id: 'pagina', ai: 'shooter', color: '#e8dcc0', hp: 30, radius: 5, speed: 48, damage: 12, poise: false, knockResist: 0, cost: 2, minDepth: 0, notes: 2, windup: 30, act: 1, recover: 22, cooldown: 100, range: 190, projSpeed: 130, keepMin: 80, keepMax: 140, projCount: 2, projSpread: 0.25 }),
+  // Copista: non ferisce, ma ruba la Voce più vicina e scappa. Uccidilo per riaverla.
+  copista: lib({ id: 'copista', ai: 'thief', color: '#a07cd8', hp: 34, radius: 5, speed: 70, damage: 0, poise: false, knockResist: 0, cost: 2, minDepth: 0, notes: 3, windup: 24, act: 1, recover: 20, cooldown: 30, range: 0, keepMin: 90, keepMax: 150 }),
+  inchiostro: lib({ id: 'inchiostro', ai: 'shooter', color: '#3a3a6a', hp: 36, radius: 6, speed: 36, damage: 11, poise: false, knockResist: 0, cost: 2, minDepth: 11, notes: 2, windup: 34, act: 1, recover: 26, cooldown: 120, range: 170, projSpeed: 70, keepMin: 70, keepMax: 130, projCount: 5, projSpread: 1.0 }),
+  tomo: lib({ id: 'tomo', ai: 'slammer', color: '#7a4a3a', hp: 150, radius: 9, speed: 26, damage: 24, poise: true, knockResist: 0.75, cost: 3, minDepth: 11, notes: 3, windup: 44, act: 8, recover: 50, cooldown: 30, range: 36, slamRadius: 40 }),
+  segnalibro: lib({ id: 'segnalibro', ai: 'rusher', color: '#d84a5a', hp: 40, radius: 5, speed: 52, damage: 16, poise: false, knockResist: 0.1, cost: 2, minDepth: 11, notes: 2, windup: 30, act: 24, recover: 40, cooldown: 50, range: 96, lungeSpeed: 250, bounces: 2 }),
+  ceralacca: lib({ id: 'ceralacca', ai: 'slammer', color: '#c83a3a', hp: 70, radius: 6, speed: 38, damage: 16, poise: false, knockResist: 0.3, cost: 2, minDepth: 11, notes: 2, windup: 32, act: 6, recover: 34, cooldown: 30, range: 30, slamRadius: 30, slamShots: 6 }),
+  lettore: lib({ id: 'lettore', ai: 'shooter', color: '#f0e0a0', hp: 26, radius: 5, speed: 46, damage: 12, poise: false, knockResist: 0, cost: 2, minDepth: 11, notes: 2, windup: 28, act: 1, recover: 20, cooldown: 80, range: 210, projSpeed: 165, keepMin: 100, keepMax: 170 }),
+  // Bibliotecaria: ladra più resistente, con un'aura di silenzio.
+  bibliotecaria: lib({ id: 'bibliotecaria', ai: 'thief', color: '#b090e0', hp: 60, radius: 6, speed: 60, damage: 0, poise: false, knockResist: 0.2, cost: 3, minDepth: 12, notes: 4, windup: 24, act: 1, recover: 20, cooldown: 30, range: 0, keepMin: 90, keepMax: 160, silenceAura: 30 }),
+  // Zittitore: scuda gli alleati e porta un'aura di silenzio.
+  zittitore: lib({ id: 'zittitore', ai: 'support', color: '#6a5a8a', hp: 40, radius: 5, speed: 44, damage: 0, poise: false, knockResist: 0, cost: 2, minDepth: 12, notes: 2, windup: 24, act: 1, recover: 24, cooldown: 200, range: 150, keepMin: 85, shieldAmount: 30, shieldRange: 150, silenceAura: 44 }),
+  archivista: lib({ id: 'archivista', ai: 'spawner', color: '#8a6a5a', hp: 90, radius: 7, speed: 14, damage: 0, poise: true, knockResist: 0.5, cost: 3, minDepth: 12, notes: 3, windup: 40, act: 1, recover: 30, cooldown: 200, range: 0, keepMin: 90, summon: 'tarlo', summonCount: 2, maxChildren: 4 }),
+  // Censore: schianto enorme in una bolla di silenzio.
+  censore: lib({ id: 'censore', ai: 'slammer', color: '#4a3a5a', hp: 190, radius: 10, speed: 22, damage: 28, poise: true, knockResist: 0.85, cost: 4, minDepth: 13, notes: 4, windup: 50, act: 8, recover: 56, cooldown: 30, range: 42, slamRadius: 52, silenceAura: 56 }),
 } satisfies Record<string, EnemyDef>);
 
 export const ENEMY_LIST: EnemyDef[] = Object.values(ENEMIES);

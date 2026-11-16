@@ -1,5 +1,5 @@
 import { ROOMS } from '../../data/rooms';
-import { CENTER, type Current, type Obstacle, type Organ, type Pool } from '../sim/types';
+import { CENTER, type Current, type Obstacle, type Organ, type Pool, type Silence } from '../sim/types';
 
 export interface Layout {
   obstacles: Obstacle[];
@@ -8,6 +8,7 @@ export interface Layout {
   waveEvery: number;
   reward: { x: number; y: number };
   organs: Organ[];
+  silences: Silence[];
 }
 
 export const ORGAN_RADIUS = 8;
@@ -21,6 +22,7 @@ export function buildLayout(id: string, mirror: boolean): Layout {
   }));
   return {
     organs,
+    silences: (t.silence ?? []).map(([x, y, r, period, offset]) => ({ x: mx(x), y, r, period, offset, from: 0, until: Infinity })),
     obstacles: [
       ...t.pillars.map(([x, y, r]) => ({ x: mx(x), y, r })),
       ...organs.map((o, i) => ({ x: o.x, y: o.y, r: ORGAN_RADIUS, organ: i })),

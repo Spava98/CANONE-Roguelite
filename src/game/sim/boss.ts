@@ -87,6 +87,13 @@ function enterPhase(w: World, e: Enemy, b: BossState, def: BossDef, idx: number)
       w.flooded = true;
     } else if (fx === 'summon') {
       summon(w, e, def, 3);
+    } else if (fx === 'silence') {
+      // Tre zone di silenzio intermittenti fino alla fine dello scontro.
+      for (let i = 0; i < 3; i++) {
+        const x = w.rng.combat.range(ARENA.x0 + 50, ARENA.x1 - 50);
+        const y = w.rng.combat.range(ARENA.y0 + 50, ARENA.y1 - 50);
+        w.silences.push({ x, y, r: 42, period: 4, offset: i * 2, from: w.tick + def.transition, until: Infinity });
+      }
     }
   }
   w.emit({ type: 'bossPhase', phase: b.phase, x: e.x, y: e.y, banner: ph.bannerKey ?? null });
@@ -321,6 +328,19 @@ export function updateBoss(w: World, e: Enemy, out: { x: number; y: number }): v
         addHazard(w, 'pipe', x, y, P('radius'), A.windup, 6, P('damage'));
       }
       done = t >= n * gap + A.windup + 20;
+      break;
+    }
+    case 'hush': {
+      // Zone di silenzio: compaiono subito come contorno e si attivano alla fine del telegrafo.
+      e.state = t < A.windup ? 'windup' : 'act';
+      if (t === 1) {
+        for (let i = 0; i < Math.max(1, P('count')); i++) {
+          const x = i === 0 ? p.x : w.rng.combat.range(ARENA.x0 + 40, ARENA.x1 - 40);
+          const y = i === 0 ? p.y : w.rng.combat.range(ARENA.y0 + 40, ARENA.y1 - 40);
+          w.silences.push({ x, y, r: P('radius'), period: 0, offset: 0, from: w.tick + A.windup, until: w.tick + A.windup + P('duration') });
+        }
+      }
+      done = t >= A.windup + 20;
       break;
     }
     case 'summon': {

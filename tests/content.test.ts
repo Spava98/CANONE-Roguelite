@@ -270,3 +270,82 @@ describe("Canneto d'Ottone", () => {
     expect((start - 1 + ENEMIES.tromba.windup) % T.beatTicks).toBe(0);
   });
 });
+
+describe('Biblioteca Muta', () => {
+  function lib(seed = 'BIBLIO'): World {
+    const w = new World(seed, { mode: 'sandbox', biome: 2 });
+    w.player.invuln = 1e9;
+    return w;
+  }
+  const swing = { ...NO_INPUT, attackPressed: true, attackHeld: true, aimX: 1, aimY: 0 };
+
+  it('nel silenzio la Voce ti segue ma non colpisce', () => {
+    const run = (silenced: boolean) => {
+      const w = lib();
+      if (silenced) w.silences.push({ x: w.player.x, y: w.player.y, r: 400, period: 0, offset: 0, from: 0, until: Infinity });
+      const e = createEnemy(w, ENEMIES.tomo, w.player.x + 20, w.player.y);
+      e.hp = e.maxHp = 1e6;
+      w.enemies.push(e);
+      for (let i = 0; i < 400; i++) {
+        w.hitstop = 0;
+        w.step(i % 40 < 3 ? swing : NO_INPUT);
+        e.x = w.player.x + 20;
+        e.y = w.player.y;
+      }
+      return { voiceHit: e.lastHit[1] > 0, muted: w.voices[0].muted, chords: w.chords };
+    };
+    const loud = run(false);
+    const quiet = run(true);
+    expect(loud.voiceHit).toBe(true);
+    expect(quiet.voiceHit).toBe(false);
+    expect(quiet.muted).toBe(true);
+    expect(quiet.chords).toBe(0);
+  });
+
+  it('il copista ruba la Voce più vicina e la restituisce quando muore', () => {
+    const w = lib('LADRO');
+    for (let i = 0; i < 200; i++) w.step(i % 30 < 2 ? swing : NO_INPUT);
+    expect(w.voices[0].active).toBe(true);
+    const v = w.voices[0];
+    const thief = createEnemy(w, ENEMIES.copista, v.x + 30, v.y);
+    w.enemies.push(thief);
+    let stolen = false;
+    for (let i = 0; i < 600 && !stolen; i++) {
+      w.step(NO_INPUT);
+      stolen = thief.stolen === 0;
+    }
+    expect(stolen).toBe(true);
+    expect(w.voices[0].stolenBy).toBe(thief.id);
+    w.step(NO_INPUT);
+    expect(w.voices[0].active).toBe(false);
+    hitEnemy(w, thief, { amount: 9999, src: -1, dx: 0, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'effect', depth: 9 });
+    expect(w.voices[0].stolenBy).toBe(0);
+    w.step(NO_INPUT);
+    expect(w.voices[0].active).toBe(true);
+  });
+
+  it('le zone intermittenti si accendono e spengono a battiti; le aure seguono il nemico', () => {
+    const w = lib('ZONE');
+    const z = { x: 100, y: 100, r: 30, period: 2, offset: 0, from: 0, until: Infinity };
+    w.silences = [z];
+    const states = new Set<boolean>();
+    for (let i = 0; i < T.beatTicks * 5; i++) {
+      w.step(NO_INPUT);
+      states.add(w.isSilenced(100, 100));
+    }
+    expect(states.size).toBe(2);
+    const c = createEnemy(w, ENEMIES.censore, 300, 200);
+    w.enemies.push(c);
+    expect(w.isSilenced(300 + 30, 200)).toBe(true);
+    expect(w.isSilenced(300 + 80, 200)).toBe(false);
+  });
+
+  it('la Biblioteca ha 12 nemici, ladri compresi, e zone di silenzio in ogni stanza', async () => {
+    const { BIOMES } = await import('../src/data/biomes');
+    const { ROOMS } = await import('../src/data/rooms');
+    const b = BIOMES.find((x) => x.id === 'biblioteca')!;
+    expect(b.enemies.length).toBe(12);
+    expect(b.enemies.filter((id) => ENEMIES[id].ai === 'thief').length).toBeGreaterThanOrEqual(2);
+    for (const id of [...b.rooms, b.bossRoom]) expect(ROOMS[id].silence?.length ?? 0, id).toBeGreaterThan(0);
+  });
+});

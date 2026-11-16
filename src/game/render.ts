@@ -324,6 +324,7 @@ export class GameView {
     c.save();
     c.translate(sx, sy);
     c.drawImage(this.floor, 0, 0);
+    this.drawSilences(c, w);
     this.drawWater(c, w);
     this.drawDoors(c, w);
     this.drawGround(c, w, fx, alpha);
@@ -619,6 +620,42 @@ export class GameView {
     c.moveTo(px + 6, py + 5);
     c.ellipse(px, py + 5, 6, 2.5, 0, 0, TAU);
     c.fill();
+  }
+
+  /** Zone di silenzio: macchie scure con bordo tratteggiato; le intermittenti spente restano solo come contorno. */
+  private drawSilences(c: CanvasRenderingContext2D, w: World): void {
+    if (w.silences.length === 0 && !w.enemies.some((e) => e.def.silenceAura)) return;
+    c.save();
+    c.lineWidth = 1;
+    for (const s of w.silences) {
+      if (w.tick >= s.until) continue;
+      const on = w.silenceOn(s);
+      const pending = w.tick < s.from;
+      c.setLineDash([3, 3]);
+      c.lineDashOffset = -(w.tick >> 2);
+      if (on) {
+        c.fillStyle = 'rgba(14,10,24,0.45)';
+        c.beginPath();
+        c.arc(s.x, s.y, s.r, 0, TAU);
+        c.fill();
+      }
+      const k = pending ? 1 - (s.from - w.tick) / 40 : 1;
+      c.strokeStyle = on ? 'rgba(190,160,255,0.55)' : pending ? `rgba(255,120,160,${0.2 + 0.5 * clamp(k, 0, 1)})` : 'rgba(190,160,255,0.18)';
+      c.beginPath();
+      c.arc(s.x, s.y, s.r, 0, TAU);
+      c.stroke();
+    }
+    for (const e of w.enemies) {
+      const a = e.def.silenceAura;
+      if (!a || e.dead) continue;
+      c.fillStyle = 'rgba(14,10,24,0.3)';
+      c.strokeStyle = 'rgba(190,160,255,0.35)';
+      c.beginPath();
+      c.arc(e.x, e.y, a, 0, TAU);
+      c.fill();
+      c.stroke();
+    }
+    c.restore();
   }
 
   /** Canna d'organo con il telegrafo della salva: si illumina e mostra le direzioni di tiro nel battito prima. */
@@ -1147,14 +1184,23 @@ export class GameView {
         }
         c.drawImage(pillar, Math.round(ob.x - pw / 2), Math.round(ob.y + ob.r - ph + 2 * s), pw, ph);
       } else if (it.kind === 1) {
-        this.drawEnemy(c, w, w.enemies[it.idx], alpha);
+        const en = w.enemies[it.idx];
+        this.drawEnemy(c, w, en, alpha);
+        if (en.stolen >= 0) {
+          // Il ladro porta la Voce rubata: un anello del suo colore.
+          c.strokeStyle = VOICE_COLORS[en.stolen % VOICE_COLORS.length];
+          c.lineWidth = 1;
+          c.beginPath();
+          c.arc(lerp(en.px, en.x, alpha), lerp(en.py, en.y, alpha), en.def.radius + 4 + Math.sin(w.tick * 0.3), 0, TAU);
+          c.stroke();
+        }
       } else if (it.kind === 2) {
         const v = w.voices[it.idx];
         const color = VOICE_COLORS[it.idx % VOICE_COLORS.length];
         const x = lerp(v.px, v.x, alpha);
         const y = lerp(v.py, v.y, alpha);
-        c.globalAlpha = 0.6;
-        this.blit(c, tinted(corifea, color), x, y + 5, v.face, v.dashing ? 1.25 : 1, v.dashing ? 0.8 : 1);
+        c.globalAlpha = v.muted ? 0.22 : 0.6;
+        this.blit(c, tinted(corifea, v.muted ? '#6a6a7a' : color), x, y + 5, v.face, v.dashing ? 1.25 : 1, v.dashing ? 0.8 : 1);
         this.drawWeapon(c, w, v, x, y, color, false);
         c.globalAlpha = 1;
       } else {
