@@ -14,8 +14,8 @@ export interface WaveEntry {
  * Al massimo un supporter per ondata e uno spawner per stanza, così le combinazioni restano leggibili.
  * Nelle stanze élite i primi nemici hanno un affisso; in profondità può capitarne uno anche altrove.
  */
-export function planEnemyWaves(depth: number, rng: Rng, eliteRoom = false): WaveEntry[][] {
-  const pool = ENEMY_LIST.filter((d) => d.minDepth <= depth && d.cost > 0);
+export function planEnemyWaves(depth: number, rng: Rng, eliteRoom = false, ids?: readonly string[]): WaveEntry[][] {
+  const pool = ENEMY_LIST.filter((d) => d.minDepth <= depth && d.cost > 0 && (!ids || ids.includes(d.id)));
   const total = Math.round(DIFFICULTY.budgetBase + depth * DIFFICULTY.budgetPerLayer);
   const table = DIFFICULTY.wavesByLayer;
   const nWaves = table[Math.min(depth, table.length - 1)];

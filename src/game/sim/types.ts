@@ -295,4 +295,5 @@ export type SimEvent =
   | { type: 'summon'; x: number; y: number }
   | { type: 'bossPhase'; phase: number; x: number; y: number }
   | { type: 'victory' }
+  | { type: 'biome'; biome: string }
   | { type: 'charged'; x: number; y: number };

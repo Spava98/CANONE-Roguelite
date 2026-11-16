@@ -417,6 +417,10 @@ export class Fx {
           for (let i = 0; i < 3; i++) this.rings.push({ x: ev.x, y: ev.y, r0: 10, r1: 120 + i * 60, life: 0.6 + i * 0.2, max: 0.6 + i * 0.2, color: '#6fd6ff' });
           audio.play(SFX.bossPhase);
           break;
+        case 'biome':
+          this.flash('#ffffff', 0.35);
+          this.setBanner(t(`hud.biome.${ev.biome}`), 3, '#ffcf5c');
+          break;
         case 'victory':
           this.setBanner(t('banner.victory'), 3, '#ffcf5c');
           music.fanfare();

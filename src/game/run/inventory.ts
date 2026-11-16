@@ -44,7 +44,7 @@ export function pickRelic(w: World, rng: Rng, exclude: readonly string[] = [], f
   const avail = RELICS.filter((r) => !w.relics.includes(r.id) && !exclude.includes(r.id) && (!r.weapon || r.weapon === w.weapon.id));
   if (avail.length === 0) return null;
   const W = ECONOMY.relicWeights;
-  const leg = W.legendary + W.legendaryPerLayer * w.node.layer;
+  const leg = W.legendary + W.legendaryPerLayer * w.depth;
   const roll = rng.next() * (W.common + W.rare + leg);
   const rarity = force ?? (roll < W.common ? 'common' : roll < W.common + W.rare ? 'rare' : 'legendary');
   const list = avail.filter((r) => r.rarity === rarity);
@@ -70,7 +70,7 @@ export function boonOptions(w: World, timbro: TimbroId, rng: Rng): BoonOption[] 
   for (const b of BOONS) {
     if (b.duo || b.timbro !== timbro) continue;
     // La rarità si estrae sempre, così le opzioni non dipendono dall'ordine in cui si scartano.
-    const rarity = rollRarity(rng, w.node.layer);
+    const rarity = rollRarity(rng, w.depth);
     const owned = w.boons.find((o) => o.id === b.id);
     if (owned) {
       if (owned.level < MAX_BOON_LEVEL) cands.push({ id: b.id, rarity: owned.rarity, level: owned.level + 1, replaces: null });

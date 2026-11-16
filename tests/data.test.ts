@@ -32,7 +32,7 @@ describe('testi', () => {
     for (const lang of Object.values(TABLES)) {
       for (const [k, v] of Object.entries(lang)) {
         if (!k.startsWith('hud.') && !k.startsWith('banner.')) continue;
-        expect(v.replace(/\{\w+\}/g, '')).toMatch(/^[A-Z0-9 .:!+\-/%]*$/);
+        expect(v.replace(/\{\w+\}/g, '')).toMatch(/^[A-Z0-9 .:!+\-/%']*$/);
       }
     }
   });

@@ -88,7 +88,7 @@ export function applyOutcomes(w: World, list: readonly Outcome[]): void {
       }
       case 'fight':
         w.cleared = false;
-        w.roomWaves = [planEliteWave(w.node.layer, rng)];
+        w.roomWaves = [planEliteWave(w.depth, rng)];
         w.roomWaveIdx = 0;
         w.roomWaveTimer = 0;
         w.fightReward = o.reward;

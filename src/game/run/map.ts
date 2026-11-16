@@ -1,6 +1,6 @@
 import { Rng, hashString } from '../../engine/rng';
 import { TIMBRO_IDS, type TimbroId } from '../../data/boons';
-import { COMBAT_ROOMS } from '../../data/rooms';
+import { BIOMES, type BiomeDef } from '../../data/biomes';
 import { EVENTS } from '../../data/events';
 
 export type NodeKind = 'start' | 'combat' | 'shop' | 'fountain' | 'boss' | 'event' | 'secret';
@@ -35,6 +35,7 @@ export interface MapNode {
  */
 export interface BiomeMap {
   seed: string;
+  biome: BiomeDef['id'];
   layers: MapNode[][];
   nodes: MapNode[];
 }
@@ -60,10 +61,14 @@ function drawRewards(rng: Rng, n: number): RewardKind[] {
   return out;
 }
 
-/** Genera la mappa del bioma dal seed. Usa solo lo stream della mappa: le azioni del giocatore non la cambiano. */
-export function generateMap(seed: string): BiomeMap {
-  const rng = new Rng(hashString(`${seed}::map`));
-  const count = 9 + rng.int(3);
+/**
+ * Genera la mappa di un bioma dal seed. Usa solo lo stream della mappa: le azioni del giocatore non la cambiano.
+ * Strato 0 ingresso, a metà un nodo di riposo (bottega o fonte), poi l'anticamera e il boss.
+ */
+export function generateMap(seed: string, biome: BiomeDef = BIOMES[0]): BiomeMap {
+  const rng = new Rng(hashString(biome.index === 0 ? `${seed}::map` : `${seed}::map::${biome.id}`));
+  const count = biome.roomsMin + rng.int(biome.roomsMax - biome.roomsMin + 1);
+  const rest = Math.floor(count / 2);
   const layers: MapNode[][] = [];
   const nodes: MapNode[] = [];
   const mk = (layer: number, kind: NodeKind, reward: RewardKind, template: string): MapNode => {
@@ -85,14 +90,14 @@ export function generateMap(seed: string): BiomeMap {
       const n = mk(l, 'shop', 'none', 'anticamera');
       n.fountain = true;
       layers.push([n]);
-    } else if (l % 4 === 0) {
+    } else if (l === rest && count >= 5) {
       layers.push([mk(l, 'shop', 'none', 'bottega'), mk(l, 'fountain', 'none', 'fonte')]);
     } else {
       const size = rng.chance(0.45) ? 3 : 2;
       const rewards = drawRewards(rng, size);
       const layer: MapNode[] = [];
       for (const r of rewards) {
-        const template = rng.pick(COMBAT_ROOMS);
+        const template = rng.pick(biome.rooms);
         layer.push(mk(l, 'combat', r, template));
       }
       // Al più un evento per strato, al posto di una stanza di combattimento.
@@ -121,7 +126,7 @@ export function generateMap(seed: string): BiomeMap {
     }
   }
   layers.push([mk(count, 'boss', 'none', 'boss')]);
-  return { seed, layers, nodes };
+  return { seed, biome: biome.id, layers, nodes };
 }
 
 /** Impronta della mappa per i test di riproducibilità. */

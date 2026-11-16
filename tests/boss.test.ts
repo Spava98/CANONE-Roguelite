@@ -6,8 +6,8 @@ import { createBossState } from '../src/game/sim/boss';
 import { hitEnemy } from '../src/game/sim/combat';
 import { BOSSES } from '../src/data/bosses';
 
-function bossWorld() {
-  const w = new World('BOSS', { mode: 'sandbox' });
+function bossWorld(biome = 4) {
+  const w = new World('BOSS', { mode: 'sandbox', biome });
   const e = createEnemy(w, BOSSES.organaro.enemy, 240, 92);
   e.boss = createBossState();
   w.enemies.push(e);
@@ -28,7 +28,7 @@ describe("l'Organaro Annegato", () => {
     for (const a of BOSSES.organaro.phase1) expect(seen.has(a)).toBe(true);
   });
 
-  it('passa alla seconda fase al 50% e allaga la stanza, poi muore e la run è vinta', () => {
+  it("passa alla seconda fase al 50% e allaga la stanza, poi muore e, nell'area finale, la run è vinta", () => {
     const { w, e } = bossWorld();
     hitEnemy(w, e, { amount: e.maxHp * 0.51, src: -1, dx: 0, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'effect', depth: 9 });
     w.player.invuln = 999;
@@ -46,5 +46,16 @@ describe("l'Organaro Annegato", () => {
     hitEnemy(w, e, { amount: e.maxHp, src: -1, dx: 0, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'effect', depth: 9 });
     for (let i = 0; i < 200; i++) w.step(NO_INPUT);
     expect(w.phase).toBe('victory');
+  });
+
+  it('in un bioma intermedio, alla sua morte si passa al bioma successivo con la stessa build', () => {
+    const { w, e } = bossWorld(0);
+    w.notes = 77;
+    hitEnemy(w, e, { amount: e.maxHp * 2, src: -1, dx: 0, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'effect', depth: 9 });
+    for (let i = 0; i < 400; i++) w.step(NO_INPUT);
+    expect(w.phase).toBe('room');
+    expect(w.biome.id).toBe('canneto');
+    expect(w.node.layer).toBe(0);
+    expect(w.notes).toBeGreaterThanOrEqual(77);
   });
 });

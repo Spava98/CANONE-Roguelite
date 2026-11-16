@@ -2,6 +2,7 @@ import { Rng, makeStreams, type RngStreams } from '../../engine/rng';
 import { ENEMIES } from '../../data/enemies';
 import { WEAPONS, type WeaponDef, type WeaponId } from '../../data/weapons';
 import { BOSSES } from '../../data/bosses';
+import { BIOMES, DEPTH_PER_BIOME, type BiomeDef } from '../../data/biomes';
 import { ECONOMY } from '../../data/economy';
 import { DIFFICULTY } from '../../data/difficulty';
 import { RELIC_BY_ID } from '../../data/relics';
@@ -43,6 +44,8 @@ export interface WorldOptions {
   mode?: WorldMode;
   /** Strumento della run. */
   weapon?: WeaponId;
+  /** Bioma di partenza (debug e test). */
+  biome?: number;
 }
 
 /**
@@ -54,7 +57,11 @@ export class World {
   readonly seed: string;
   readonly mode: WorldMode;
   readonly rng: RngStreams;
-  readonly map: BiomeMap;
+  map: BiomeMap;
+  /** Indice del bioma corrente in `BIOMES`. */
+  biomeIndex = 0;
+  /** Conto alla rovescia verso il bioma successivo, dopo il boss. */
+  biomeTimer = 0;
   tick = 0;
   hitstop = 0;
   phase: Phase = 'room';
@@ -140,7 +147,8 @@ export class World {
     this.mode = opts.mode ?? 'run';
     this.weapon = WEAPONS[opts.weapon ?? 'diapason'];
     this.rng = makeStreams(seed);
-    this.map = generateMap(seed);
+    this.biomeIndex = Math.max(0, Math.min(BIOMES.length - 1, opts.biome ?? 0));
+    this.map = generateMap(seed, BIOMES[this.biomeIndex]);
     this.baseVoices = opts.voices ?? 1;
     this.stats = computeStats([], this.baseVoices);
     this.player.maxHp = this.player.hp = this.stats.maxHp;
@@ -163,6 +171,25 @@ export class World {
 
   get totalRooms(): number {
     return this.map.layers.length;
+  }
+
+  get biome(): BiomeDef {
+    return BIOMES[this.biomeIndex];
+  }
+
+  /** Profondità globale: lo strato nel bioma più un salto per ogni bioma superato. Guida difficoltà e rarità. */
+  get depth(): number {
+    return this.node.layer + this.biomeIndex * DEPTH_PER_BIOME;
+  }
+
+  /** Passa al bioma successivo: nuova mappa (dal seed), stessa build. */
+  advanceBiome(): void {
+    if (this.biomeIndex >= BIOMES.length - 1) return;
+    this.biomeIndex++;
+    this.map = generateMap(this.seed, this.biome);
+    this.offerLog.push(`biome:${this.biome.id}`);
+    this.enterNode(this.map.layers[0][0]);
+    this.emit({ type: 'biome', biome: this.biome.id });
   }
 
   emit(e: SimEvent): void {
@@ -304,6 +331,7 @@ export class World {
       this.updateRoom();
       this.checkDoors();
     }
+    if (this.biomeTimer > 0 && --this.biomeTimer === 0 && this.phase === 'room') this.advanceBiome();
     if (this.victoryTimer > 0 && --this.victoryTimer === 0 && this.phase === 'room') {
       this.phase = 'victory';
       this.emit({ type: 'victory' });
@@ -410,7 +438,7 @@ export class World {
     switch (node.kind) {
       case 'start':
       case 'combat':
-        this.roomWaves = planEnemyWaves(node.layer, this.roomRng, node.elite);
+        this.roomWaves = planEnemyWaves(this.depth, this.roomRng, node.elite, this.biome.enemies);
         if (node.secretId >= 0) {
           const side = this.roomRng.chance(0.5) ? -1 : 1;
           this.crack = { x: side < 0 ? ARENA.x0 : ARENA.x1, y: this.roomRng.range(70, 210), side, open: false };
@@ -438,7 +466,7 @@ export class World {
         this.spawnBoss();
         break;
     }
-    this.offerLog.push(`room:${node.id}:${node.kind}:${node.reward}`);
+    this.offerLog.push(`room:${this.biome.id}:${node.id}:${node.kind}:${node.reward}`);
     this.emit({ type: 'roomEnter', node: node.id, layer: node.layer, kind: node.kind });
     // Porta maledetta: una Dissonanza all'ingresso, in cambio di una ricompensa doppia.
     if (node.cursed) {
@@ -454,6 +482,8 @@ export class World {
   private spawnBoss(): void {
     const def = BOSSES.organaro;
     const e = createEnemy(this, def.enemy, CENTER.x, 92, 0);
+    // Lo stesso boss, nei biomi successivi (finché non hanno i propri), è più resistente.
+    e.maxHp = e.hp = Math.round(e.hp * (1 + 0.35 * this.biomeIndex));
     e.boss = createBossState();
     this.enemies.push(e);
     this.boss = e;
@@ -476,7 +506,7 @@ export class World {
   private spawnEnemyWave(entries: WaveEntry[]): void {
     entries.forEach((en, i) => {
       const pt = this.randomSpawnPoint(this.roomRng);
-      this.spawns.push({ def: en.def, x: pt.x, y: pt.y, t: 40 + i * 4, depth: this.node.layer, parentId: 0, elite: en.elite, hpMul: 1 });
+      this.spawns.push({ def: en.def, x: pt.x, y: pt.y, t: 40 + i * 4, depth: this.depth, parentId: 0, elite: en.elite, hpMul: 1 });
     });
     this.roomWaveTimer = 0;
   }
@@ -539,7 +569,7 @@ export class World {
     if (node.kind === 'secret') {
       const first = this.rewardPos;
       this.rewardPos = this.freeSpot(first.x + 34, first.y);
-      this.addPickup('pile', ECONOMY.rewardNotesBase + ECONOMY.rewardNotesPerLayer * node.layer);
+      this.addPickup('pile', ECONOMY.rewardNotesBase + ECONOMY.rewardNotesPerLayer * this.depth);
       this.rewardPos = first;
     }
     switch (node.reward) {
@@ -559,7 +589,7 @@ export class World {
         this.offerLog.push(`boon:${node.timbro}`);
         break;
       case 'notes': {
-        const v = (ECONOMY.rewardNotesBase + ECONOMY.rewardNotesPerLayer * node.layer) * mult;
+        const v = (ECONOMY.rewardNotesBase + ECONOMY.rewardNotesPerLayer * this.depth) * mult;
         this.addPickup('pile', v);
         this.offerLog.push(`pile:${v}`);
         break;
@@ -786,7 +816,7 @@ export class World {
     }
   }
 
-  /** Chiamata alla morte del boss: si chiude la stanza e, dopo un istante, la run è vinta. */
+  /** Chiamata alla morte del boss: si chiude la stanza e, dopo un istante, si passa al bioma successivo o la run è vinta. */
   onBossDeath(): void {
     for (const e of this.enemies) if (!e.boss) e.dead = true;
     for (const pr of this.projectiles) if (!pr.friendly) pr.dead = true;
@@ -795,7 +825,8 @@ export class World {
     this.waveEvery = 0;
     this.cleared = true;
     this.roomsCleared++;
-    this.victoryTimer = 110;
+    if (this.biome.final) this.victoryTimer = 110;
+    else this.biomeTimer = 150;
   }
 
   private inPool(x: number, y: number): boolean {

@@ -82,6 +82,14 @@ function buildVignette(): HTMLCanvasElement {
   return cv;
 }
 
+/** Schiarisce (k>0) o scurisce (k<0) un colore #rrggbb. */
+function shadeHex(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (v: number) => Math.max(0, Math.min(255, Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k))));
+  const r = f((n >> 16) & 255), g = f((n >> 8) & 255), b = f(n & 255);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
 /** Pavimento della stanza: lastre, crepe e pozze dal layout, variazioni dal seed (solo estetica). */
 function buildFloor(w: World): HTMLCanvasElement {
   const cv = makeCanvas(VIEW_W, VIEW_H);
@@ -91,30 +99,31 @@ function buildFloor(w: World): HTMLCanvasElement {
   const ah = ARENA.y1 - ARENA.y0;
   const boss = w.node.kind === 'boss';
   const special = w.node.kind === 'shop' || w.node.kind === 'fountain';
+  const P = w.biome.palette;
 
-  g.fillStyle = '#0d1122';
+  g.fillStyle = P.bg;
   g.fillRect(0, 0, VIEW_W, VIEW_H);
-  g.fillStyle = '#080b17';
+  g.fillStyle = P.brick;
   for (let y = 0; y < VIEW_H; y += 8) {
     g.fillRect(0, y, VIEW_W, 1);
     for (let x = (y / 8) % 2 ? 8 : 0; x < VIEW_W; x += 16) g.fillRect(x, y, 1, 8);
   }
 
-  const tiles = boss ? ['#141a33', '#161d3a', '#12182e', '#18203f'] : special ? ['#1f1d33', '#221f38', '#1c1a2e', '#24213c'] : ['#172039', '#19233f', '#151d35', '#1b2644'];
+  const tiles = boss ? P.tiles.map((c) => shadeHex(c, -0.12)) : special ? P.tiles.map((c) => shadeHex(c, 0.1)) : P.tiles;
   for (let ty = ARENA.y0; ty < ARENA.y1; ty += 16) {
     for (let tx = ARENA.x0; tx < ARENA.x1; tx += 16) {
       g.fillStyle = r.pick(tiles);
       g.fillRect(tx, ty, Math.min(16, ARENA.x1 - tx), Math.min(16, ARENA.y1 - ty));
     }
   }
-  g.fillStyle = '#0f1529';
+  g.fillStyle = P.grid;
   for (let ty = ARENA.y0; ty < ARENA.y1; ty += 16) g.fillRect(ARENA.x0, ty, aw, 1);
   for (let tx = ARENA.x0; tx < ARENA.x1; tx += 16) g.fillRect(tx, ARENA.y0, 1, ah);
   for (let i = 0; i < 260; i++) {
-    g.fillStyle = r.chance(0.5) ? '#24305a' : '#111830';
+    g.fillStyle = r.chance(0.5) ? P.speck[0] : P.speck[1];
     g.fillRect(Math.floor(r.range(ARENA.x0, ARENA.x1)), Math.floor(r.range(ARENA.y0, ARENA.y1)), 1, 1);
   }
-  g.strokeStyle = '#0b1021';
+  g.strokeStyle = P.crack;
   g.lineWidth = 1;
   for (let i = 0; i < 12; i++) {
     let x = r.range(ARENA.x0 + 10, ARENA.x1 - 10);
@@ -134,11 +143,11 @@ function buildFloor(w: World): HTMLCanvasElement {
   g.rect(ARENA.x0, ARENA.y0, aw, ah);
   g.clip();
   for (const pool of w.pools) {
-    g.fillStyle = 'rgba(70,160,190,0.14)';
+    g.fillStyle = P.pool;
     g.beginPath();
     g.ellipse(pool.x, pool.y, pool.rx, pool.ry, 0, 0, TAU);
     g.fill();
-    g.strokeStyle = 'rgba(150,225,245,0.16)';
+    g.strokeStyle = P.poolEdge;
     g.stroke();
   }
   if (boss || w.node.kind === 'start') {
@@ -157,11 +166,11 @@ function buildFloor(w: World): HTMLCanvasElement {
   shade.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = shade;
   g.fillRect(ARENA.x0, ARENA.y0, aw, 8);
-  g.fillStyle = '#1c2547';
+  g.fillStyle = P.wall;
   g.fillRect(ARENA.x0 - 2, ARENA.y0 - 8, aw + 4, 8);
-  g.fillStyle = '#34448a';
+  g.fillStyle = P.wallTop;
   g.fillRect(ARENA.x0 - 2, ARENA.y0 - 8, aw + 4, 1);
-  g.strokeStyle = '#2a366a';
+  g.strokeStyle = P.border;
   g.strokeRect(ARENA.x0 - 0.5, ARENA.y0 - 0.5, aw + 1, ah + 1);
   // Varco d'ingresso in basso.
   g.fillStyle = '#05060c';
@@ -1284,7 +1293,7 @@ export class GameView {
     }
 
     // Statistiche.
-    drawTextShadow(c, `${t('hud.room')} ${w.node.layer + 1}/${w.totalRooms}`, VIEW_W - 8, 4, '#f1e6c0', 1, 2);
+    drawTextShadow(c, `${t(`hud.biome.${w.biome.id}`)}  ${t('hud.room')} ${w.node.layer + 1}/${w.totalRooms}`, VIEW_W - 8, 4, '#f1e6c0', 1, 2);
     drawTextShadow(c, `${t('hud.kills')} ${w.kills}`, VIEW_W - 8, 12, '#8c95bd', 1, 2);
     drawTextShadow(c, `${t('hud.chords')} ${w.chords}`, VIEW_W - 8, 20, '#ffcf5c', 1, 2);
 

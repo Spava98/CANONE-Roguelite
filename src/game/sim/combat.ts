@@ -95,7 +95,7 @@ function killEnemy(w: World, e: Enemy, src: number, depth: number): void {
   w.emit({ type: 'enemyDie', x: e.x, y: e.y, r: e.def.radius, color: e.def.color, boss: e.boss !== null });
   if (!e.summoned && e.def.notes > 0) dropNotes(w, e.x, e.y, e.def.notes * (e.elite ? ELITE_NOTES_MULT : 1));
   if (e.elite?.onDeath === 'split') {
-    for (const off of [-8, 8]) w.spawns.push({ def: e.def, x: e.x + off, y: e.y, t: 6, depth: w.node.layer, parentId: 0, elite: null, hpMul: 0.4 });
+    for (const off of [-8, 8]) w.spawns.push({ def: e.def, x: e.x + off, y: e.y, t: 6, depth: w.depth, parentId: 0, elite: null, hpMul: 0.4 });
   } else if (e.elite?.onDeath === 'explode') {
     addHazard(w, 'slam', e.x, e.y, 36, 40, 6, 18);
   }
