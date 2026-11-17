@@ -24,8 +24,8 @@ export const en: Record<string, string> = {
   'summary.victory': 'The canon is complete.',
   'summary.abandon': 'Run abandoned.',
   'summary.stats': 'Room {room} of {rooms} · {time} · {kills} enemies · {chords} Chords · {notes} Notes',
-  'summary.seed': 'Seed <b>{seed}</b>',
-  'summary.keys': '<kbd>R</kbd> same seed · <kbd>N</kbd> new seed · <kbd>C</kbd> copy seed · <kbd>T</kbd> Parvis',
+  'summary.seed': 'Run code <b>{seed}</b>',
+  'summary.keys': '<kbd>R</kbd> replay · <kbd>N</kbd> new seed · <kbd>C</kbd> copy code · <kbd>T</kbd> Parvis',
   'summary.echi': 'Lost Echoes <b style="color:#e8d8ff">+{n}</b> · total {total}',
   'menu.newrun': 'New run',
   'menu.seedrun': 'Seeded run',
@@ -34,7 +34,7 @@ export const en: Record<string, string> = {
   'menu.back': 'Back',
   'menu.profile': 'Lost Echoes {echi} · runs {runs} · wins {wins}',
   'menu.hint': '<kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>Enter</kbd> confirm · <kbd>Esc</kbd> back',
-  'seed.prompt': 'Type the seed (letters and digits), then pick the Instrument with <kbd>←</kbd><kbd>→</kbd>',
+  'seed.prompt': 'Type a seed (letters and digits) or paste a run code with <kbd>Ctrl</kbd>+<kbd>V</kbd>',
   'seed.empty': 'random',
   'options.lang': 'Language',
   'options.lang.it': 'Italiano',
@@ -401,7 +401,7 @@ export const en: Record<string, string> = {
   'codex.defeated': 'Defeated {n} times',
   'codex.hint': '<kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>Q</kbd><kbd>E</kbd> category · <kbd>Esc</kbd> back',
   'summary.lore': 'New fragment in the Codex: <b>{name}</b>',
-  'summary.copied': 'Seed copied to clipboard.',
+  'summary.copied': 'Code copied to clipboard',
 
   'toast.relic': 'Relic',
 
@@ -1186,4 +1186,6 @@ export const en: Record<string, string> = {
   'heat.proiettili.desc': 'Enemy projectiles are {n} faster.',
   'heat.telegrafi.name': 'Short Tells',
   'heat.telegrafi.desc': 'Enemies wind up their attacks {n} faster (never under 350 ms).',
+  'code.valid': 'Run code: <b>{char}</b> · <b>{weapon}</b> · {arr} · Counterpoint {heat}. <kbd>Enter</kbd> to play it.',
+  'code.unranked': 'Unranked: the code uses content you have not unlocked yet. No Echoes or records.',
 };

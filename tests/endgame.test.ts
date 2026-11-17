@@ -8,6 +8,7 @@ import { TABLES } from '../src/data/i18n';
 import { HEAT_MAX, HEAT_MODS, MIN_WINDUP_TICKS, applyHeat, baseRules, clampHeat, heatLevel } from '../src/data/contrappunto';
 import { applyRun, migrate, newProfile } from '../src/meta/profile';
 import { AGGRESSIVE, botInput } from '../src/tools/bot';
+import { POOL_UNLOCKS, decodeRun, encodeRun, isRanked, poolOf, type RunConfig } from '../src/meta/runcode';
 
 /** Contrappunto massimo: tutti i modificatori al grado più alto. */
 const MAX_HEAT = Object.fromEntries(HEAT_MODS.map((m) => [m.id, m.ranks]));
@@ -135,5 +136,52 @@ describe('Contrappunto', () => {
     expect(p.version).toBe(3);
     expect(p.heat).toEqual({});
     expect(p.heatBest).toEqual({ metronomo: 0 });
+  });
+});
+
+describe('codici seed', () => {
+  const cfg: RunConfig = {
+    seed: 'K7QX2P', character: 'organista', weapon: 'campane', arrangement: 'campane_carillon',
+    heat: { corazza: 2, cronometro: 3, telegrafi: 4 }, pool: ['relics_ottone', 'boons_duetti', 'power_hp_1', 'start_notes'],
+  };
+
+  it('andata e ritorno: il codice contiene tutta la configurazione', () => {
+    const code = encodeRun(cfg);
+    expect(code).toMatch(/^C1-K7QX2P-/);
+    expect(code.length).toBeLessThan(48);
+    expect(decodeRun(code)).toEqual(cfg);
+    expect(decodeRun(` ${code.toLowerCase()} `)).toEqual(cfg);
+    const all = { ...cfg, pool: [...POOL_UNLOCKS], heat: Object.fromEntries(HEAT_MODS.map((m) => [m.id, m.ranks])) };
+    expect(decodeRun(encodeRun(all))).toEqual(all);
+  });
+
+  it('un codice rovinato non passa', () => {
+    const code = encodeRun(cfg);
+    expect(decodeRun(code.replace('K7QX2P', 'K7QX2Q'))).toBeNull();
+    expect(decodeRun(code.slice(0, -1))).toBeNull();
+    expect(decodeRun('CIAO')).toBeNull();
+  });
+
+  it('il codice riproduce la run: stesse stanze, stesse offerte', () => {
+    const make = (c: RunConfig) => new World(c.seed, { weapon: c.weapon, character: c.character, arrangement: c.arrangement, heat: c.heat, unlocks: c.pool });
+    const a = make(cfg);
+    const b = make(decodeRun(encodeRun(cfg))!);
+    play(a, 15000);
+    play(b, 15000);
+    expect(a.offerLog.length).toBeGreaterThan(5);
+    expect(b.offerLog).toEqual(a.offerLog);
+    expect(b.notes).toBe(a.notes);
+  });
+
+  it('fuori classifica se usa contenuti non tuoi; niente Echi né record', () => {
+    expect(isRanked(cfg, ['char_organista', 'arr_campane_carillon', ...cfg.pool], true)).toBe(true);
+    expect(isRanked(cfg, ['char_organista', ...cfg.pool], true)).toBe(false);
+    expect(isRanked(cfg, ['char_organista', 'arr_campane_carillon', ...cfg.pool], false)).toBe(false);
+    expect(poolOf(['char_muta', 'relics_ottone', 'power_dash'])).toEqual(['relics_ottone', 'power_dash']);
+    const w = new World('X', { weapon: 'arco', heat: { corazza: 3 } });
+    const r = applyRun(newProfile(), { ...w.runResult('victory'), ranked: false });
+    expect(r.echi).toBe(0);
+    expect(r.heatRecord).toBe(0);
+    expect(r.profile.heatBest).toEqual({});
   });
 });

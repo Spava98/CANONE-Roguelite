@@ -32,6 +32,7 @@ import { buildSprite } from './engine/sprites';
 import { makeCanvas } from './engine/renderer';
 import { categoryIcon, itemIconUrl } from './game/itemIcons';
 import { CODEX_COLS, boonText, type CodexEntry } from './game/ui';
+import { decodeRun, encodeRun, isRanked, poolOf, type RunConfig } from './meta/runcode';
 import { HEAT_ECHI_PER_LEVEL, HEAT_MAX, HEAT_MODS, clampHeat, heatLevel } from './data/contrappunto';
 
 const STEP = 1 / 60;
@@ -356,6 +357,19 @@ function showSetup(): void {
   const arrs = ARRANGEMENTS.filter((a) => a.weapon === weaponId).map((a) => ({ id: a.id, name: arrName(a.id), color: wcol, locked: !arrUnlocked(a.id) }));
   const desc = setupRow === 0 ? charDesc(setupChar) : setupRow === 1 ? t(WEAPONS[weaponId].descKey) : arrDesc(setupArr);
   const descColor = setupRow === 0 ? CHARACTERS.find((c) => c.id === setupChar)?.tint ?? '#f1e6c0' : wcol;
+  const code = typedSeed ? decodeRun(typedSeed) : null;
+  if (code) {
+    ui.showSetup(
+      {
+        row: -1, seed: typedSeed, characters: [], character: '', weapons: [], weapon: '', arrangements: [], arrangement: '', heat: { level: 0, locked: true },
+        desc: `${t('code.valid', { char: charName(code.character), weapon: t(WEAPONS[code.weapon].nameKey), arr: arrName(code.arrangement), heat: heatLevel(code.heat) })}${isRanked(code, profile.unlocks, heatOpen()) ? '' : `<br>${t('code.unranked')}`}`,
+        descColor: '#ffcf5c', code: true,
+      },
+      () => undefined,
+      () => startRun(typedSeed ?? '', weaponId),
+    );
+    return;
+  }
   const lvl = heatLevel(profile.heat);
   const best = profile.heatBest[weaponId];
   const heatDesc = !heatOpen()
@@ -598,8 +612,14 @@ function onMenu(id: string): void {
 
 /** Incolla un salvataggio esportato (Ctrl+V nella schermata Salvataggio). */
 window.addEventListener('paste', (e) => {
-  if (mode !== 'title' || screen !== 'save') return;
   const text = e.clipboardData?.getData('text') ?? '';
+  // Nel campo del seed si incolla anche un codice run.
+  if (mode === 'setup' && typedSeed !== null) {
+    typedSeed = text.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 48);
+    showSetup();
+    return;
+  }
+  if (mode !== 'title' || screen !== 'save') return;
   try {
     profile = importProfile(text);
     saveProfile(profile);
@@ -624,19 +644,42 @@ function backFromSetup(): void {
   showScreen(typedSeed === null ? 1 : 2);
 }
 
+/** Configurazione della run in corso (per rigiocarla e per il codice da condividere). */
+let runCfg: RunConfig | null = null;
+let runRanked = true;
+
+/** Avvia una run: da un codice (configurazione completa) o dalle scelte del Leggio con il seed dato. */
 function startRun(raw: string, weapon: WeaponId = weaponId): void {
-  audio.init();
-  audio.setVolume(T.masterVolume);
-  seed = sanitize(raw) || randomSeed();
+  const code = decodeRun(raw);
+  if (code) {
+    launch(code, isRanked(code, profile.unlocks, heatOpen()));
+    return;
+  }
   weaponId = weapon;
   if (!charUnlocked(setupChar)) setupChar = 'corifea';
   if (!ARRANGEMENT_BY_ID[setupArr] || ARRANGEMENT_BY_ID[setupArr].weapon !== weapon || !arrUnlocked(setupArr)) setupArr = baseArrangement(weapon);
   profile.last.character = setupChar;
   profile.last.arrangement = setupArr;
   saveWeapon(weapon);
-  world = new World(seed, { weapon, unlocks: profile.unlocks, character: setupChar, arrangement: setupArr, heat: heatOpen() ? profile.heat : {} });
+  launch({ seed: sanitize(raw) || randomSeed(), character: setupChar, weapon, arrangement: setupArr, heat: heatOpen() ? { ...profile.heat } : {}, pool: poolOf(profile.unlocks) }, true);
+}
+
+/** Stessa run, stessa configurazione. */
+function replayRun(): void {
+  if (runCfg) launch(runCfg, runRanked);
+  else startRun(world.seed, world.weapon.id);
+}
+
+function launch(cfg: RunConfig, ranked: boolean): void {
+  audio.init();
+  audio.setVolume(T.masterVolume);
+  runCfg = cfg;
+  runRanked = ranked;
+  seed = cfg.seed;
+  weaponId = cfg.weapon;
+  world = new World(cfg.seed, { weapon: cfg.weapon, unlocks: cfg.pool, character: cfg.character, arrangement: cfg.arrangement, heat: cfg.heat });
   fx = new Fx();
-  history.replaceState(null, '', `?arma=${weapon}`);
+  history.replaceState(null, '', `?arma=${cfg.weapon}`);
   input.clearEdges();
   acc = 0;
   mode = 'play';
@@ -646,18 +689,26 @@ function startRun(raw: string, weapon: WeaponId = weaponId): void {
 function endRun(o: 'victory' | 'dead' | 'abandon'): void {
   outcome = o;
   mode = 'summary';
-  const r = applyRun(profile, world.runResult(o));
+  const r = applyRun(profile, { ...world.runResult(o), ranked: runRanked });
   lastHeatRecord = r.heatRecord > 0;
-  const d = grantDebut(r.profile);
+  const d = runRanked ? grantDebut(r.profile) : { profile: r.profile, unlocked: null };
   const l = grantLore(d.profile);
   profile = l.profile;
   lastLore = l.found;
   lastEchi = r.echi;
   lastUnlock = d.unlocked;
   saveProfile(profile);
-  ui.showSummary(world, o, lastEchi, profile.echi, lastUnlock, lastLore, lastHeatRecord);
+  showSummary();
 }
 let lastHeatRecord = false;
+
+function runCode(): string {
+  return runCfg ? encodeRun(runCfg) : world.seed;
+}
+
+function showSummary(): void {
+  ui.showSummary(world, outcome, lastEchi, profile.echi, lastUnlock, lastLore, lastHeatRecord, { code: runCode(), ranked: runRanked });
+}
 
 function setPaused(on: boolean): void {
   if (on && mode === 'play' && world.phase !== 'choice' && world.phase !== 'event') {
@@ -680,7 +731,7 @@ function refreshOverlay(): void {
   else if (mode === 'talk') showTalkLine();
   else if (mode === 'setup') showSetup();
   else if (mode === 'pause') ui.showPause(world);
-  else if (mode === 'summary') ui.showSummary(world, outcome, lastEchi, profile.echi, lastUnlock, lastLore, lastHeatRecord);
+  else if (mode === 'summary') showSummary();
   else if (mode === 'heat') showHeat();
   else if (mode === 'codex') showCodex();
   else if (mode === 'organ') showOrgan(ui.selected);
@@ -826,7 +877,7 @@ window.addEventListener('keydown', (e) => {
     } else if (e.code === 'Backspace') {
       typedSeed = typedSeed.slice(0, -1);
       showSetup();
-    } else if (/^[a-zA-Z0-9]$/.test(e.key) && typedSeed.length < 16) {
+    } else if (/^[a-zA-Z0-9-]$/.test(e.key) && typedSeed.length < 48) {
       typedSeed += e.key.toUpperCase();
       showSetup();
     }
@@ -839,12 +890,13 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (mode === 'summary') {
-    if (e.code === 'KeyR') startRun(world.seed, world.weapon.id);
+    if (e.code === 'KeyR') replayRun();
     else if (e.code === 'KeyN') startRun('');
     else if (e.code === 'KeyT' || e.code === 'Escape') enterHub();
     else if (e.code === 'KeyC') {
-      void navigator.clipboard?.writeText(world.seed);
-      ui.toast(world.seed, '', '#ffcf5c');
+      const code = runCode();
+      void navigator.clipboard?.writeText(code);
+      ui.toast(t('summary.copied'), code, '#ffcf5c');
     }
     return;
   }
@@ -936,7 +988,7 @@ function handlePad(): void {
   } else if (mode === 'pause') {
     if (has(PAD.START) || has(PAD.B)) setPaused(false);
   } else if (mode === 'summary') {
-    if (has(PAD.A)) startRun(world.seed, world.weapon.id);
+    if (has(PAD.A)) replayRun();
     else if (has(PAD.Y)) startRun('');
     else if (has(PAD.START)) enterHub();
   } else if (ui.view === 'choice' || ui.view === 'event') {

@@ -27,8 +27,8 @@ export const it: Record<string, string> = {
   'summary.victory': 'Il canone è compiuto.',
   'summary.abandon': 'Run abbandonata.',
   'summary.stats': 'Stanza {room} di {rooms} · {time} · {kills} nemici · {chords} Accordi · {notes} Note',
-  'summary.seed': 'Seed <b>{seed}</b>',
-  'summary.keys': '<kbd>R</kbd> stesso seed · <kbd>N</kbd> nuovo seed · <kbd>C</kbd> copia il seed · <kbd>T</kbd> Sagrato',
+  'summary.seed': 'Codice run <b>{seed}</b>',
+  'summary.keys': '<kbd>R</kbd> rigioca · <kbd>N</kbd> nuovo seed · <kbd>C</kbd> copia il codice · <kbd>T</kbd> Sagrato',
   'summary.echi': 'Echi Perduti <b style="color:#e8d8ff">+{n}</b> · totale {total}',
   'menu.newrun': 'Nuova run',
   'menu.seedrun': 'Run con seed',
@@ -37,7 +37,7 @@ export const it: Record<string, string> = {
   'menu.back': 'Indietro',
   'menu.profile': 'Echi Perduti {echi} · run {runs} · vittorie {wins}',
   'menu.hint': '<kbd>↑</kbd><kbd>↓</kbd> scegli · <kbd>Invio</kbd> conferma · <kbd>Esc</kbd> indietro',
-  'seed.prompt': 'Scrivi il seed (lettere e cifre), poi scegli lo Strumento con <kbd>←</kbd><kbd>→</kbd>',
+  'seed.prompt': 'Scrivi un seed (lettere e cifre) o incolla un codice run con <kbd>Ctrl</kbd>+<kbd>V</kbd>',
   'seed.empty': 'casuale',
   'options.lang': 'Lingua',
   'options.lang.it': 'Italiano',
@@ -404,7 +404,7 @@ export const it: Record<string, string> = {
   'codex.defeated': 'Sconfitto {n} volte',
   'codex.hint': '<kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> scegli · <kbd>Q</kbd><kbd>E</kbd> categoria · <kbd>Esc</kbd> indietro',
   'summary.lore': 'Nuovo frammento nel Codex: <b>{name}</b>',
-  'summary.copied': 'Seed copiato negli appunti.',
+  'summary.copied': 'Codice copiato negli appunti',
 
   'toast.relic': 'Reliquia',
 
@@ -1189,4 +1189,6 @@ export const it: Record<string, string> = {
   'heat.proiettili.desc': 'I proiettili nemici sono il {n} più veloci.',
   'heat.telegrafi.name': 'Telegrafi brevi',
   'heat.telegrafi.desc': 'I nemici caricano gli attacchi il {n} più in fretta (mai sotto i 350 ms).',
+  'code.valid': 'Codice run: <b>{char}</b> · <b>{weapon}</b> · {arr} · Contrappunto {heat}. <kbd>Invio</kbd> per giocarla.',
+  'code.unranked': 'Fuori classifica: il codice usa contenuti che non hai ancora sbloccato. Niente Echi né record.',
 };

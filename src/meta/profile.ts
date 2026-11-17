@@ -156,6 +156,8 @@ export interface RunResult {
   events: string[];
   /** Livello del Contrappunto della run. */
   heat?: number;
+  /** false: run da un codice con contenuti non tuoi; conta per il codex ma non dà Echi né record. */
+  ranked?: boolean;
 }
 
 /** Echi Perduti guadagnati: stanze, mini-boss, boss, biomi raggiunti e vittoria. Abbandonare dimezza. */
@@ -175,12 +177,13 @@ const addAll = (list: string[], items: Iterable<string>): string[] => {
 
 /** Applica l'esito di una run al profilo (nuovo oggetto; il vecchio resta intatto). */
 export function applyRun(p: Profile, r: RunResult): { profile: Profile; echi: number; heatRecord: number } {
-  let echi = echiFor(r);
+  const ranked = r.ranked !== false;
+  let echi = ranked ? echiFor(r) : 0;
   const q: Profile = structuredClone(p);
   q.runs++;
   // Nuova soglia di Contrappunto battuta con questo Strumento: premio per ogni grado in più.
   let heatRecord = 0;
-  if (r.outcome === 'victory') {
+  if (r.outcome === 'victory' && ranked) {
     const heat = r.heat ?? 0;
     const prev = q.heatBest[r.weapon];
     if (prev === undefined || heat > prev) {

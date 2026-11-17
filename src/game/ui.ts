@@ -96,6 +96,8 @@ export interface SetupView {
   descColor: string;
   /** Contrappunto: livello scelto, se è ancora chiuso. */
   heat: { level: number; locked: boolean };
+  /** Il seed digitato è un codice run completo: le righe di scelta spariscono. */
+  code?: boolean;
 }
 
 /** Una riga della schermata del Contrappunto. */
@@ -288,11 +290,11 @@ export class Ui {
         .join('');
     this.show(
       `${this.header(false)}
-       ${v.seed !== null ? `<p>${px(t('seed.prompt'), { color: '#c4cae6', align: 'center' })}</p><div class="seedfield">${px(v.seed ? `${v.seed}_` : `<b style="color:#4a5280">${t('seed.empty')}</b>_`, { color: '#ffcf5c', scale: 3 })}</div>` : ''}
-       <div class="setuprow${v.row === 0 ? ' active' : ''}">${label(0, 'setup.character')}<div class="weapons">${cards(0, v.characters, v.character)}</div></div>
+       ${v.seed !== null ? `<p>${px(t('seed.prompt'), { color: '#c4cae6', align: 'center', max: 360 })}</p><div class="seedfield">${px(v.seed ? `${v.seed}_` : `<b style="color:#4a5280">${t('seed.empty')}</b>_`, { color: '#ffcf5c', scale: v.seed && v.seed.length > 20 ? 2 : 3 })}</div>` : ''}
+       ${v.code ? '' : `<div class="setuprow${v.row === 0 ? ' active' : ''}">${label(0, 'setup.character')}<div class="weapons">${cards(0, v.characters, v.character)}</div></div>
        <div class="setuprow${v.row === 1 ? ' active' : ''}">${label(1, 'setup.weapon')}<div class="weapons">${cards(1, v.weapons, v.weapon)}</div></div>
        <div class="setuprow${v.row === 2 ? ' active' : ''}">${label(2, 'setup.arrangement')}<div class="weapons">${cards(2, v.arrangements, v.arrangement)}</div></div>
-       <div class="setuprow${v.row === 3 ? ' active' : ''}">${label(3, 'setup.heat')}<div class="weapons">${cards(3, [{ id: 'heat', name: t('setup.heat.card', { n: v.heat.level }), color: v.heat.level > 0 ? '#ff8a3d' : '#c4cae6', locked: v.heat.locked }], v.row === 3 ? 'heat' : '')}</div></div>
+       <div class="setuprow${v.row === 3 ? ' active' : ''}">${label(3, 'setup.heat')}<div class="weapons">${cards(3, [{ id: 'heat', name: t('setup.heat.card', { n: v.heat.level }), color: v.heat.level > 0 ? '#ff8a3d' : '#c4cae6', locked: v.heat.locked }], v.row === 3 ? 'heat' : '')}</div></div>`}
        <p>${px(v.desc, { color: v.descColor, max: 360, align: 'center' })}</p>
        <div class="row"><button id="start-btn" class="cta">${px(t('title.start'), { color: '#f1e6c0' })}</button></div>
        <p class="small">${px(t('setup.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
@@ -421,7 +423,7 @@ export class Ui {
     this.show(`<h2>${px(t('pause.title'), { color: '#f1e6c0', scale: 3 })}</h2>${this.buildList(w)}<p class="small">${px(t('pause.keys'), { color: '#aab1cf' })}</p>`, 'pause');
   }
 
-  showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon', echi = 0, totalEchi = 0, unlocked: string | null = null, lore: string[] = [], heatRecord = false): void {
+  showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon', echi = 0, totalEchi = 0, unlocked: string | null = null, lore: string[] = [], heatRecord = false, run: { code: string; ranked: boolean } = { code: w.seed, ranked: true }): void {
     const title = outcome === 'victory' ? t('summary.victory') : outcome === 'dead' ? t('summary.dead') : t('summary.abandon');
     const stats = t('summary.stats', {
       room: w.node.layer + 1, rooms: w.totalRooms, time: formatTime(w.tick), kills: w.kills, chords: w.chords, notes: w.notes,
@@ -433,7 +435,8 @@ export class Ui {
        ${w.heatLevel > 0 ? `<p>${px(t(heatRecord ? 'summary.heatRecord' : 'summary.heat', { n: w.heatLevel, weapon: t(w.weapon.nameKey) }), { color: '#ff8a3d' })}</p>` : ''}
        ${unlocked ? `<p>${px(t('summary.unlocked', { name: t(`unlock.${unlocked}.name`) }), { color: '#ffcf5c' })}</p>` : ''}
        ${lore.map((id) => `<p>${px(t('summary.lore', { name: t(`lore.${id}.title`) }), { color: '#9be7ff' })}</p>`).join('')}
-       <p>${px(t('summary.seed', { seed: esc(w.seed) }), { color: '#aab1cf' })}</p>
+       ${run.ranked ? '' : `<p>${px(t('code.unranked'), { color: '#ff8a8a', max: 360, align: 'center' })}</p>`}
+       <p>${px(t('summary.seed', { seed: esc(run.code) }), { color: '#aab1cf' })}</p>
        ${this.buildList(w)}
        <p class="cta">${px(t('summary.keys'), { color: '#f1e6c0' })}</p>`,
       'summary',
