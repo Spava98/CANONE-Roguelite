@@ -24,6 +24,8 @@ export function rebuildSources(w: World): void {
   const sources: ActiveSource[] = [];
   for (const id of w.relics) sources.push(makeSource(id, 'relic', 1, RELIC_BY_ID[id]));
   for (const b of w.boons) sources.push(makeSource(b.id, 'boon', boonPower(b.rarity, b.level), BOON_BY_ID[b.id]));
+  // Potere permanente del Sagrato: una fonte in più, sempre attiva.
+  if (w.meta.mods.length > 0) sources.push(makeSource('meta', 'relic', 1, { mods: w.meta.mods }));
   w.sources = sources;
   w.flags = new Set(sources.flatMap((s) => s.flags));
   w.timbri = new Set(w.boons.filter((b) => !BOON_BY_ID[b.id].duo).map((b) => BOON_BY_ID[b.id].timbro)).size;
@@ -41,7 +43,7 @@ export { planEliteWave } from './director';
  * Con `force` la rarità è fissata (eventi, stanze élite e segrete).
  */
 export function pickRelic(w: World, rng: Rng, exclude: readonly string[] = [], force?: 'common' | 'rare' | 'legendary'): string | null {
-  const avail = RELICS.filter((r) => !w.relics.includes(r.id) && !exclude.includes(r.id) && (!r.weapon || r.weapon === w.weapon.id));
+  const avail = RELICS.filter((r) => !w.relics.includes(r.id) && !exclude.includes(r.id) && !w.meta.lockedRelics.has(r.id) && (!r.weapon || r.weapon === w.weapon.id));
   if (avail.length === 0) return null;
   const W = ECONOMY.relicWeights;
   const leg = W.legendary + W.legendaryPerLayer * w.depth;
@@ -91,7 +93,7 @@ export function boonOptions(w: World, timbro: TimbroId, rng: Rng): BoonOption[] 
   const ownedTimbri = new Set(w.boons.filter((o) => !BOON_BY_ID[o.id].duo).map((o) => BOON_BY_ID[o.id].timbro));
   const duos: BoonOption[] = [];
   for (const b of BOONS) {
-    if (!b.duo || !b.duo.includes(timbro) || !ownedTimbri.has(b.duo[0]) || !ownedTimbri.has(b.duo[1])) continue;
+    if (!b.duo || !w.meta.duets || !b.duo.includes(timbro) || !ownedTimbri.has(b.duo[0]) || !ownedTimbri.has(b.duo[1])) continue;
     const owned = w.boons.find((o) => o.id === b.id);
     if (owned) {
       if (owned.level < MAX_BOON_LEVEL) duos.push({ id: b.id, rarity: 'duo', level: owned.level + 1, replaces: null });

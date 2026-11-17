@@ -16,6 +16,7 @@ import { createTuningPanel } from './tools/tuningPanel';
 import { botInput } from './tools/bot';
 import { applyRun, exportProfile, importProfile, loadProfile, newProfile, saveProfile } from './meta/profile';
 import { markHeard, pickConversation } from './meta/dialogue';
+import { buyUnlock, grantDebut, shopList } from './meta/unlocks';
 import { HUB_NPCS } from './data/hub';
 
 const STEP = 1 / 60;
@@ -53,8 +54,10 @@ function saveWeapon(id: WeaponId): void {
   saveProfile(profile);
 }
 
-/** Echi guadagnati nell'ultima run (per il riepilogo). */
+/** Echi guadagnati e sblocco garantito dell'ultima run (per il riepilogo). */
 let lastEchi = 0;
+let lastUnlock: string | null = null;
+let organMessage = '';
 
 // Ogni run dal titolo ha un seed nuovo; il seed scelto a mano arriverà dal menu principale (M4).
 let seed = randomSeed();
@@ -64,7 +67,7 @@ let world = new World(seed, { voices: voiceCount, weapon: weaponId });
 let fx = new Fx();
 
 /** `title`: menu principale e sue schermate; `setup`: scelta dello Strumento (ed eventuale seed) prima della run. */
-type Mode = 'title' | 'setup' | 'hub' | 'talk' | 'play' | 'pause' | 'summary';
+type Mode = 'title' | 'setup' | 'hub' | 'talk' | 'organ' | 'play' | 'pause' | 'summary';
 let mode: Mode = 'title';
 /** Schermata del menu aperta. */
 type Screen = 'main' | 'options' | 'save';
@@ -121,6 +124,11 @@ function nextTalkLine(): void {
     openSetup('hub', null);
     return;
   }
+  if (station === 'organo') {
+    organMessage = '';
+    showOrgan();
+    return;
+  }
   mode = 'hub';
   ui.hide();
 }
@@ -134,6 +142,45 @@ function closeTalk(): void {
   input.clearEdges();
   mode = 'hub';
   ui.hide();
+}
+
+/** L'Organo: gli sblocchi in vendita, con costo e descrizione. */
+function showOrgan(select = 0): void {
+  mode = 'organ';
+  const list = shopList(profile);
+  const items = list.map((u) => ({
+    id: u.id,
+    label: `${t(`unlock.${u.id}.name`)} · ${u.cost}`,
+    desc: t(`unlock.${u.id}.desc`),
+    disabled: profile.echi < u.cost,
+  }));
+  items.push({ id: 'back', label: t('menu.back'), desc: '', disabled: false });
+  ui.showMenu(items, onOrgan, {
+    header: false,
+    compact: true,
+    title: t('organ.title'),
+    info: t('organ.info', { echi: profile.echi }),
+    message: list.length === 0 ? t('organ.empty') : organMessage,
+    select: Math.min(select, items.length - 1),
+  });
+}
+
+function onOrgan(id: string): void {
+  if (id === 'back') {
+    mode = 'hub';
+    ui.hide();
+    input.clearEdges();
+    return;
+  }
+  const next = buyUnlock(profile, id);
+  if (next) {
+    profile = next;
+    saveProfile(profile);
+    organMessage = t('organ.bought', { name: t(`unlock.${id}.name`) });
+  } else {
+    organMessage = t('organ.poor');
+  }
+  showOrgan(ui.selected);
 }
 
 /** Scelta dello Strumento prima della run (dal menu o dal Sagrato), con o senza seed. */
@@ -308,7 +355,7 @@ function startRun(raw: string, weapon: WeaponId = weaponId): void {
   seed = sanitize(raw) || randomSeed();
   weaponId = weapon;
   saveWeapon(weapon);
-  world = new World(seed, { voices: voiceCount, weapon });
+  world = new World(seed, { voices: voiceCount, weapon, unlocks: profile.unlocks });
   fx = new Fx();
   history.replaceState(null, '', `?arma=${weapon}`);
   input.clearEdges();
@@ -321,10 +368,12 @@ function endRun(o: 'victory' | 'dead' | 'abandon'): void {
   outcome = o;
   mode = 'summary';
   const r = applyRun(profile, world.runResult(o));
-  profile = r.profile;
+  const d = grantDebut(r.profile);
+  profile = d.profile;
   lastEchi = r.echi;
+  lastUnlock = d.unlocked;
   saveProfile(profile);
-  ui.showSummary(world, o, lastEchi, profile.echi);
+  ui.showSummary(world, o, lastEchi, profile.echi, lastUnlock);
 }
 
 function setPaused(on: boolean): void {
@@ -348,7 +397,8 @@ function refreshOverlay(): void {
   else if (mode === 'talk') showTalkLine();
   else if (mode === 'setup') ui.showTitle(weaponId, (weapon) => startRun(typedSeed ?? '', weapon), typedSeed);
   else if (mode === 'pause') ui.showPause(world);
-  else if (mode === 'summary') ui.showSummary(world, outcome, lastEchi, profile.echi);
+  else if (mode === 'summary') ui.showSummary(world, outcome, lastEchi, profile.echi, lastUnlock);
+  else if (mode === 'organ') showOrgan(ui.selected);
   else if (ui.view === 'choice') ui.showChoice(world, pick);
   else if (ui.view === 'event') ui.showEvent(world, pick);
 }
@@ -414,6 +464,14 @@ window.addEventListener('keydown', (e) => {
         showScreen(ui.selected);
       }
     } else if (e.code === 'Escape' && screen !== 'main') onMenu('back');
+    e.preventDefault();
+    return;
+  }
+  if (mode === 'organ') {
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') ui.highlightMenu(ui.selected - 1);
+    else if (e.code === 'ArrowDown' || e.code === 'KeyS') ui.highlightMenu(ui.selected + 1);
+    else if (e.code === 'Enter' || e.code === 'Space') onOrgan(ui.menuIds[ui.selected]);
+    else if (e.code === 'Escape') onOrgan('back');
     e.preventDefault();
     return;
   }
@@ -507,6 +565,11 @@ function handlePad(): void {
     }
     if (has(PAD.A) || has(PAD.START)) onMenu(ui.menuIds[ui.selected]);
     if (has(PAD.B) && screen !== 'main') onMenu('back');
+  } else if (mode === 'organ') {
+    if (has(PAD.UP)) ui.highlightMenu(ui.selected - 1);
+    if (has(PAD.DOWN)) ui.highlightMenu(ui.selected + 1);
+    if (has(PAD.A)) onOrgan(ui.menuIds[ui.selected]);
+    if (has(PAD.B)) onOrgan('back');
   } else if (mode === 'talk') {
     if (has(PAD.A) || has(PAD.Y)) nextTalkLine();
     if (has(PAD.B)) closeTalk();

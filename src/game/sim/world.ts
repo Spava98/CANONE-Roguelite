@@ -1,3 +1,4 @@
+import { allUnlocked, metaConfig, type MetaConfig } from '../../meta/unlocks';
 import { HUB_NPCS, HUB_PORTAL, HUB_SPAWN } from '../../data/hub';
 import type { RunResult } from '../../meta/profile';
 import { Rng, makeStreams, type RngStreams } from '../../engine/rng';
@@ -50,6 +51,8 @@ export interface WorldOptions {
   biome?: number;
   /** Personaggio scelto al Sagrato. */
   character?: string;
+  /** Sblocchi del profilo (senza: tutto sbloccato, per test e simulazioni). */
+  unlocks?: readonly string[];
 }
 
 /**
@@ -157,6 +160,8 @@ export class World {
   roomsCleared = 0;
   /** Personaggio della run. */
   character = 'corifea';
+  /** Cosa comportano gli sblocchi del profilo: pool di oggetti, potere permanente, Note iniziali. */
+  meta: MetaConfig = allUnlocked();
   /** Scoperte e fatti della run, per il profilo (codex, dialoghi, Echi). */
   seenEnemies = new Set<string>();
   seenEvents = new Set<string>();
@@ -174,12 +179,18 @@ export class World {
     this.weapon = WEAPONS[opts.weapon ?? 'diapason'];
     this.rng = makeStreams(seed);
     this.character = opts.character ?? 'corifea';
+    if (opts.unlocks) this.meta = metaConfig(opts.unlocks);
     this.biomeIndex = Math.max(0, Math.min(BIOMES.length - 1, opts.biome ?? 0));
     this.map = generateMap(seed, BIOMES[this.biomeIndex]);
     this.baseVoices = opts.voices ?? 1;
     this.stats = computeStats([], this.baseVoices);
     this.player.maxHp = this.player.hp = this.stats.maxHp;
     this.setVoiceCount(this.stats.voices);
+    if (this.meta.mods.length > 0) {
+      rebuildSources(this);
+      this.player.hp = this.player.maxHp;
+    }
+    this.notes += this.meta.startNotes;
     this.node = this.map.layers[0][0];
     this.roomRng = new Rng(this.node.seed);
     this.lootRng = new Rng((this.node.seed ^ 0x5bd1e995) >>> 0);

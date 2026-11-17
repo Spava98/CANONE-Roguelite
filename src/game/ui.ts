@@ -60,6 +60,8 @@ export interface MenuItem {
   id: string;
   label: string;
   disabled?: boolean;
+  /** Descrizione mostrata sotto il menu quando la voce è selezionata. */
+  desc?: string;
 }
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
@@ -131,16 +133,18 @@ export class Ui {
   }
 
   /** Menu verticale con intestazione e messaggio facoltativi; `onPick` riceve l'id della voce. */
-  showMenu(items: MenuItem[], onPick: (id: string) => void, opts: { title?: string; info?: string; message?: string; hint?: string; select?: number } = {}): void {
+  showMenu(items: MenuItem[], onPick: (id: string) => void, opts: { title?: string; info?: string; message?: string; hint?: string; select?: number; header?: boolean; compact?: boolean } = {}): void {
     this.menuIds = items.map((i) => i.id);
+    this.menuDescs = items.map((i) => i.desc ?? '');
     const list = items
-      .map((it, i) => `<button class="mitem${it.disabled ? ' off' : ''}" data-i="${i}" ${it.disabled ? 'disabled' : ''}>${px(it.label, { color: it.disabled ? '#4a5280' : '#f1e6c0', scale: 3 })}</button>`)
+      .map((it, i) => `<button class="mitem${it.disabled ? ' off' : ''}" data-i="${i}" ${it.disabled ? 'disabled' : ''}>${px(it.label, { color: it.disabled ? '#4a5280' : '#f1e6c0', scale: opts.compact ? 2 : 3 })}</button>`)
       .join('');
     this.show(
-      `${this.header()}
+      `${opts.header === false ? '' : this.header()}
        ${opts.info ? `<p>${px(opts.info, { color: '#c4a6ff', align: 'center', max: 360 })}</p>` : ''}
        ${opts.title ? `<h2>${px(opts.title, { color: '#ffcf5c', scale: 3 })}</h2>` : ''}
-       <div class="menu">${list}</div>
+       <div class="menu${opts.compact ? ' grid' : ''}">${list}</div>
+       <p id="mdesc"></p>
        ${opts.message ? `<p class="msg">${px(opts.message, { color: '#9dff9a', align: 'center', max: 360 })}</p>` : ''}
        <p class="small">${px(opts.hint ?? t('menu.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
       'menu',
@@ -154,14 +158,18 @@ export class Ui {
     this.highlightMenu(opts.select ?? 0);
   }
 
-  /** Voci del menu aperto, in ordine. */
+  /** Voci del menu aperto, in ordine, e loro descrizioni. */
   menuIds: string[] = [];
+  private menuDescs: string[] = [];
 
   highlightMenu(i: number): void {
     const items = this.overlay.querySelectorAll<HTMLElement>('.mitem');
     if (items.length === 0) return;
     this.selected = (i + items.length) % items.length;
     items.forEach((el, k) => el.classList.toggle('sel', k === this.selected));
+    const d = this.overlay.querySelector('#mdesc');
+    const text = this.menuDescs[this.selected];
+    if (d) d.innerHTML = text ? px(text, { color: '#c4cae6', align: 'center', max: 300 }) : '';
   }
 
   /** Aggiorna il campo del seed (pixel) senza ridisegnare la schermata. */
@@ -319,7 +327,7 @@ export class Ui {
     this.show(`<h2>${px(t('pause.title'), { color: '#f1e6c0', scale: 3 })}</h2>${this.buildList(w)}<p class="small">${px(t('pause.keys'), { color: '#aab1cf' })}</p>`, 'pause');
   }
 
-  showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon', echi = 0, totalEchi = 0): void {
+  showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon', echi = 0, totalEchi = 0, unlocked: string | null = null): void {
     const title = outcome === 'victory' ? t('summary.victory') : outcome === 'dead' ? t('summary.dead') : t('summary.abandon');
     const stats = t('summary.stats', {
       room: w.node.layer + 1, rooms: w.totalRooms, time: formatTime(w.tick), kills: w.kills, chords: w.chords, notes: w.notes,
@@ -328,6 +336,7 @@ export class Ui {
       `<h1 class="${outcome === 'victory' ? 'gold' : ''}">${px(title, { color: outcome === 'victory' ? '#ffcf5c' : '#f1e6c0', scale: 4 })}</h1>
        <p>${px(stats, { color: '#c4cae6', max: 360, align: 'center' })}</p>
        <p>${px(t('summary.echi', { n: echi, total: totalEchi }), { color: '#c4a6ff' })}</p>
+       ${unlocked ? `<p>${px(t('summary.unlocked', { name: t(`unlock.${unlocked}.name`) }), { color: '#ffcf5c' })}</p>` : ''}
        <p>${px(t('summary.seed', { seed: esc(w.seed) }), { color: '#aab1cf' })}</p>
        ${this.buildList(w)}
        <p class="cta">${px(t('summary.keys'), { color: '#f1e6c0' })}</p>`,

@@ -30,7 +30,7 @@ export function payCost(w: World, opt: EventOption): void {
 
 /** Una Partitura diversa da quella in mano. */
 export function pickPartitura(w: World): string {
-  const avail = PARTITURE.filter((p) => p.id !== w.partitura);
+  const avail = PARTITURE.filter((p) => p.id !== w.partitura && !w.meta.lockedPartiture.has(p.id));
   return w.lootRng.pick(avail).id;
 }
 

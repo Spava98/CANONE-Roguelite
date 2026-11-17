@@ -11,6 +11,11 @@ import { HUB_NPCS, HUB_PORTAL } from '../src/data/hub';
 import { CONVERSATIONS } from '../src/data/dialogue';
 import { markHeard, pickConversation } from '../src/meta/dialogue';
 import { TABLES } from '../src/data/i18n';
+import { DEBUT_LADDER, RELIC_PACKS, UNLOCKS, UNLOCK_BY_ID } from '../src/data/unlocks';
+import { RELICS } from '../src/data/relics';
+import { buyUnlock, grantDebut, metaConfig, shopList } from '../src/meta/unlocks';
+import { Rng } from '../src/engine/rng';
+import { pickRelic } from '../src/game/run/inventory';
 
 function memoryStorage(): StorageLike & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -152,5 +157,85 @@ describe('il Sagrato e i dialoghi', () => {
       for (const lang of Object.values(TABLES)) for (let i = 1; i <= c.lines; i++) expect(lang[`dlg.${c.id}.${i}`], `${c.id}.${i}`).toBeTruthy();
     }
     for (const n of HUB_NPCS) expect(CONVERSATIONS.some((c) => c.npc === n.id && !c.once), n.id).toBe(true);
+  });
+});
+
+describe('sblocchi', () => {
+  const quickDeath = (seed: string) => {
+    const w = new World(seed, { unlocks: [] });
+    return w.runResult('dead');
+  };
+
+  it('le prime 10 run sbloccano ciascuna qualcosa di nuovo, anche morendo subito', () => {
+    let p = newProfile();
+    const got: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      const r = applyRun(p, quickDeath(`DEBUTTO${i}`));
+      const d = grantDebut(r.profile);
+      expect(d.unlocked, `run ${i + 1}`).toBeTruthy();
+      expect(got).not.toContain(d.unlocked);
+      got.push(d.unlocked!);
+      p = d.profile;
+    }
+    expect(p.runs).toBe(10);
+    expect(p.unlocks.length).toBe(10);
+  });
+
+  it('la scala salta ciò che hai già comprato e non ripete', () => {
+    let p = newProfile();
+    p = { ...p, echi: 1000 };
+    p = buyUnlock(p, DEBUT_LADDER[0])!;
+    const d = grantDebut(p);
+    expect(d.unlocked).toBe(DEBUT_LADDER[1]);
+  });
+
+  it('un profilo nuovo gioca con il pool di base; i pacchetti aggiungono reliquie', () => {
+    const fresh = metaConfig([]);
+    const packed = Object.values(RELIC_PACKS).reduce((n, [a, b]) => n + b - a, 0);
+    expect(fresh.lockedRelics.size).toBe(packed);
+    expect(packed).toBe(60);
+    expect(fresh.duets).toBe(false);
+    expect(fresh.lockedPartiture.size).toBe(4);
+    const all = metaConfig(UNLOCKS.map((u) => u.id));
+    expect(all.lockedRelics.size).toBe(0);
+    expect(all.duets).toBe(true);
+    const w = new World('POOL', { unlocks: [] });
+    const rng = new Rng(7);
+    for (let i = 0; i < 300; i++) {
+      const id = pickRelic(w, rng);
+      if (id) expect(fresh.lockedRelics.has(id), id).toBe(false);
+    }
+  });
+
+  it('potere permanente e Borsellino si applicano alla run', () => {
+    const base = new World('POTERE', { unlocks: [] });
+    const strong = new World('POTERE', { unlocks: ['power_hp_1', 'power_hp_2', 'power_hp_3', 'start_notes'] });
+    expect(strong.player.maxHp - base.player.maxHp).toBe(15);
+    expect(strong.player.hp).toBe(strong.player.maxHp);
+    expect(strong.notes - base.notes).toBe(30);
+  });
+
+  it("l'Organo vende solo ciò che puoi permetterti, con i prerequisiti", () => {
+    let p = { ...newProfile(), echi: 70 };
+    expect(buyUnlock(p, 'arr_arco_arpa')).toBeNull();
+    expect(buyUnlock(p, 'relics_leggendarie')).toBeNull();
+    expect(shopList(p).some((u) => u.id === 'arr_arco_arpa')).toBe(false);
+    const q = buyUnlock(p, 'relics_ottone')!;
+    expect(q.echi).toBe(30);
+    expect(q.unlocks).toContain('relics_ottone');
+    expect(buyUnlock(q, 'relics_ottone')).toBeNull();
+    p = { ...q, echi: 1000 };
+    expect(shopList(p).some((u) => u.id === 'relics_rare_1')).toBe(true);
+  });
+
+  it('ogni sblocco ha nome e descrizione; scala e pacchetti puntano a dati veri', () => {
+    for (const u of UNLOCKS) for (const lang of Object.values(TABLES)) {
+      expect(lang[`unlock.${u.id}.name`], u.id).toBeTruthy();
+      expect(lang[`unlock.${u.id}.desc`], u.id).toBeTruthy();
+    }
+    for (const u of UNLOCKS) for (const r of u.requires ?? []) expect(UNLOCK_BY_ID[r], `${u.id} -> ${r}`).toBeDefined();
+    expect(DEBUT_LADDER.length).toBe(10);
+    for (const id of DEBUT_LADDER) expect(UNLOCK_BY_ID[id], id).toBeDefined();
+    for (const [, b] of Object.values(RELIC_PACKS)) expect(b).toBeLessThanOrEqual(RELICS.length);
   });
 });
