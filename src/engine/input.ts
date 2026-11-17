@@ -35,6 +35,10 @@ export class Input {
   private padPrev: boolean[] = [];
   /** Pulsanti del gamepad premuti in questo frame (fronte di salita). */
   padEdges: number[] = [];
+  /** Direzione di navigazione dei menu in questo frame (d-pad o levetta sinistra, con ripetizione). */
+  nav: { dx: number; dy: number } | null = null;
+  private navHeld = '';
+  private navNext = 0;
   /** True se l'ultimo dispositivo usato è il gamepad. */
   usingPad = false;
 
@@ -94,7 +98,9 @@ export class Input {
       }
     }
     this.padEdges.length = 0;
+    this.nav = null;
     if (!pad) {
+      this.navHeld = '';
       this.padMoveX = this.padMoveY = this.padAimX = this.padAimY = 0;
       this.padAttack = false;
       return;
@@ -135,6 +141,32 @@ export class Input {
       this.padAimX = this.padAimY = 0;
     }
     if (any || mm > MOVE_DEADZONE || am > AIM_DEADZONE) this.usingPad = true;
+    this.updateNav(pressed, mx, my);
+  }
+
+  /** D-pad o levetta oltre metà corsa: un passo subito, poi uno ogni 120 ms dopo 350 ms tenendo premuto. */
+  private updateNav(pressed: boolean[], sx: number, sy: number): void {
+    let dx = (pressed[PAD.RIGHT] ? 1 : 0) - (pressed[PAD.LEFT] ? 1 : 0);
+    let dy = (pressed[PAD.DOWN] ? 1 : 0) - (pressed[PAD.UP] ? 1 : 0);
+    if (dx === 0 && dy === 0 && Math.hypot(sx, sy) > 0.6) {
+      if (Math.abs(sx) > Math.abs(sy)) dx = Math.sign(sx);
+      else dy = Math.sign(sy);
+    }
+    if (dx !== 0 && dy !== 0) dy = 0;
+    const key = `${dx},${dy}`;
+    const now = performance.now();
+    if (dx === 0 && dy === 0) {
+      this.navHeld = '';
+      return;
+    }
+    if (key !== this.navHeld) {
+      this.navHeld = key;
+      this.navNext = now + 350;
+      this.nav = { dx, dy };
+    } else if (now >= this.navNext) {
+      this.navNext = now + 120;
+      this.nav = { dx, dy };
+    }
   }
 
   /** Produce l'input di un tick. `targets` serve all'assistenza di mira del gamepad. */

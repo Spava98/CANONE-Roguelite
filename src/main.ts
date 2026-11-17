@@ -526,7 +526,7 @@ function showScreen(select = 0): void {
       { id: 'aim', label: `${t('options.aim')}: ${s.aim}°`, desc: t('options.aim.desc') },
       { id: 'hints', label: `${t('options.hints')}: ${t(s.hints ? 'options.on' : 'options.off')}`, desc: t('options.hints.desc') },
       { id: 'back', label: t('menu.back') },
-    ], onMenu, { title: t('menu.options'), hint: t('options.hint'), select, compact: true });
+    ], onMenu, { title: t('menu.options'), hint: t('options.hint'), select, compact: true, grid: false });
   } else {
     ui.showMenu([
       { id: 'export', label: t('save.export') },
@@ -972,8 +972,8 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 
   if (mode === 'title') {
-    if (e.code === 'ArrowUp' || e.code === 'KeyW') ui.highlightMenu(ui.selected - 1);
-    else if (e.code === 'ArrowDown' || e.code === 'KeyS') ui.highlightMenu(ui.selected + 1);
+    const dir = keyDir(e.code);
+    if (dir && !(screen === 'options' && dir.dx !== 0)) ui.moveMenu(dir.dx, dir.dy);
     else if (e.code === 'Enter' || e.code === 'Space') onMenu(ui.menuIds[ui.selected]);
     else if ((e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD') && screen === 'options') {
       const id = ui.menuIds[ui.selected];
@@ -1030,16 +1030,16 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (mode === 'encore') {
-    if (e.code === 'ArrowUp' || e.code === 'KeyW') ui.highlightMenu(ui.selected - 1);
-    else if (e.code === 'ArrowDown' || e.code === 'KeyS') ui.highlightMenu(ui.selected + 1);
+    const dir = keyDir(e.code);
+    if (dir) ui.moveMenu(dir.dx, dir.dy);
     else if (e.code === 'Enter' || e.code === 'Space') onEncore(ui.menuIds[ui.selected]);
     else if (e.code === 'KeyD') onEncore('dacapo');
     e.preventDefault();
     return;
   }
   if (mode === 'organ') {
-    if (e.code === 'ArrowUp' || e.code === 'KeyW') ui.highlightMenu(ui.selected - 1);
-    else if (e.code === 'ArrowDown' || e.code === 'KeyS') ui.highlightMenu(ui.selected + 1);
+    const dir = keyDir(e.code);
+    if (dir) ui.moveMenu(dir.dx, dir.dy);
     else if (e.code === 'Enter' || e.code === 'Space') onOrgan(ui.menuIds[ui.selected]);
     else if (e.code === 'Escape') onOrgan('back');
     e.preventDefault();
@@ -1100,8 +1100,7 @@ window.addEventListener('keydown', (e) => {
   if (ui.view === 'choice' || ui.view === 'event') {
     const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
     if (n >= 0) pick(n);
-    else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') ui.highlight(ui.selected - 1);
-    else if (e.code === 'ArrowRight' || e.code === 'ArrowDown') ui.highlight(ui.selected + 1);
+    else if (e.code.startsWith('Arrow') && keyDir(e.code)) ui.moveCard(keyDir(e.code)!.dx, keyDir(e.code)!.dy);
     else if (e.code === 'Enter') pick(ui.selected);
     return;
   }
@@ -1128,48 +1127,57 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+/** Frecce e WASD come direzione dei menu. */
+function keyDir(code: string): { dx: number; dy: number } | null {
+  if (code === 'ArrowUp' || code === 'KeyW') return { dx: 0, dy: -1 };
+  if (code === 'ArrowDown' || code === 'KeyS') return { dx: 0, dy: 1 };
+  if (code === 'ArrowLeft' || code === 'KeyA') return { dx: -1, dy: 0 };
+  if (code === 'ArrowRight' || code === 'KeyD') return { dx: 1, dy: 0 };
+  return null;
+}
+
 function handlePad(): void {
   const edges = input.padEdges;
-  if (edges.length === 0) return;
+  // Direzione dei menu: d-pad o levetta, con ripetizione tenendo premuto.
+  const nav = input.nav;
+  if (edges.length === 0 && !nav) return;
   const has = (b: number) => edges.includes(b);
+  const up = nav?.dy === -1;
+  const down = nav?.dy === 1;
+  const left = nav?.dx === -1;
+  const right = nav?.dx === 1;
   if (mode === 'title') {
-    if (has(PAD.UP)) ui.highlightMenu(ui.selected - 1);
-    if (has(PAD.DOWN)) ui.highlightMenu(ui.selected + 1);
-    if ((has(PAD.LEFT) || has(PAD.RIGHT)) && screen === 'options' && ui.menuIds[ui.selected] !== 'back') {
-      adjustOption(ui.menuIds[ui.selected], has(PAD.LEFT) ? -1 : 1);
+    if (nav && !(screen === 'options' && nav.dx !== 0)) ui.moveMenu(nav.dx, nav.dy);
+    if ((left || right) && screen === 'options' && ui.menuIds[ui.selected] !== 'back') {
+      adjustOption(ui.menuIds[ui.selected], left ? -1 : 1);
       showScreen(ui.selected);
     }
     if (has(PAD.A) || has(PAD.START)) onMenu(ui.menuIds[ui.selected]);
     if (has(PAD.B) && screen !== 'main') onMenu('back');
   } else if (mode === 'heat') {
-    if (has(PAD.UP) || has(PAD.DOWN)) {
-      heatSel = (heatSel + (has(PAD.UP) ? HEAT_MODS.length - 1 : 1)) % HEAT_MODS.length;
+    if (up || down) {
+      heatSel = (heatSel + (up ? HEAT_MODS.length - 1 : 1)) % HEAT_MODS.length;
       showHeat();
     }
-    if (has(PAD.LEFT)) changeHeat(heatSel, -1, false);
-    if (has(PAD.RIGHT)) changeHeat(heatSel, 1, false);
+    if (left) changeHeat(heatSel, -1, false);
+    if (right) changeHeat(heatSel, 1, false);
     if (has(PAD.LB) || has(PAD.RB)) {
       heatSel = (heatSel + 8) % HEAT_MODS.length;
       showHeat();
     }
     if (has(PAD.B) || has(PAD.A)) closeHeat();
   } else if (mode === 'codex') {
-    if (has(PAD.LEFT)) moveCodex(-1, 0);
-    if (has(PAD.RIGHT)) moveCodex(1, 0);
-    if (has(PAD.UP)) moveCodex(0, -1);
-    if (has(PAD.DOWN)) moveCodex(0, 1);
+    if (nav) moveCodex(nav.dx, nav.dy);
     if (has(PAD.LB)) switchCodexCat(-1);
     if (has(PAD.RB)) switchCodexCat(1);
     if (has(PAD.B)) closeCodex();
   } else if (mode === 'epilogue') {
     if (has(PAD.A) || has(PAD.B) || has(PAD.START)) nextEpilogue();
   } else if (mode === 'encore') {
-    if (has(PAD.UP)) ui.highlightMenu(ui.selected - 1);
-    if (has(PAD.DOWN)) ui.highlightMenu(ui.selected + 1);
+    if (nav) ui.moveMenu(nav.dx, nav.dy);
     if (has(PAD.A)) onEncore(ui.menuIds[ui.selected]);
   } else if (mode === 'organ') {
-    if (has(PAD.UP)) ui.highlightMenu(ui.selected - 1);
-    if (has(PAD.DOWN)) ui.highlightMenu(ui.selected + 1);
+    if (nav) ui.moveMenu(nav.dx, nav.dy);
     if (has(PAD.A)) onOrgan(ui.menuIds[ui.selected]);
     if (has(PAD.B)) onOrgan('back');
   } else if (mode === 'talk') {
@@ -1178,10 +1186,10 @@ function handlePad(): void {
   } else if (mode === 'hub') {
     if (has(PAD.START)) showTitle();
   } else if (mode === 'setup') {
-    if (has(PAD.LEFT)) stepSetup(-1);
-    if (has(PAD.RIGHT)) stepSetup(1);
-    if (has(PAD.UP) || has(PAD.DOWN)) {
-      setupRow = (setupRow + (has(PAD.UP) ? 3 : 1)) % 4;
+    if (left) stepSetup(-1);
+    if (right) stepSetup(1);
+    if (up || down) {
+      setupRow = (setupRow + (up ? 3 : 1)) % 4;
       showSetup();
     }
     if (has(PAD.A) || has(PAD.START)) startRun(typedSeed ?? '', weaponId);
@@ -1193,8 +1201,7 @@ function handlePad(): void {
     else if (has(PAD.Y)) startRun('');
     else if (has(PAD.START)) enterHub();
   } else if (ui.view === 'choice' || ui.view === 'event') {
-    if (has(PAD.UP) || has(PAD.LEFT)) ui.highlight(ui.selected - 1);
-    if (has(PAD.DOWN) || has(PAD.RIGHT)) ui.highlight(ui.selected + 1);
+    if (nav) ui.moveCard(nav.dx, nav.dy);
     if (has(PAD.A)) pick(ui.selected);
   } else if (has(PAD.START)) {
     setPaused(true);
@@ -1259,6 +1266,11 @@ requestAnimationFrame(frame);
   },
   get fx() {
     return fx;
+  },
+  /** Legge il gamepad e applica l'input ai menu (verifiche con un gamepad finto anche a pannello nascosto). */
+  padTick() {
+    input.pollPad();
+    handlePad();
   },
   get fps() {
     return fps;

@@ -9,6 +9,7 @@ import { itemIconUrl, type IconKind } from './itemIcons';
 import { renderPixelText } from '../engine/pixelText';
 import { buildSprite } from '../engine/sprites';
 import { SPRITES } from '../data/sprites';
+import { pickSpatial } from './spatial';
 
 const portraitCache = new Map<string, string>();
 
@@ -253,7 +254,7 @@ export class Ui {
   }
 
   /** Menu verticale con intestazione e messaggio facoltativi; `onPick` riceve l'id della voce. */
-  showMenu(items: MenuItem[], onPick: (id: string) => void, opts: { title?: string; info?: string; message?: string; hint?: string; select?: number; header?: boolean; compact?: boolean } = {}): void {
+  showMenu(items: MenuItem[], onPick: (id: string) => void, opts: { title?: string; info?: string; message?: string; hint?: string; select?: number; header?: boolean; compact?: boolean; grid?: boolean } = {}): void {
     this.menuIds = items.map((i) => i.id);
     this.menuDescs = items.map((i) => i.desc ?? '');
     const list = items
@@ -263,7 +264,7 @@ export class Ui {
       `${opts.header === false ? '' : this.header()}
        ${opts.info ? `<p>${px(opts.info, { color: '#c4a6ff', align: 'center', max: 360 })}</p>` : ''}
        ${opts.title ? `<h2>${px(opts.title, { color: '#ffcf5c', scale: 3 })}</h2>` : ''}
-       <div class="menu${opts.compact ? ' grid' : ''}">${list}</div>
+       <div class="menu${opts.grid ?? opts.compact ? ' grid' : ''}">${list}</div>
        <p id="mdesc"></p>
        ${opts.message ? `<p class="msg">${px(opts.message, { color: '#9dff9a', align: 'center', max: 360 })}</p>` : ''}
        <p class="small">${px(opts.hint ?? t('menu.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
@@ -281,6 +282,28 @@ export class Ui {
   /** Voci del menu aperto, in ordine, e loro descrizioni. */
   menuIds: string[] = [];
   private menuDescs: string[] = [];
+
+  /** Indice della voce più vicina nella direzione data, tra gli elementi che corrispondono al selettore. */
+  private spatialFrom(selector: string, from: number, dx: number, dy: number): number {
+    const els = Array.from(this.overlay.querySelectorAll<HTMLElement>(selector));
+    const boxes = els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left, y: r.top, w: r.width, h: r.height };
+    });
+    return pickSpatial(boxes, from, dx, dy);
+  }
+
+  /** Voci di menu: la direzione porta alla voce vicina (liste e griglie). */
+  moveMenu(dx: number, dy: number): void {
+    const i = this.spatialFrom('.mitem', this.selected, dx, dy);
+    if (i >= 0) this.highlightMenu(i);
+  }
+
+  /** Carte dei doni e scelte degli eventi. */
+  moveCard(dx: number, dy: number): void {
+    const i = this.spatialFrom('.card', this.selected, dx, dy);
+    if (i >= 0) this.highlight(i);
+  }
 
   highlightMenu(i: number): void {
     const items = this.overlay.querySelectorAll<HTMLElement>('.mitem');

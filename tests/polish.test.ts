@@ -102,3 +102,26 @@ describe('prestazioni', () => {
     expect((performance.now() - t0) / 120).toBeLessThan(4);
   });
 });
+
+describe('navigazione spaziale dei menu', () => {
+  const grid = Array.from({ length: 8 }, (_, i) => ({ x: (i % 2) * 230, y: Math.floor(i / 2) * 30, w: 220, h: 26 }));
+  it('in una griglia a due colonne le quattro direzioni vanno alla voce vicina', async () => {
+    const { pickSpatial } = await import('../src/game/spatial');
+    expect(pickSpatial(grid, 0, 1, 0)).toBe(1);
+    expect(pickSpatial(grid, 1, -1, 0)).toBe(0);
+    expect(pickSpatial(grid, 0, 0, 1)).toBe(2);
+    expect(pickSpatial(grid, 3, 0, -1)).toBe(1);
+    // Dai bordi si riparte dal lato opposto, nella stessa colonna o riga.
+    expect(pickSpatial(grid, 6, 0, 1)).toBe(0);
+    expect(pickSpatial(grid, 1, 1, 0)).toBe(0);
+  });
+  it('liste e file di carte', async () => {
+    const { pickSpatial } = await import('../src/game/spatial');
+    const list = Array.from({ length: 4 }, (_, i) => ({ x: 0, y: i * 30, w: 200, h: 26 }));
+    expect(pickSpatial(list, 1, 0, 1)).toBe(2);
+    expect(pickSpatial(list, 1, 1, 0)).toBe(1);
+    const cards = Array.from({ length: 3 }, (_, i) => ({ x: i * 160, y: 0, w: 150, h: 200 }));
+    expect(pickSpatial(cards, 0, 1, 0)).toBe(1);
+    expect(pickSpatial(cards, 2, 1, 0)).toBe(0);
+  });
+});
