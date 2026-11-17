@@ -380,7 +380,8 @@ export function updateEnemies(w: World): void {
           e.under = true;
           mvx = nx * def.diveSpeed!;
           mvy = ny * def.diveSpeed!;
-          if (e.cd <= 0 && dist < def.range) {
+          // In una stanza in stallo (o spinto lontano dalle correnti) riemerge comunque sotto di te.
+          if (e.cd <= 0 && (dist < def.range || w.roomTired)) {
             setState(e, 'windup');
             e.ax = p.x;
             e.ay = p.y;

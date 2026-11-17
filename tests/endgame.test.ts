@@ -42,7 +42,7 @@ describe('Contrappunto', () => {
     expect(clampHeat({ corazza: 9, ignoto: 3, ferocia: -1, fretta: 2.7 })).toEqual({ corazza: 5, fretta: 2 });
     expect(heatLevel(MAX_HEAT)).toBe(64);
     const r = applyHeat(baseRules(), { corazza: 2, cronometro: 3 });
-    expect(r.enemyHp).toBeCloseTo(1.3);
+    expect(r.enemyHp).toBeCloseTo(1.2);
     expect(r.countdown).toBe(60);
   });
 
@@ -71,19 +71,19 @@ describe('Contrappunto', () => {
     const def = ENEMIES[ENEMY_LIST[0].id];
     const e0 = createEnemy(base, def, 100, 100, 0);
     const e1 = createEnemy(hot, def, 100, 100, 0);
-    expect(e1.maxHp).toBe(Math.round(def.hp * 1.75));
-    expect(e1.def.speed).toBeCloseTo(e0.def.speed * 1.32);
+    expect(e1.maxHp).toBe(Math.round(def.hp * 1.5));
+    expect(e1.def.speed).toBeCloseTo(e0.def.speed * 1.24);
     expect(e1.def).not.toBe(def);
     const boss = BOSSES.organaro.enemy;
-    expect(createEnemy(hot, boss, 100, 100, 0).maxHp).toBe(Math.round(createEnemy(base, boss, 100, 100, 0).maxHp * 1.6));
-    expect(hot.player.maxHp).toBe(Math.round(base.player.maxHp * 0.6));
+    expect(createEnemy(hot, boss, 100, 100, 0).maxHp).toBe(Math.round(createEnemy(base, boss, 100, 100, 0).maxHp * 1.45));
+    expect(hot.player.maxHp).toBe(Math.round(base.player.maxHp * 0.8));
     hot.player.hp = 10;
     base.player.hp = 10;
     hot.player.maxHp = base.player.maxHp = 200;
-    // Cura ridotta del 60%.
+    // Cura ridotta del 40%.
     healPlayer(hot, 50);
     healPlayer(base, 50);
-    expect(hot.player.hp - 10).toBe(20);
+    expect(hot.player.hp - 10).toBe(30);
     expect(base.player.hp - 10).toBe(50);
   });
 

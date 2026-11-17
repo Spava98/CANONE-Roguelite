@@ -61,21 +61,21 @@ export interface HeatMod {
 const pct = (k: number) => (r: number) => `${Math.round(Math.abs(k) * r * 100)}%`;
 
 export const HEAT_MODS: HeatMod[] = [
-  { id: 'corazza', ranks: 5, per: { enemyHp: 0.15 }, color: '#d98c5f', show: pct(0.15) },
-  { id: 'ferocia', ranks: 5, per: { enemyDamage: 0.2 }, color: '#ff5c5c', show: pct(0.2) },
-  { id: 'fretta', ranks: 4, per: { enemySpeed: 0.08 }, color: '#ffcf5c', show: pct(0.08) },
-  { id: 'elite', ranks: 4, per: { eliteChance: 0.1, extraElites: 0.25 }, color: '#c77dff', show: pct(0.1) },
-  { id: 'folla', ranks: 5, per: { budget: 0.12 }, color: '#e8a0a0', show: pct(0.12) },
-  { id: 'boss', ranks: 3, per: { bossHp: 0.2, bossIdle: -0.1 }, color: '#ff8a3d', show: pct(0.2) },
+  { id: 'corazza', ranks: 5, per: { enemyHp: 0.1 }, color: '#d98c5f', show: pct(0.1) },
+  { id: 'ferocia', ranks: 5, per: { enemyDamage: 0.08 }, color: '#ff5c5c', show: pct(0.08) },
+  { id: 'fretta', ranks: 4, per: { enemySpeed: 0.06 }, color: '#ffcf5c', show: pct(0.06) },
+  { id: 'elite', ranks: 4, per: { eliteChance: 0.08, extraElites: 0.25 }, color: '#c77dff', show: pct(0.08) },
+  { id: 'folla', ranks: 5, per: { budget: 0.08 }, color: '#e8a0a0', show: pct(0.08) },
+  { id: 'boss', ranks: 3, per: { bossHp: 0.15, bossIdle: -0.08 }, color: '#ff8a3d', show: pct(0.15) },
   { id: 'usura', ranks: 4, per: { prices: 0.25 }, color: '#ffd84a', show: pct(0.25) },
   { id: 'avarizia', ranks: 3, per: { notes: -0.2 }, color: '#bfa36b', show: pct(0.2) },
-  { id: 'pelle', ranks: 3, per: { invuln: -0.25 }, color: '#ffb0c8', show: pct(0.25) },
-  { id: 'voci', ranks: 4, per: { voiceDamage: -0.15 }, color: '#7fd8ff', show: pct(0.15) },
-  { id: 'digiuno', ranks: 5, per: { heal: -0.15 }, color: '#9dff9a', show: pct(0.15) },
+  { id: 'pelle', ranks: 3, per: { invuln: -0.2 }, color: '#ffb0c8', show: pct(0.2) },
+  { id: 'voci', ranks: 4, per: { voiceDamage: -0.12 }, color: '#7fd8ff', show: pct(0.12) },
+  { id: 'digiuno', ranks: 5, per: { heal: -0.1 }, color: '#9dff9a', show: pct(0.1) },
   { id: 'cronometro', ranks: 4, per: {}, countdown: [120, 90, 60, 45], color: '#f1e6c0', show: (r) => `${[0, 120, 90, 60, 45][r]}` },
   { id: 'silenzio', ranks: 2, per: { silences: 1 }, color: '#a7a9c9', show: (r) => `${r}` },
-  { id: 'fragilita', ranks: 5, per: { maxHp: -0.08 }, color: '#ff7a7a', show: pct(0.08) },
-  { id: 'proiettili', ranks: 4, per: { projSpeed: 0.12 }, color: '#ff9ef0', show: pct(0.12) },
+  { id: 'fragilita', ranks: 5, per: { maxHp: -0.04 }, color: '#ff7a7a', show: pct(0.04) },
+  { id: 'proiettili', ranks: 4, per: { projSpeed: 0.1 }, color: '#ff9ef0', show: pct(0.1) },
   { id: 'telegrafi', ranks: 4, per: { windup: -0.08 }, color: '#8affd6', show: pct(0.08) },
 ];
 

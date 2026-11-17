@@ -494,7 +494,7 @@ function showScreen(select = 0): void {
       sagrato: t('menu.sagrato'), newrun: t('menu.newrun'), seedrun: t('menu.seedrun'), challenges: t('menu.challenges'),
       codex: t('codex.title'), options: t('menu.options'), save: t('menu.save'), controls: t('menu.controls'),
     };
-    ui.showMenu(MAIN_IDS.map((id) => ({ id, label: labels[id] })), onMenu, { info, message: menuMessage, select });
+    ui.showMenu(MAIN_IDS.map((id) => ({ id, label: labels[id] })), onMenu, { info, message: menuMessage, select, compact: true });
   } else if (screen === 'challenges') {
     const now = new Date();
     const d = dailyChallenge(now);
