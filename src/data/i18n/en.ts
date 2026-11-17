@@ -33,7 +33,7 @@ export const en: Record<string, string> = {
   'menu.save': 'Save data',
   'menu.back': 'Back',
   'menu.profile': 'Lost Echoes {echi} · runs {runs} · wins {wins}',
-  'menu.hint': '<kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>Enter</kbd> confirm · <kbd>Esc</kbd> back',
+  'menu.hint': '<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> choose · <kbd>Enter</kbd> confirm · <kbd>Esc</kbd> back',
   'seed.prompt': 'Type a seed (letters and digits) or paste a run code with <kbd>Ctrl</kbd>+<kbd>V</kbd>',
   'seed.empty': 'random',
   'options.lang': 'Language',
@@ -1299,4 +1299,7 @@ export const en: Record<string, string> = {
   'tut.shop.pad': 'A shop: walk up to an item and press <kbd>Y</kbd> to buy it with Notes.',
   'tut.event': 'An event: walk up to the altar to choose. Every choice has a price.',
   'tut.boss': 'A boss. Every attack is announced by a telegraph: watch, then dash.',
+  'splash.tagline': 'A choir of one. Every move you make comes back, two beats later.',
+  'splash.press': 'Press any key',
+  'splash.press.pad': 'Press Start',
 };

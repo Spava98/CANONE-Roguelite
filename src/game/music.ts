@@ -25,6 +25,29 @@ export class Music {
     this.bossPhase = bossPhase;
   }
 
+  /**
+   * Musica del titolo: niente percussioni, solo il pad della Navata, una campana lontana e un arpeggio
+   * che entra a voci successive come un canone (prima una voce, poi due, poi tre).
+   */
+  titleBeat(n: number): void {
+    const a = this.audio;
+    const th = MUSIC.navata;
+    const chord = th.progression[Math.floor(n / 4) % th.progression.length];
+    const beat = n % 4;
+    if (beat === 0) {
+      a.tone(midiToFreq(chord.root - 12), 2.6, 'triangle', 0.07);
+      a.tone(midiToFreq(chord.root), 2.8, 'sine', 0.03);
+      a.tone(midiToFreq(chord.root + 7), 2.8, 'sine', 0.024);
+      if (Math.floor(n / 4) % 2 === 0) {
+        a.tone(midiToFreq(chord.root + 24), 3, 'sine', 0.035);
+        a.tone(midiToFreq(chord.root + 24) * 2.76, 1.8, 'sine', 0.012);
+      }
+    }
+    const voices = 1 + (Math.floor(n / 16) % 3);
+    const step = chord.triad[n % 3] + 12 * Math.floor((n % 6) / 3);
+    for (let v = 0; v < voices; v++) a.tone(midiToFreq(chord.root + 12 + step + 12 * v), 0.5, 'sine', 0.022 / (v + 1), v * 0.3);
+  }
+
   onBeat(n: number, half: boolean, voices: number, intensity: number): void {
     const a = this.audio;
     const th = this.theme;

@@ -36,7 +36,7 @@ export const it: Record<string, string> = {
   'menu.save': 'Salvataggio',
   'menu.back': 'Indietro',
   'menu.profile': 'Echi Perduti {echi} · run {runs} · vittorie {wins}',
-  'menu.hint': '<kbd>↑</kbd><kbd>↓</kbd> scegli · <kbd>Invio</kbd> conferma · <kbd>Esc</kbd> indietro',
+  'menu.hint': '<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> scegli · <kbd>Invio</kbd> conferma · <kbd>Esc</kbd> indietro',
   'seed.prompt': 'Scrivi un seed (lettere e cifre) o incolla un codice run con <kbd>Ctrl</kbd>+<kbd>V</kbd>',
   'seed.empty': 'casuale',
   'options.lang': 'Lingua',
@@ -1302,4 +1302,7 @@ export const it: Record<string, string> = {
   'tut.shop.pad': 'Un negozio: avvicinati a un oggetto e premi <kbd>Y</kbd> per comprarlo con le Note.',
   'tut.event': 'Un evento: avvicinati all’altare per scegliere. Ogni scelta ha un prezzo.',
   'tut.boss': 'Un boss. Ogni attacco si annuncia con un telegrafo: guarda, poi scatta.',
+  'splash.tagline': 'Un coro di una persona sola. Ogni tua mossa torna, due battute dopo.',
+  'splash.press': 'Premi un tasto',
+  'splash.press.pad': 'Premi Start',
 };

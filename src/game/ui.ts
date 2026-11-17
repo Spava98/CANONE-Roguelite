@@ -248,6 +248,20 @@ export class Ui {
     this.overlay.querySelector('.epilogue')?.addEventListener('click', onNext);
   }
 
+  /** Schermata iniziale: il logo sopra la scena del titolo e l'invito a premere un tasto. */
+  showSplash(pad: boolean): void {
+    this.show(
+      `<div class="splash">
+         <h1>${px('CANONE', { color: '#f1e6c0', scale: 10 })}</h1>
+         <p>${px(t('splash.tagline'), { color: '#9fe8ff', align: 'center', max: 300 })}</p>
+         <p class="cta">${px(t(pad ? 'splash.press.pad' : 'splash.press'), { color: '#ffcf5c', scale: 2 })}</p>
+         <p class="small">${px(`v${VERSION}`, { color: '#4a5280' })}</p>
+       </div>`,
+      'title',
+      false,
+    );
+  }
+
   /** Testata comune delle schermate di menu. */
   private header(sub = true): string {
     return `<h1>${px('CANONE', { color: '#f1e6c0', scale: 6 })}</h1>${sub ? `<p>${px(`${t('title.subtitle')} · v${VERSION}`, { color: '#aab1cf', align: 'center' })}</p>` : ''}`;

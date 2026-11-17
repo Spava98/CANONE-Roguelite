@@ -36,6 +36,7 @@ import { decodeRun, encodeRun, isRanked, poolOf, type RunConfig } from './meta/r
 import { dailyChallenge, resultCode, weeklyChallenge, type Challenge } from './meta/challenges';
 import { MUTATOR_BY_ID, mutatorRules } from './data/mutators';
 import { HINTS, HINT_SECONDS } from './game/tutorial';
+import { TitleScene } from './game/titleScene';
 import { HEAT_ECHI_PER_LEVEL, HEAT_MAX, HEAT_MODS, clampHeat, heatLevel } from './data/contrappunto';
 
 const STEP = 1 / 60;
@@ -88,7 +89,7 @@ let world = new World(seed, { voices: voiceCount, weapon: weaponId });
 let fx = new Fx();
 
 /** `title`: menu principale e sue schermate; `setup`: scelta dello Strumento (ed eventuale seed) prima della run. */
-type Mode = 'title' | 'setup' | 'heat' | 'hub' | 'talk' | 'organ' | 'codex' | 'play' | 'pause' | 'encore' | 'epilogue' | 'summary';
+type Mode = 'splash' | 'title' | 'setup' | 'heat' | 'hub' | 'talk' | 'organ' | 'codex' | 'play' | 'pause' | 'encore' | 'epilogue' | 'summary';
 let mode: Mode = 'title';
 /** Schermata del menu aperta. */
 type Screen = 'main' | 'options' | 'save' | 'controls' | 'challenges';
@@ -484,6 +485,30 @@ function showTitle(): void {
   mode = 'title';
   screen = 'main';
   showScreen();
+}
+
+/** Schermata iniziale: la scena del titolo e "premi un tasto". Il primo tasto accende anche l'audio. */
+const titleScene = new TitleScene();
+let titleBeat = -1;
+
+function showSplash(): void {
+  mode = 'splash';
+  ui.showSplash(input.usingPad);
+}
+
+function leaveSplash(): void {
+  audio.init();
+  audio.setVolume(T.masterVolume);
+  audio.setMuted(profile.settings.muted);
+  input.clearEdges();
+  showTitle();
+}
+
+/** I menu fuori dal gioco vivono sopra la scena del titolo: il mondo non si vede né si simula. */
+function menuScene(): boolean {
+  return mode === 'splash' || mode === 'title'
+    || ((mode === 'setup' || mode === 'heat') && setupFrom === 'menu')
+    || (mode === 'codex' && codexFrom === 'menu');
 }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -949,6 +974,13 @@ function simulate(frame: ReturnType<Input['sample']>): void {
 
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement || e.repeat) return;
+  if (mode === 'splash') {
+    if (!e.code.startsWith('F')) {
+      e.preventDefault();
+      leaveSplash();
+    }
+    return;
+  }
   if (e.code === 'F1') {
     e.preventDefault();
     panel.toggle();
@@ -1141,6 +1173,10 @@ function handlePad(): void {
   // Direzione dei menu: d-pad o levetta, con ripetizione tenendo premuto.
   const nav = input.nav;
   if (edges.length === 0 && !nav) return;
+  if (mode === 'splash') {
+    if (edges.length > 0) leaveSplash();
+    return;
+  }
   const has = (b: number) => edges.includes(b);
   const up = nav?.dy === -1;
   const down = nav?.dy === 1;
@@ -1242,11 +1278,24 @@ function frame(now: number): void {
   }
 
   if (mode !== 'pause') fx.update(dt, world);
-  view.draw(world, fx, mode === 'play' || mode === 'hub' ? acc / STEP : 1, { fps, pad: input.usingPad, echi: profile.echi });
+  const scene = menuScene();
+  document.body.classList.toggle('titlescene', scene);
+  if (scene) {
+    titleScene.draw(renderer.ctx, now);
+    // Musica del titolo a 100 battiti al minuto, solo dopo il primo tasto (l'audio parte con un gesto).
+    const b = Math.floor(now / 600);
+    if (b !== titleBeat) {
+      titleBeat = b;
+      if (mode !== 'splash' && audio.ctx) music.titleBeat(b);
+    }
+  } else view.draw(world, fx, mode === 'play' || mode === 'hub' ? acc / STEP : 1, { fps, pad: input.usingPad, echi: profile.echi });
   requestAnimationFrame(frame);
 }
 
-showTitle();
+window.addEventListener('pointerdown', () => {
+  if (mode === 'splash') leaveSplash();
+});
+showSplash();
 requestAnimationFrame(frame);
 
 // Maniglia di debug per la console del browser e per le verifiche automatiche.
