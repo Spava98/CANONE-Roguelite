@@ -121,7 +121,7 @@ export function updateDelayed(w: World): void {
 }
 
 /** Danno di una salva d'organo al giocatore; ai nemici fa di più, accordata ancora di più. */
-const ORGAN = { speed: 105, playerDamage: 7, enemyMult: 1.8, tunedDamage: 22, tunedSpeed: 150, warnBeats: 1, tuneRadius: 18 };
+const ORGAN = { speed: 105, playerDamage: 6, enemyMult: 1.8, tunedDamage: 22, tunedSpeed: 150, warnBeats: 1, tuneRadius: 18 };
 
 /** Allinea le canne alla battuta: la prima salva arriva almeno un secondo dopo l'ingresso. */
 export function primeOrgans(w: World): void {
@@ -204,7 +204,7 @@ export function updateOrgans(w: World): void {
   }
 }
 
-const TOLL = { speed: 105, width: 10, max: 320, playerDamage: 14, enemyDamage: 12 };
+const TOLL = { speed: 100, width: 8, max: 220, playerDamage: 8, enemyDamage: 12 };
 
 /** Allinea le campane alla battuta, come le canne. */
 export function primeChimes(w: World): void {

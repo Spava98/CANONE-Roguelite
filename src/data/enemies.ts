@@ -107,11 +107,11 @@ Object.assign(ENEMIES, {
   // Tromba: carica squillante, breve e veloce.
   tromba: brass({ id: 'tromba', ai: 'rusher', color: '#ffcf5c', hp: 36, radius: 5, speed: 56, damage: 15, poise: false, knockResist: 0, cost: 1, minDepth: 0, notes: 1, windup: 28, act: 14, recover: 30, cooldown: 36, range: 66, lungeSpeed: 320 }),
   // Cornetta: ventaglio di tre note.
-  cornetta: brass({ id: 'cornetta', ai: 'shooter', color: '#e8a84a', hp: 28, radius: 5, speed: 42, damage: 11, poise: false, knockResist: 0, cost: 2, minDepth: 0, notes: 2, windup: 30, act: 1, recover: 22, cooldown: 100, range: 190, projSpeed: 120, keepMin: 80, keepMax: 140, projCount: 3, projSpread: 0.4 }),
+  cornetta: brass({ id: 'cornetta', ai: 'shooter', color: '#e8a84a', hp: 28, radius: 5, speed: 42, damage: 11, poise: false, knockResist: 0, cost: 2, minDepth: 0, notes: 2, windup: 30, act: 1, recover: 22, cooldown: 125, range: 190, projSpeed: 115, keepMin: 80, keepMax: 140, projCount: 3, projSpread: 0.4 }),
   // Ottavino: fragile, tira da lontano note velocissime.
-  ottavino: brass({ id: 'ottavino', ai: 'shooter', color: '#fff0a0', hp: 18, radius: 4, speed: 50, damage: 9, poise: false, knockResist: 0, cost: 1, minDepth: 0, notes: 1, windup: 24, act: 1, recover: 18, cooldown: 70, range: 210, projSpeed: 175, keepMin: 100, keepMax: 170 }),
+  ottavino: brass({ id: 'ottavino', ai: 'shooter', color: '#fff0a0', hp: 18, radius: 4, speed: 50, damage: 8, poise: false, knockResist: 0, cost: 1, minDepth: 0, notes: 1, windup: 24, act: 1, recover: 18, cooldown: 85, range: 210, projSpeed: 150, keepMin: 100, keepMax: 170 }),
   // Flicorno: carica che finisce in uno sbuffo di quattro note.
-  flicorno: brass({ id: 'flicorno', ai: 'rusher', color: '#ffb85c', hp: 32, radius: 5, speed: 60, damage: 13, poise: false, knockResist: 0, cost: 2, minDepth: 5, notes: 2, windup: 26, act: 12, recover: 34, cooldown: 44, range: 70, lungeSpeed: 300, lungeShots: 4 }),
+  flicorno: brass({ id: 'flicorno', ai: 'rusher', color: '#ffb85c', hp: 32, radius: 5, speed: 60, damage: 13, poise: false, knockResist: 0, cost: 2, minDepth: 5, notes: 2, windup: 26, act: 12, recover: 34, cooldown: 44, range: 70, lungeSpeed: 300, lungeShots: 3 }),
   // Piatti: piccolo schianto che sparge quattro schegge.
   piatti: brass({ id: 'piatti', ai: 'slammer', color: '#fff6c8', hp: 60, radius: 6, speed: 40, damage: 14, poise: false, knockResist: 0.3, cost: 2, minDepth: 5, notes: 2, windup: 30, act: 6, recover: 34, cooldown: 30, range: 30, slamRadius: 30, slamShots: 4 }),
   // Sassofono: due note strette e rapide.
@@ -119,7 +119,7 @@ Object.assign(ENEMIES, {
   // Tuba: schianto lento con anello di otto note.
   tuba: brass({ id: 'tuba', ai: 'slammer', color: '#c98a3a', hp: 130, radius: 9, speed: 24, damage: 22, poise: true, knockResist: 0.75, cost: 3, minDepth: 6, notes: 3, windup: 44, act: 8, recover: 50, cooldown: 40, range: 36, slamRadius: 38, slamShots: 8 }),
   // Trombone: carica lunga, rimbalza una volta e sbuffa sei note.
-  trombone: brass({ id: 'trombone', ai: 'rusher', color: '#d8a040', hp: 48, radius: 6, speed: 46, damage: 17, poise: false, knockResist: 0.1, cost: 2, minDepth: 6, notes: 2, windup: 32, act: 26, recover: 40, cooldown: 50, range: 100, lungeSpeed: 240, bounces: 1, lungeShots: 6 }),
+  trombone: brass({ id: 'trombone', ai: 'rusher', color: '#d8a040', hp: 48, radius: 6, speed: 46, damage: 17, poise: false, knockResist: 0.1, cost: 2, minDepth: 6, notes: 2, windup: 32, act: 26, recover: 40, cooldown: 50, range: 100, lungeSpeed: 240, bounces: 1, lungeShots: 4 }),
   // Fagotto: evoca Trombe finché vive.
   fagotto: brass({ id: 'fagotto', ai: 'spawner', color: '#b0703a', hp: 80, radius: 7, speed: 14, damage: 0, poise: true, knockResist: 0.5, cost: 3, minDepth: 7, notes: 3, windup: 40, act: 1, recover: 30, cooldown: 200, range: 0, keepMin: 90, summon: 'tromba', summonCount: 2, maxChildren: 4 }),
   // Leggio: scuda gli alleati a tempo.

@@ -161,12 +161,12 @@ export const BIBLIOTECA_ROOMS = BIBLIOTECA_LIST.filter((r) => r.id !== 'boss_bib
 /** Stanze del Campanile Rovesciato: rintocchi, pavimento che crolla, conto alla rovescia. */
 const CAMPANILE_LIST: RoomTemplate[] = [
   { id: 'campanile', pillars: [[130, 100, 8], [350, 100, 8], [130, 190, 8], [350, 190, 8]], pools: [], currents: [], chimes: [[240, 76, 8, 0]], reward: [240, 190] },
-  { id: 'cella', pillars: [[240, 150, 9]], pools: [], currents: [], chimes: [[120, 80, 4, 0], [360, 200, 4, 2]], reward: [240, 200] },
+  { id: 'cella', pillars: [[240, 150, 9]], pools: [], currents: [], chimes: [[120, 80, 8, 0], [360, 200, 8, 0]], reward: [240, 200] },
   { id: 'scala', pillars: [[140, 100, 8], [340, 180, 8]], pools: [], currents: [], crumble: 4 },
   { id: 'quadrante', pillars: [[150, 90, 7], [330, 90, 7], [150, 190, 7], [330, 190, 7]], pools: [], currents: [], chimes: [[240, 138, 8, 0]], countdown: 45, reward: [240, 200] },
   { id: 'loggia', pillars: [[100, 138, 8], [380, 138, 8]], pools: [], currents: [], crumble: 6, chimes: [[240, 70, 8, 4]] },
   { id: 'cuspide', pillars: [[240, 90, 9]], pools: [], currents: [], crumble: 3, countdown: 40 },
-  { id: 'ingranaggi', pillars: [[240, 80, 7], [240, 200, 7]], pools: [], currents: [], chimes: [[100, 138, 4, 0], [380, 138, 4, 2]], countdown: 50 },
+  { id: 'ingranaggi', pillars: [[240, 80, 7], [240, 200, 7]], pools: [], currents: [], chimes: [[100, 138, 8, 0], [380, 138, 8, 0]], countdown: 50 },
   { id: 'castello', pillars: [[110, 80, 8], [370, 80, 8], [110, 200, 8], [370, 200, 8], [240, 138, 8]], pools: [], currents: [], crumble: 5, reward: [240, 190] },
   { id: 'boss_campanile', pillars: [], pools: [], currents: [], chimes: [[90, 60, 8, 0], [390, 60, 8, 4]] },
   // Area finale: la soglia unisce le meccaniche dei quattro biomi.

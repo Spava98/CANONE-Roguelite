@@ -226,6 +226,23 @@ function combat(w: World, pol: BotPolicy, out: InputFrame): void {
     const gap = (p.x - wv.pos) * wv.dir;
     if (gap > 0 && gap < 18) dodgeNow = true;
   }
+  // Rintocchi: scatta attraverso l'anello quando sta per raggiungerti.
+  for (const r of w.tolls) {
+    if (r.hitPlayer || r.r >= r.max) continue;
+    const gap = Math.hypot(p.x - r.x, p.y - r.y) - r.r;
+    if (gap > -2 && gap < 9 + 4 * pol.caution) dodgeNow = true;
+  }
+  // Buche che stanno per aprirsi: allontanati.
+  for (const pt of w.pits) {
+    const left = pt.opensAt - w.tick;
+    if (left <= 0 || left > 50 * pol.caution) continue;
+    const d = Math.hypot(p.x - pt.x, p.y - pt.y);
+    if (d < pt.r + PLAYER_R + 6) {
+      danger = true;
+      awayX += (p.x - pt.x) / (d || 1);
+      awayY += (p.y - pt.y) / (d || 1);
+    }
+  }
   for (const pr of w.projectiles) {
     if (pr.friendly) continue;
     const dx = p.x - pr.x;

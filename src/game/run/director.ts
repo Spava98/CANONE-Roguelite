@@ -16,7 +16,9 @@ export interface WaveEntry {
  */
 export function planEnemyWaves(depth: number, rng: Rng, eliteRoom = false, ids?: readonly string[]): WaveEntry[][] {
   const pool = ENEMY_LIST.filter((d) => d.minDepth <= depth && d.cost > 0 && (!ids || ids.includes(d.id)));
-  const total = Math.round(DIFFICULTY.budgetBase + depth * DIFFICULTY.budgetPerLayer);
+  const early = Math.min(depth, DIFFICULTY.budgetSoftCap);
+  const late = Math.max(0, depth - DIFFICULTY.budgetSoftCap);
+  const total = Math.round(DIFFICULTY.budgetBase + early * DIFFICULTY.budgetPerLayer + late * DIFFICULTY.budgetPerLayerLate);
   const table = DIFFICULTY.wavesByLayer;
   const nWaves = table[Math.min(depth, table.length - 1)];
   const minCost = Math.min(...pool.map((d) => d.cost));

@@ -218,6 +218,8 @@ export class World {
     this.biomeIndex++;
     this.map = generateMap(this.seed, this.biome);
     this.offerLog.push(`biome:${this.biome.id}`);
+    // Un respiro tra un bioma e l'altro.
+    healPlayer(this, Math.round(this.player.maxHp * 0.4));
     this.enterNode(this.map.layers[0][0]);
     this.emit({ type: 'biome', biome: this.biome.id });
   }

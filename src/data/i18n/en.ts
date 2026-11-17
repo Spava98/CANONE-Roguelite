@@ -1,7 +1,7 @@
 /** English strings. `hud.*` and `banner.*` use the 3x5 pixel font: uppercase ASCII, digits and . : ! + - / % only. */
 export const en: Record<string, string> = {
-  'title.subtitle': 'Milestone 2 — Build depth',
-  'title.pitch': 'Everything you do is repeated by your Voice two beats later. Hit the same enemy together with your echo to trigger a Chord. Cross the Nave and face the Drowned Organist.',
+  'title.subtitle': 'Milestone 3 — Breadth: four biomes and the Silence',
+  'title.pitch': 'Everything you do is repeated by your Voice two beats later. Hit the same enemy together with your echo to trigger a Chord. Cross the Flooded Nave, the Brass Reedbed, the Mute Library and the Inverted Belfry, then face the Silence.',
   'title.controls': '<kbd>WASD</kbd> move · <kbd>Mouse</kbd> aim · <kbd>Left click</kbd> attack · <kbd>Right click</kbd>/<kbd>F</kbd> special · <kbd>Space</kbd> dash · <kbd>Q</kbd> Score · <kbd>E</kbd> interact · <kbd>Esc</kbd> pause',
   'title.pad': 'Gamepad: left stick move · right stick aim · <kbd>RT</kbd>/<kbd>X</kbd> attack · <kbd>B</kbd> special · <kbd>A</kbd>/<kbd>RB</kbd> dash · <kbd>LB</kbd> Score · <kbd>Y</kbd> interact · <kbd>Start</kbd> pause',
   'title.tools': '<kbd>F1</kbd> tuning · <kbd>F2</kbd> Voices · <kbd>F3</kbd> stress test · <kbd>F4</kbd> clear room · <kbd>F6</kbd> random relic · <kbd>F8</kbd> go to boss · <kbd>L</kbd> language · <kbd>M</kbd> mute',

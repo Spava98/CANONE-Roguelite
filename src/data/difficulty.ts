@@ -2,11 +2,14 @@
 export const DIFFICULTY = {
   /** Budget di nemici della stanza = base + perLayer × profondità (il costo di un nemico va da 1 a 3). */
   budgetBase: 13,
-  budgetPerLayer: 5,
+  budgetPerLayer: 3.5,
+  /** Oltre questa profondità il budget cresce più piano (biomi avanzati: nemici più forti, non più numerosi). */
+  budgetSoftCap: 10,
+  budgetPerLayerLate: 1.5,
   /** Numero di ondate per profondità (indice = strato, l'ultimo valore vale oltre). */
   wavesByLayer: [2, 2, 2, 3, 3, 3, 3, 4, 4],
   /** La vita dei nemici cresce di questa frazione per strato. */
-  hpPerLayer: 0.15,
+  hpPerLayer: 0.1,
   /** L'ondata successiva arriva quando restano al massimo questi nemici principali vivi... */
   nextWaveAlive: 2,
   /** ...o dopo questi tick, se il giocatore tira per le lunghe. */

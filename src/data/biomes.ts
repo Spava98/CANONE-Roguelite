@@ -97,4 +97,4 @@ export const BIOMES: BiomeDef[] = [
 ];
 
 /** Strati di profondità in più per ogni bioma: la difficoltà cresce di bioma in bioma. */
-export const DEPTH_PER_BIOME = 5;
+export const DEPTH_PER_BIOME = 4;

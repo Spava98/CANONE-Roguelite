@@ -292,9 +292,11 @@ export function updateEnemies(w: World): void {
           }
           e.targetId = 0;
         }
-        if (dist < (e.stolen >= 0 ? def.keepMax! : def.keepMin!)) {
-          mvx = -nx * def.speed * (e.stolen >= 0 ? 1.15 : 0.9);
-          mvy = -ny * def.speed * (e.stolen >= 0 ? 1.15 : 0.9);
+        // Messo all'angolo smette di fuggire: lo si può sempre raggiungere.
+        const cornered = Math.min(e.x - ARENA.x0, ARENA.x1 - e.x) < 26 && Math.min(e.y - ARENA.y0, ARENA.y1 - e.y) < 26;
+        if (!cornered && dist < (e.stolen >= 0 ? def.keepMax! : def.keepMin!)) {
+          mvx = -nx * def.speed * (e.stolen >= 0 ? 0.95 : 0.85);
+          mvy = -ny * def.speed * (e.stolen >= 0 ? 0.95 : 0.85);
         } else {
           if (w.rng.combat.chance(0.01)) e.strafe = -e.strafe;
           mvx = -ny * def.speed * 0.5 * e.strafe;

@@ -31,3 +31,20 @@ Riferimento: piano generale §3, §4, §7 (riga M3). M2 è approvata.
 5. Bioma 4 Campanile Rovesciato: meccanica, stanze, nemici, boss; area finale e boss finale.
 6. Reliquie a 160 (incluse le uniche) e musica per bioma.
 7. Bot, simulazione, bilanciamento della run lunga, verifica nel browser.
+
+## Esito (blocchi 1–7)
+
+| Sistema | Fatto |
+|---|---|
+| Biomi | 4 + area finale, dati in `src/data/biomes.ts`; mappa per bioma (8–9 stanze, mini-boss a metà, riposo, anticamera, boss); cura del 40% tra un bioma e l'altro |
+| Meccaniche | Navata: correnti e onde · Canneto: canne d'organo a tempo che colpiscono tutti, accordabili con lo scatto · Biblioteca: zone di silenzio che spengono le Voci e gli Accordi, ladri di Voci · Campanile: rintocchi ad anello, buche nel pavimento, stanze a conto alla rovescia · Soglia finale: tutte insieme |
+| Nemici | 48 (12 per bioma), i nemici del Canneto attaccano a tempo; nuova IA "ladro" |
+| Boss | 12 + 8 mini-boss + il Silenzio (3 fasi), tutti dati: 12 verbi d'attacco riutilizzabili (`src/data/bosses.ts`) |
+| Reliquie | 160: 80 comuni, 48 rare, 22 leggendarie, 10 uniche (dai boss e dalle stanze segrete) |
+| Musica | tema per bioma (`src/data/music.ts`): tonalità, timbri, percussioni; variazione per fase del boss |
+
+Bilanciamento (bot aggressivo, 160 run): 25% di vittorie, 0 blocchi, 0 crash; run vinta in ~14 min di gioco del bot,
+che con il rapporto bot/persona osservato in M1 (~1:3) stima 35–45 minuti per una persona.
+Curva: profondità globale = strato + 4 per bioma; vita nemici +10% per strato; budget +3,5 per strato fino a 10, poi +1,5.
+
+Da verificare a mano: leggibilità di anelli e zone di silenzio, durata reale della run, musica dei biomi.
