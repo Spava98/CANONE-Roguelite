@@ -80,6 +80,8 @@ function enemyRing(w: World, e: Enemy, n: number, speed: number, damage: number)
 
 export function updateEnemies(w: World): void {
   const p = w.player;
+  // Dopo 20 secondi dall'ultima ondata chi scappa si stanca e viene incontro: nessuna stanza resta in stallo.
+  const tired = w.roomTired;
   for (const e of w.enemies) {
     if (e.dead) continue;
     e.px = e.x;
@@ -234,7 +236,10 @@ export function updateEnemies(w: World): void {
               needy = o;
             }
           }
-          if (dist < def.keepMin!) {
+          if (tired) {
+            mvx = nx * def.speed * 0.5;
+            mvy = ny * def.speed * 0.5;
+          } else if (dist < def.keepMin!) {
             mvx = -nx * def.speed;
             mvy = -ny * def.speed;
           } else if (ally && allyD > 55) {
@@ -293,8 +298,11 @@ export function updateEnemies(w: World): void {
           e.targetId = 0;
         }
         // Messo all'angolo smette di fuggire: lo si può sempre raggiungere.
-        const cornered = Math.min(e.x - ARENA.x0, ARENA.x1 - e.x) < 26 && Math.min(e.y - ARENA.y0, ARENA.y1 - e.y) < 26;
-        if (!cornered && dist < (e.stolen >= 0 ? def.keepMax! : def.keepMin!)) {
+        const cornered = Math.min(e.x - ARENA.x0, ARENA.x1 - e.x, e.y - ARENA.y0, ARENA.y1 - e.y) < 26;
+        if (tired) {
+          mvx = nx * def.speed * 0.5;
+          mvy = ny * def.speed * 0.5;
+        } else if (!cornered && dist < (e.stolen >= 0 ? def.keepMax! : def.keepMin!)) {
           mvx = -nx * def.speed * (e.stolen >= 0 ? 0.95 : 0.85);
           mvy = -ny * def.speed * (e.stolen >= 0 ? 0.95 : 0.85);
         } else {
@@ -307,7 +315,10 @@ export function updateEnemies(w: World): void {
 
       case 'spawner':
         if (e.state === 'idle') {
-          if (dist < def.keepMin!) {
+          if (tired) {
+            mvx = nx * def.speed;
+            mvy = ny * def.speed;
+          } else if (dist < def.keepMin!) {
             mvx = -nx * def.speed * 2;
             mvy = -ny * def.speed * 2;
           } else {

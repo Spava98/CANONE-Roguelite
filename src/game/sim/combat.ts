@@ -136,7 +136,9 @@ export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
     if (e.status.bleed.stacks > 0) dmg += e.status.bleed.stacks * (STATUSES.bleed.bonusOnHit ?? 0) * st.bleedDamage;
     dmg *= st.damage;
     if (o.src >= 0) dmg *= st.echoDamage;
-    else dmg *= st.playerDamage;
+    // Gesto muto e simili riducono il tuo danno a favore delle Voci; ma se nessuna Voce può suonare
+    // (rubata o nel silenzio) o la stanza è in stallo, torni a colpire tu: nessuna stanza resta senza via d'uscita.
+    else if (st.playerDamage >= 1 || !(w.roomTired || w.voices.every((v) => v.stolenBy || v.muted))) dmg *= st.playerDamage;
     // Ostinato rosso: colpi consecutivi sullo stesso nemico, +10% ciascuno fino a +60%.
     if (o.src < 0 && w.flags.has('focus')) {
       const p = w.player;

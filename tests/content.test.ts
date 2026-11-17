@@ -324,6 +324,28 @@ describe('Biblioteca Muta', () => {
     expect(w.voices[0].active).toBe(true);
   });
 
+  it('con Gesto muto e la Voce rubata o spenta i tuoi colpi tornano a ferire (nessuno stallo)', () => {
+    const w = lib('MUTO');
+    w.addRelic('gesto_muto', w.player.x, w.player.y);
+    for (let i = 0; i < 200; i++) w.step(NO_INPUT);
+    const e = createEnemy(w, ENEMIES.tomo, w.player.x + 30, w.player.y);
+    w.enemies.push(e);
+    const hit = () => {
+      const hp0 = e.hp;
+      hitEnemy(w, e, { amount: 10, src: -1, dx: 1, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'weapon', depth: 0 });
+      return hp0 - e.hp;
+    };
+    expect(hit()).toBe(0);
+    w.voices[0].stolenBy = 999;
+    expect(hit()).toBeGreaterThan(0);
+    w.voices[0].stolenBy = 0;
+    w.voices[0].muted = true;
+    expect(hit()).toBeGreaterThan(0);
+    w.voices[0].muted = false;
+    w.voices.length = 0;
+    expect(hit()).toBeGreaterThan(0);
+  });
+
   it('le zone intermittenti si accendono e spengono a battiti; le aure seguono il nemico', () => {
     const w = lib('ZONE');
     const z = { x: 100, y: 100, r: 30, period: 2, offset: 0, from: 0, until: Infinity };

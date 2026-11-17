@@ -203,6 +203,11 @@ export class World {
     return false;
   }
 
+  /** Stanza in stallo: 20 secondi dopo l'ultima ondata. I nemici smettono di fuggire e i tuoi colpi fanno sempre danno. */
+  get roomTired(): boolean {
+    return this.mode === 'run' && !this.cleared && this.roomWaves.length > 0 && this.roomWaveIdx >= this.roomWaves.length && this.roomWaveTimer > 1200;
+  }
+
   get biome(): BiomeDef {
     return BIOMES[this.biomeIndex];
   }
