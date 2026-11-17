@@ -39,7 +39,14 @@ function px(markup: string, o: PxOpts = {}): string {
 /** Icona pixel di un oggetto per l'HTML. */
 const ico = (kind: IconKind, id: string, cls = 'ico'): string => `<img class="${cls}" src="${itemIconUrl(kind, id)}" alt="">`;
 
-export type UiView = 'none' | 'title' | 'choice' | 'event' | 'pause' | 'summary';
+export type UiView = 'none' | 'title' | 'menu' | 'choice' | 'event' | 'pause' | 'summary';
+
+/** Voce di un menu verticale. */
+export interface MenuItem {
+  id: string;
+  label: string;
+  disabled?: boolean;
+}
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
 
@@ -86,16 +93,60 @@ export class Ui {
     this.view = view;
   }
 
-  showTitle(weapon: WeaponId, onStart: (weapon: WeaponId) => void): void {
+  /** Testata comune delle schermate di menu. */
+  private header(sub = true): string {
+    return `<h1>${px('CANONE', { color: '#f1e6c0', scale: 6 })}</h1>${sub ? `<p>${px(`${t('title.subtitle')} · v${VERSION}`, { color: '#aab1cf', align: 'center' })}</p>` : ''}`;
+  }
+
+  /** Menu verticale con intestazione e messaggio facoltativi; `onPick` riceve l'id della voce. */
+  showMenu(items: MenuItem[], onPick: (id: string) => void, opts: { title?: string; info?: string; message?: string; hint?: string; select?: number } = {}): void {
+    this.menuIds = items.map((i) => i.id);
+    const list = items
+      .map((it, i) => `<button class="mitem${it.disabled ? ' off' : ''}" data-i="${i}" ${it.disabled ? 'disabled' : ''}>${px(it.label, { color: it.disabled ? '#4a5280' : '#f1e6c0', scale: 3 })}</button>`)
+      .join('');
+    this.show(
+      `${this.header()}
+       ${opts.info ? `<p>${px(opts.info, { color: '#c4a6ff', align: 'center', max: 360 })}</p>` : ''}
+       ${opts.title ? `<h2>${px(opts.title, { color: '#ffcf5c', scale: 3 })}</h2>` : ''}
+       <div class="menu">${list}</div>
+       ${opts.message ? `<p class="msg">${px(opts.message, { color: '#9dff9a', align: 'center', max: 360 })}</p>` : ''}
+       <p class="small">${px(opts.hint ?? t('menu.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
+      'menu',
+    );
+    this.overlay.querySelectorAll<HTMLButtonElement>('.mitem').forEach((el) => {
+      el.addEventListener('click', () => {
+        if (!el.disabled) onPick(this.menuIds[Number(el.dataset.i)]);
+      });
+      el.addEventListener('mouseenter', () => this.highlightMenu(Number(el.dataset.i)));
+    });
+    this.highlightMenu(opts.select ?? 0);
+  }
+
+  /** Voci del menu aperto, in ordine. */
+  menuIds: string[] = [];
+
+  highlightMenu(i: number): void {
+    const items = this.overlay.querySelectorAll<HTMLElement>('.mitem');
+    if (items.length === 0) return;
+    this.selected = (i + items.length) % items.length;
+    items.forEach((el, k) => el.classList.toggle('sel', k === this.selected));
+  }
+
+  /** Aggiorna il campo del seed (pixel) senza ridisegnare la schermata. */
+  setSeedText(text: string): void {
+    const el = this.overlay.querySelector('#seedfield');
+    if (el) el.innerHTML = px(text ? `${text}_` : `<b style="color:#4a5280">${t('seed.empty')}</b>_`, { color: '#ffcf5c', scale: 3 });
+  }
+
+  showTitle(weapon: WeaponId, onStart: (weapon: WeaponId) => void, seed: string | null = null): void {
     this.weapon = weapon;
     const cards = WEAPON_IDS.map((id, i) => {
       const d = WEAPONS[id];
       return `<button class="wcard" data-w="${id}" style="--c:${d.color}"><span class="key">${px(String(i + 1), { color: '#6b7299' })}</span><span class="name">${px(t(d.nameKey), { color: d.color })}</span></button>`;
     }).join('');
     this.show(
-      `<h1>${px('CANONE', { color: '#f1e6c0', scale: 6 })}</h1>
-       <p>${px(`${t('title.subtitle')} · v${VERSION}`, { color: '#aab1cf', align: 'center' })}</p>
-       <p>${px(t('title.pitch'), { color: '#c4cae6', max: 360, align: 'center' })}</p>
+      `${this.header(seed === null)}
+       ${seed !== null ? `<p>${px(t('seed.prompt'), { color: '#c4cae6', align: 'center' })}</p><div id="seedfield" class="seedfield"></div>` : `<p>${px(t('title.pitch'), { color: '#c4cae6', max: 360, align: 'center' })}</p>`}
        <p class="small">${px(t('title.controls'), { color: '#aab1cf', max: 360, align: 'center' })}</p>
        <p class="small">${px(t('title.pad'), { color: '#aab1cf', max: 360, align: 'center' })}</p>
        <p class="small">${px(t('title.tools'), { color: '#8c95bd', max: 360, align: 'center' })}</p>
@@ -109,6 +160,7 @@ export class Ui {
       el.addEventListener('click', () => this.selectWeapon(el.dataset.w as WeaponId));
     });
     this.selectWeapon(weapon);
+    if (seed !== null) this.setSeedText(seed);
     (this.overlay.querySelector('#start-btn') as HTMLButtonElement).addEventListener('click', go);
   }
 

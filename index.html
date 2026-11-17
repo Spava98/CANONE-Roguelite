@@ -56,6 +56,11 @@
       #overlay p .px, #overlay h2 .px, #overlay h3 .px, #toast .px { margin: 0 auto; }
       .lists li .px { display: block; overflow: hidden; }
       #start-btn .px, .card .px, .wcard .px { margin: 0; }
+      .menu { display: flex; flex-direction: column; gap: 6px; align-items: stretch; min-width: 300px; }
+      .mitem { background: #0d1020ee; border: 1px solid #2a2f4d; border-left: 4px solid #2a2f4d; border-radius: 4px; padding: 6px 16px; display: flex; justify-content: center; }
+      .mitem.sel, .mitem:hover { border-color: #6fd6ff; border-left-color: #ffcf5c; box-shadow: 0 0 14px #6fd6ff33; }
+      .mitem.off { opacity: 0.45; cursor: not-allowed; }
+      .seedfield { min-width: 320px; min-height: 40px; padding: 6px 12px; border: 1px solid #ffcf5c88; border-radius: 4px; background: #0b0d18; display: flex; justify-content: center; }
       #toast.show { opacity: 1; transform: translate(-50%, 0); }
       @keyframes pulse { 50% { opacity: 0.45; } }
       #tuning { position: fixed; top: 0; right: 0; bottom: 0; width: 300px; overflow-y: auto; background: #0b0d18ee; border-left: 1px solid #2a2f4d; padding: 10px 12px; font: 12px ui-monospace, Consolas, monospace; color: #c8cde6; display: none; z-index: 10; box-sizing: border-box; }

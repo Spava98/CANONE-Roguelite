@@ -14,7 +14,7 @@ import { Ui, relicText } from './game/ui';
 import { WEAPON_IDS, type WeaponId } from './data/weapons';
 import { createTuningPanel } from './tools/tuningPanel';
 import { botInput } from './tools/bot';
-import { applyRun, loadProfile, saveProfile } from './meta/profile';
+import { applyRun, exportProfile, importProfile, loadProfile, newProfile, saveProfile } from './meta/profile';
 
 const STEP = 1 / 60;
 const MAX_STEPS_PER_FRAME = 5;
@@ -37,6 +37,8 @@ const isWeapon = (v: string | null): v is WeaponId => !!v && (WEAPON_IDS as stri
 let profile = loadProfile();
 setLang(profile.settings.lang);
 audio.setMuted(profile.settings.muted);
+T.masterVolume = profile.settings.volume;
+view.shakeScale = profile.settings.shake;
 
 function loadWeapon(): WeaponId {
   const fromUrl = params.get('arma');
@@ -59,8 +61,16 @@ let voiceCount = 1;
 let world = new World(seed, { voices: voiceCount, weapon: weaponId });
 let fx = new Fx();
 
-type Mode = 'title' | 'play' | 'pause' | 'summary';
+/** `title`: menu principale e sue schermate; `setup`: scelta dello Strumento (ed eventuale seed) prima della run. */
+type Mode = 'title' | 'setup' | 'play' | 'pause' | 'summary';
 let mode: Mode = 'title';
+/** Schermata del menu aperta. */
+type Screen = 'main' | 'options' | 'save';
+let screen: Screen = 'main';
+let menuMessage = '';
+let resetArmed = false;
+/** Seed digitato (null: run rapida con seed casuale). */
+let typedSeed: string | null = null;
 let outcome: 'victory' | 'dead' | 'abandon' = 'dead';
 let acc = 0;
 let last = performance.now();
@@ -73,7 +83,142 @@ const panel = createTuningPanel(document.getElementById('tuning') as HTMLElement
 
 function showTitle(): void {
   mode = 'title';
-  ui.showTitle(weaponId, (weapon) => startRun('', weapon));
+  screen = 'main';
+  showScreen();
+}
+
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+/** Disegna la schermata di menu corrente. */
+function showScreen(select = 0): void {
+  if (screen === 'main') {
+    const info = t('menu.profile', { echi: profile.echi, runs: profile.runs, wins: profile.wins });
+    ui.showMenu([
+      { id: 'newrun', label: t('menu.newrun') },
+      { id: 'seedrun', label: t('menu.seedrun') },
+      { id: 'options', label: t('menu.options') },
+      { id: 'save', label: t('menu.save') },
+    ], onMenu, { info, message: menuMessage, select });
+  } else if (screen === 'options') {
+    const s = profile.settings;
+    ui.showMenu([
+      { id: 'lang', label: `${t('options.lang')}: ${t(`options.lang.${s.lang}`)}` },
+      { id: 'volume', label: `${t('options.volume')}: ${pct(s.volume)}` },
+      { id: 'muted', label: `${t('options.audio')}: ${t(s.muted ? 'options.off' : 'options.on')}` },
+      { id: 'shake', label: `${t('options.shake')}: ${pct(s.shake)}` },
+      { id: 'back', label: t('menu.back') },
+    ], onMenu, { title: t('menu.options'), hint: t('options.hint'), select });
+  } else {
+    ui.showMenu([
+      { id: 'export', label: t('save.export') },
+      { id: 'import', label: t('save.import') },
+      { id: 'reset', label: resetArmed ? t('save.confirm') : t('save.reset') },
+      { id: 'back', label: t('menu.back') },
+    ], onMenu, { title: t('menu.save'), info: t('menu.profile', { echi: profile.echi, runs: profile.runs, wins: profile.wins }), message: menuMessage, select });
+  }
+}
+
+function persistSettings(): void {
+  saveProfile(profile);
+  T.masterVolume = profile.settings.volume;
+  audio.setVolume(T.masterVolume);
+  audio.setMuted(profile.settings.muted);
+  view.shakeScale = profile.settings.shake;
+}
+
+/** Cambia un'opzione: `dir` +1/−1 con le frecce, 0 per Invio (avanza). */
+function adjustOption(id: string, dir: number): void {
+  const s = profile.settings;
+  const step = dir === 0 ? 1 : dir;
+  if (id === 'lang') {
+    s.lang = s.lang === 'it' ? 'en' : 'it';
+    setLang(s.lang);
+  } else if (id === 'volume') {
+    s.volume = Math.round(Math.min(1, Math.max(0, dir === 0 ? (s.volume >= 1 ? 0 : s.volume + 0.1) : s.volume + 0.1 * step)) * 10) / 10;
+  } else if (id === 'muted') {
+    s.muted = !s.muted;
+  } else if (id === 'shake') {
+    s.shake = Math.round(Math.min(1, Math.max(0, dir === 0 ? (s.shake >= 1 ? 0 : s.shake + 0.25) : s.shake + 0.25 * step)) * 100) / 100;
+  }
+  persistSettings();
+}
+
+function onMenu(id: string): void {
+  const keep = ui.selected;
+  if (screen === 'main') {
+    menuMessage = '';
+    if (id === 'newrun' || id === 'seedrun') {
+      typedSeed = id === 'seedrun' ? '' : null;
+      mode = 'setup';
+      ui.showTitle(weaponId, (weapon) => startRun(typedSeed ?? '', weapon), typedSeed);
+      return;
+    }
+    if (id === 'options' || id === 'save') {
+      screen = id;
+      resetArmed = false;
+      showScreen();
+      return;
+    }
+  } else if (screen === 'options') {
+    if (id === 'back') {
+      screen = 'main';
+      showScreen(2);
+      return;
+    }
+    adjustOption(id, 0);
+  } else {
+    if (id === 'back') {
+      screen = 'main';
+      menuMessage = '';
+      resetArmed = false;
+      showScreen(3);
+      return;
+    }
+    if (id === 'export') {
+      const text = exportProfile(profile);
+      void navigator.clipboard?.writeText(text).then(
+        () => { menuMessage = t('save.exported'); showScreen(0); },
+        () => { menuMessage = t('save.exportFail'); showScreen(0); },
+      );
+      return;
+    }
+    if (id === 'import') {
+      menuMessage = t('save.pasteNow');
+    } else if (id === 'reset') {
+      if (resetArmed) {
+        profile = newProfile(Date.now());
+        saveProfile(profile);
+        resetArmed = false;
+        menuMessage = t('save.resetDone');
+      } else {
+        resetArmed = true;
+        menuMessage = '';
+      }
+    }
+  }
+  showScreen(keep);
+}
+
+/** Incolla un salvataggio esportato (Ctrl+V nella schermata Salvataggio). */
+window.addEventListener('paste', (e) => {
+  if (mode !== 'title' || screen !== 'save') return;
+  const text = e.clipboardData?.getData('text') ?? '';
+  try {
+    profile = importProfile(text);
+    saveProfile(profile);
+    setLang(profile.settings.lang);
+    persistSettings();
+    menuMessage = t('save.imported');
+  } catch {
+    menuMessage = t('save.importFail');
+  }
+  showScreen(1);
+});
+
+function backFromSetup(): void {
+  mode = 'title';
+  screen = 'main';
+  showScreen(typedSeed === null ? 0 : 1);
 }
 
 function startRun(raw: string, weapon: WeaponId = weaponId): void {
@@ -118,7 +263,8 @@ function pick(i: number): void {
 
 /** Ridisegna la schermata HTML aperta (dopo un cambio di lingua). */
 function refreshOverlay(): void {
-  if (mode === 'title') showTitle();
+  if (mode === 'title') showScreen(ui.selected);
+  else if (mode === 'setup') ui.showTitle(weaponId, (weapon) => startRun(typedSeed ?? '', weapon), typedSeed);
   else if (mode === 'pause') ui.showPause(world);
   else if (mode === 'summary') ui.showSummary(world, outcome, lastEchi, profile.echi);
   else if (ui.view === 'choice') ui.showChoice(world, pick);
@@ -154,14 +300,16 @@ window.addEventListener('keydown', (e) => {
     panel.toggle();
     return;
   }
-  if (e.code === 'KeyL') {
+  // Mentre si scrive il seed, L e M sono lettere, non scorciatoie.
+  const typing = mode === 'setup' && typedSeed !== null;
+  if (e.code === 'KeyL' && !typing) {
     setLang(getLang() === 'it' ? 'en' : 'it');
     profile.settings.lang = getLang();
     saveProfile(profile);
     refreshOverlay();
     return;
   }
-  if (e.code === 'KeyM') {
+  if (e.code === 'KeyM' && !typing) {
     audio.setMuted(!audio.muted);
     profile.settings.muted = audio.muted;
     saveProfile(profile);
@@ -170,9 +318,36 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 
   if (mode === 'title') {
-    if (e.code === 'Enter') startRun('', ui.weapon);
-    const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
-    if (n >= 0) ui.selectWeapon(WEAPON_IDS[n]);
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') ui.highlightMenu(ui.selected - 1);
+    else if (e.code === 'ArrowDown' || e.code === 'KeyS') ui.highlightMenu(ui.selected + 1);
+    else if (e.code === 'Enter' || e.code === 'Space') onMenu(ui.menuIds[ui.selected]);
+    else if ((e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD') && screen === 'options') {
+      const id = ui.menuIds[ui.selected];
+      if (id !== 'back') {
+        adjustOption(id, e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
+        showScreen(ui.selected);
+      }
+    } else if (e.code === 'Escape' && screen !== 'main') onMenu('back');
+    e.preventDefault();
+    return;
+  }
+  if (mode === 'setup') {
+    const i = WEAPON_IDS.indexOf(ui.weapon);
+    if (e.code === 'Enter') startRun(typedSeed ?? '', ui.weapon);
+    else if (e.code === 'Escape') backFromSetup();
+    else if (e.code === 'ArrowLeft') ui.selectWeapon(WEAPON_IDS[(i + 3) % 4]);
+    else if (e.code === 'ArrowRight') ui.selectWeapon(WEAPON_IDS[(i + 1) % 4]);
+    else if (typedSeed === null) {
+      const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+      if (n >= 0) ui.selectWeapon(WEAPON_IDS[n]);
+    } else if (e.code === 'Backspace') {
+      typedSeed = typedSeed.slice(0, -1);
+      ui.setSeedText(typedSeed);
+    } else if (/^[a-zA-Z0-9]$/.test(e.key) && typedSeed.length < 16) {
+      typedSeed += e.key.toUpperCase();
+      ui.setSeedText(typedSeed);
+    }
+    e.preventDefault();
     return;
   }
   if (mode === 'pause') {
@@ -183,7 +358,7 @@ window.addEventListener('keydown', (e) => {
   if (mode === 'summary') {
     if (e.code === 'KeyR') startRun(world.seed, world.weapon.id);
     else if (e.code === 'KeyN') startRun('');
-    else if (e.code === 'KeyT') showTitle();
+    else if (e.code === 'KeyT' || e.code === 'Escape') showTitle();
     else if (e.code === 'KeyC') {
       void navigator.clipboard?.writeText(world.seed);
       ui.toast(world.seed, '', '#ffcf5c');
@@ -228,10 +403,20 @@ function handlePad(): void {
   if (edges.length === 0) return;
   const has = (b: number) => edges.includes(b);
   if (mode === 'title') {
+    if (has(PAD.UP)) ui.highlightMenu(ui.selected - 1);
+    if (has(PAD.DOWN)) ui.highlightMenu(ui.selected + 1);
+    if ((has(PAD.LEFT) || has(PAD.RIGHT)) && screen === 'options' && ui.menuIds[ui.selected] !== 'back') {
+      adjustOption(ui.menuIds[ui.selected], has(PAD.LEFT) ? -1 : 1);
+      showScreen(ui.selected);
+    }
+    if (has(PAD.A) || has(PAD.START)) onMenu(ui.menuIds[ui.selected]);
+    if (has(PAD.B) && screen !== 'main') onMenu('back');
+  } else if (mode === 'setup') {
     const i = WEAPON_IDS.indexOf(ui.weapon);
     if (has(PAD.LEFT)) ui.selectWeapon(WEAPON_IDS[(i + 3) % 4]);
     if (has(PAD.RIGHT)) ui.selectWeapon(WEAPON_IDS[(i + 1) % 4]);
-    if (has(PAD.A) || has(PAD.START)) startRun('', ui.weapon);
+    if (has(PAD.A) || has(PAD.START)) startRun(typedSeed ?? '', ui.weapon);
+    if (has(PAD.B)) backFromSetup();
   } else if (mode === 'pause') {
     if (has(PAD.START) || has(PAD.B)) setPaused(false);
   } else if (mode === 'summary') {

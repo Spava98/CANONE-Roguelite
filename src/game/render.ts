@@ -278,6 +278,8 @@ export class GameView {
   private floorKey = '';
   private pillars = new Map<string, HTMLCanvasElement>();
   private organ = buildOrgan();
+  /** Intensità dello scuotimento scelta nelle opzioni (0–1). */
+  shakeScale = 1;
   private chime = buildChime();
   private vignette = buildVignette();
   private glowWarm = makeGlow(120, 'rgba(255,220,150,0.22)');
@@ -354,7 +356,7 @@ export class GameView {
       this.floorKey = key;
     }
     const c = this.r.ctx;
-    const mag = fx.trauma * fx.trauma * 7;
+    const mag = fx.trauma * fx.trauma * 7 * this.shakeScale;
     const sx = Math.round((fx.rand() * 2 - 1) * mag);
     const sy = Math.round((fx.rand() * 2 - 1) * mag);
 
