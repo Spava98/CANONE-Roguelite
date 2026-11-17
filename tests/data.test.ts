@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TABLES } from '../src/data/i18n';
-import { ALL_RELICS, DISSONANCES, FUSIONS, FUSION_RELICS, RELICS, RELIC_BY_ID } from '../src/data/relics';
+import { ALL_RELICS, DISSONANCES, FUSIONS, FUSION_RELICS, RELICS, RELIC_BY_ID, UNIQUE_RELICS } from '../src/data/relics';
 import { BOONS, TIMBRO_IDS } from '../src/data/boons';
 import { ENEMIES } from '../src/data/enemies';
 import { BOSSES, BOSS_VERBS } from '../src/data/bosses';
@@ -69,16 +69,18 @@ describe('testi', () => {
 
 describe('reliquie', () => {
   it('sono 90: 44 comuni, 32 rare, 14 leggendarie, id unici', () => {
-    expect(RELICS.length).toBe(90);
-    expect(RELICS.filter((r) => r.rarity === 'common').length).toBe(44);
-    expect(RELICS.filter((r) => r.rarity === 'rare').length).toBe(32);
-    expect(RELICS.filter((r) => r.rarity === 'legendary').length).toBe(14);
+    expect(RELICS.length).toBe(150);
+    expect(RELICS.filter((r) => r.rarity === 'common').length).toBe(80);
+    expect(RELICS.filter((r) => r.rarity === 'rare').length).toBe(48);
+    expect(RELICS.filter((r) => r.rarity === 'legendary').length).toBe(22);
+    expect(UNIQUE_RELICS.length).toBe(10);
+    expect(RELICS.length + UNIQUE_RELICS.length).toBe(160);
     expect(new Set(ALL_RELICS.map((r) => r.id)).size).toBe(ALL_RELICS.length);
   });
 
   it('almeno un terzo cambia il modo di giocare, e ognuna lo fa davvero', () => {
     const rule = RELICS.filter((r) => r.rule);
-    expect(rule.length).toBeGreaterThanOrEqual(30);
+    expect(rule.length).toBeGreaterThanOrEqual(Math.ceil(RELICS.length / 3));
     const structural = new Set(['onBeatDamage', 'echoDelayBeats', 'playerDamage', 'statusStacks', 'bellMax']);
     for (const r of rule) {
       const hasRule = (r.flags?.length ?? 0) > 0 || (r.reactions?.length ?? 0) > 0 ||
@@ -98,8 +100,8 @@ describe('reliquie', () => {
   });
 
   it('ogni reliquia fa qualcosa e usa solo stati esistenti', () => {
-    for (const r of RELICS) {
-      expect((r.mods?.length ?? 0) + (r.reactions?.length ?? 0) + (r.flags?.length ?? 0), r.id).toBeGreaterThan(0);
+    for (const r of [...RELICS, ...UNIQUE_RELICS]) {
+      expect((r.mods?.length ?? 0) + (r.reactions?.length ?? 0) + (r.flags?.length ?? 0) + (r.dashStrike ? 1 : 0), r.id).toBeGreaterThan(0);
       for (const e of effectsOf(r)) if (e.do === 'status') expect(STATUSES[e.status]).toBeDefined();
     }
   });
@@ -187,5 +189,18 @@ describe('biomi e sprite', () => {
     expect(c.bosses.length).toBe(3);
     expect(c.minibosses.length).toBe(2);
     for (const id of [...c.rooms, c.bossRoom]) expect(ROOMS[id].organs?.length ?? 0, id).toBeGreaterThan(0);
+  });
+});
+
+describe('musica', () => {
+  it('ogni bioma ha un tema con una progressione di quattro accordi', async () => {
+    const { MUSIC } = await import('../src/data/music');
+    for (const b of BIOMES) {
+      const th = MUSIC[b.id];
+      expect(th, b.id).toBeDefined();
+      expect(th.progression.length, b.id).toBe(4);
+      for (const s of th.snare) expect(s >= 0 && s < 4).toBe(true);
+    }
+    expect(new Set(BIOMES.map((b) => MUSIC[b.id].progression[0].root)).size).toBeGreaterThanOrEqual(4);
   });
 });

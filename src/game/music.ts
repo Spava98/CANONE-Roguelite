@@ -1,13 +1,7 @@
 import { midiToFreq, type AudioEngine } from '../engine/audio';
 import { SFX } from '../data/sfx';
-
-/** Progressione in Re minore: i – VI – III – VII, una battuta (4 tempi) per accordo. */
-const PROGRESSION = [
-  { root: 50, triad: [0, 3, 7] },
-  { root: 46, triad: [0, 4, 7] },
-  { root: 53, triad: [0, 4, 7] },
-  { root: 48, triad: [0, 4, 7] },
-];
+import { MUSIC, type MusicTheme } from '../data/music';
+import type { BiomeId } from '../data/biomes';
 
 /**
  * Musica adattiva guidata dai battiti della simulazione: non c'è una traccia che scorre,
@@ -19,32 +13,53 @@ export class Music {
   private triad = [0, 3, 7];
   private arp = 0;
 
+  private theme: MusicTheme = MUSIC.navata;
+  /** Fase del boss (0 = nessun boss): dalla seconda l'arpeggio raddoppia, dalla terza il rullante batte ogni tempo. */
+  private bossPhase = 0;
+
   constructor(private audio: AudioEngine) {}
+
+  /** Bioma corrente e fase del boss: cambiano tonalità, timbri e densità. */
+  setContext(biome: BiomeId, bossPhase: number): void {
+    this.theme = MUSIC[biome] ?? MUSIC.navata;
+    this.bossPhase = bossPhase;
+  }
 
   onBeat(n: number, half: boolean, voices: number, intensity: number): void {
     const a = this.audio;
+    const th = this.theme;
+    const bp = this.bossPhase;
     if (!half) {
-      const chord = PROGRESSION[Math.floor(n / 4) % PROGRESSION.length];
+      const chord = th.progression[Math.floor(n / 4) % th.progression.length];
       this.root = chord.root;
       this.triad = chord.triad;
       const beat = n % 4;
       a.play(SFX.kick, intensity > 1 ? 0.85 : 1, intensity > 0 ? 1 : 0.55);
       if (beat === 0) {
-        a.tone(midiToFreq(this.root - 12), 1.7, 'triangle', 0.13);
-        a.tone(midiToFreq(this.root), 1.9, 'sine', 0.035);
-        a.tone(midiToFreq(this.root + 7), 1.9, 'sine', 0.028);
+        a.tone(midiToFreq(this.root - 12), 1.7, th.bass === 'sawtooth' ? 'triangle' : th.bass, 0.13);
+        a.tone(midiToFreq(this.root), 1.9, th.pad, th.padVol);
+        a.tone(midiToFreq(this.root + 7), 1.9, th.pad, th.padVol * 0.8);
+        if (th.bell) {
+          // Campana: fondamentale e parziale inarmonica, lunga coda.
+          a.tone(midiToFreq(this.root + 24), 2.4, 'sine', 0.05);
+          a.tone(midiToFreq(this.root + 24) * 2.76, 1.6, 'sine', 0.018);
+        }
+        if (th.stab && intensity > 0) {
+          this.triad.forEach((tr, i) => a.tone(midiToFreq(this.root + 12 + tr), 0.18, 'sawtooth', 0.03, i * 0.01));
+        }
       }
-      if (intensity > 0 && (beat === 1 || beat === 3)) a.play(SFX.snare);
+      if (intensity > 0 && (th.snare.includes(beat) || bp >= 3)) a.play(SFX.snare);
     } else if (intensity > 0) {
-      a.play(SFX.hat);
+      if (th.hats || intensity > 1) a.play(SFX.hat);
       // Contro il boss il basso pulsa anche in levare.
-      if (intensity > 1) a.tone(midiToFreq(this.root - 12), 0.22, 'sawtooth', 0.05);
+      if (intensity > 1) a.tone(midiToFreq(this.root - 12), 0.22, th.bass, 0.05);
     }
-    if (voices > 0) {
+    // Arpeggio delle Voci; dalla seconda fase del boss suona anche in levare.
+    if (voices > 0 && (!half || bp >= 2)) {
       const step = this.triad[this.arp % 3] + 12 * Math.floor((this.arp % 6) / 3);
       this.arp++;
       for (let v = 0; v < Math.min(voices, 3); v++) {
-        a.tone(midiToFreq(this.root + 12 + step + 12 * v), 0.16, 'sine', 0.045 / (v + 1));
+        a.tone(midiToFreq(this.root + 12 + step + 12 * v), 0.16, th.arp, (th.arp === 'square' ? 0.025 : 0.045) / (v + 1));
       }
     }
   }

@@ -113,6 +113,7 @@ export class Fx {
     for (const ev of w.events) {
       switch (ev.type) {
         case 'beat':
+          music.setContext(w.biome.id, w.boss && !w.boss.dead ? w.boss.boss?.phase ?? 1 : 0);
           music.onBeat(ev.n, ev.half, activeVoices, w.boss ? 2 : w.cleared ? 0 : 1);
           if (!ev.half) this.beatPulse = 1;
           break;

@@ -5,7 +5,7 @@ import { BOSSES } from '../../data/bosses';
 import { BIOMES, DEPTH_PER_BIOME, type BiomeDef } from '../../data/biomes';
 import { ECONOMY } from '../../data/economy';
 import { DIFFICULTY } from '../../data/difficulty';
-import { RELIC_BY_ID } from '../../data/relics';
+import { RELIC_BY_ID, UNIQUE_RELICS } from '../../data/relics';
 import { TIMBRO_IDS, type BoonRarity, type TimbroId } from '../../data/boons';
 import { T } from '../tuning';
 import { clamp } from '../../engine/math';
@@ -651,7 +651,8 @@ export class World {
     }
     switch (node.reward) {
       case 'relic': {
-        const id = pickRelic(this, this.lootRng, [], better ? (this.lootRng.chance(0.2) ? 'legendary' : 'rare') : undefined);
+        const unique = node.kind === 'secret' && this.lootRng.chance(0.3) ? this.pickUnique() : null;
+        const id = unique ?? pickRelic(this, this.lootRng, [], better ? (this.lootRng.chance(0.2) ? 'legendary' : 'rare') : undefined);
         if (id) {
           this.addPickup('relic', 0, id);
           this.offerLog.push(`relic:${id}`);
@@ -902,11 +903,25 @@ export class World {
     clearWaves(this);
     // Mini-boss: la stanza si chiude come le altre (ricompensa compresa) al prossimo aggiornamento.
     if (boss.boss && BOSSES[boss.boss.id].mini) return;
+    // Il boss di un bioma lascia una reliquia unica.
+    if (!this.biome.final) {
+      const u = this.pickUnique();
+      if (u) {
+        this.offerLog.push(`unique:${u}`);
+        this.addRelic(u, boss.x, boss.y);
+      }
+    }
     this.waveEvery = 0;
     this.cleared = true;
     this.roomsCleared++;
     if (this.biome.final) this.victoryTimer = 110;
     else this.biomeTimer = 150;
+  }
+
+  /** Una reliquia unica non ancora posseduta (dallo stream del bottino). */
+  private pickUnique(): string | null {
+    const avail = UNIQUE_RELICS.filter((r) => !this.relics.includes(r.id));
+    return avail.length > 0 ? this.lootRng.pick(avail).id : null;
   }
 
   private inPool(x: number, y: number): boolean {

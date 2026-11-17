@@ -57,6 +57,7 @@ describe("l'Organaro Annegato", () => {
     expect(w.biome.id).toBe('canneto');
     expect(w.node.layer).toBe(0);
     expect(w.notes).toBeGreaterThanOrEqual(77);
+    expect(w.offerLog.some((l) => l.startsWith('unique:'))).toBe(true);
   });
 });
 
