@@ -7,6 +7,20 @@ import { eventOptionValid } from './run/events';
 import { VERSION } from '../version';
 import { itemIconUrl, type IconKind } from './itemIcons';
 import { renderPixelText } from '../engine/pixelText';
+import { buildSprite } from '../engine/sprites';
+import { SPRITES } from '../data/sprites';
+
+const portraitCache = new Map<string, string>();
+
+/** Sprite di un personaggio come immagine (ritratto del dialogo). */
+function portraitUrl(id: string): string {
+  let u = portraitCache.get(id);
+  if (!u) {
+    u = SPRITES[id] ? buildSprite(SPRITES[id]).img.toDataURL() : '';
+    portraitCache.set(id, u);
+  }
+  return u;
+}
 
 interface PxOpts {
   color?: string;
@@ -39,7 +53,7 @@ function px(markup: string, o: PxOpts = {}): string {
 /** Icona pixel di un oggetto per l'HTML. */
 const ico = (kind: IconKind, id: string, cls = 'ico'): string => `<img class="${cls}" src="${itemIconUrl(kind, id)}" alt="">`;
 
-export type UiView = 'none' | 'title' | 'menu' | 'choice' | 'event' | 'pause' | 'summary';
+export type UiView = 'none' | 'title' | 'menu' | 'talk' | 'choice' | 'event' | 'pause' | 'summary';
 
 /** Voce di un menu verticale. */
 export interface MenuItem {
@@ -90,7 +104,25 @@ export class Ui {
     this.overlay.innerHTML = html;
     this.overlay.classList.remove('hidden');
     this.overlay.classList.toggle('dim', dim);
+    this.overlay.classList.toggle('talk', view === 'talk');
     this.view = view;
+  }
+
+  /** Finestra di dialogo in basso: ritratto, nome e battuta. */
+  showDialogue(npc: string, color: string, sprite: string, text: string, onNext: () => void): void {
+    this.show(
+      `<div class="dialogue">
+         <img class="portrait" src="${portraitUrl(sprite)}" alt="">
+         <div class="dtext">
+           ${px(t(`npc.${npc}`), { color, scale: 3 })}
+           ${px(text, { color: '#e8e4d8', max: 250 })}
+           <div class="dhint">${px(t('dialogue.hint'), { color: '#6b7299' })}</div>
+         </div>
+       </div>`,
+      'talk',
+      false,
+    );
+    this.overlay.querySelector('.dialogue')?.addEventListener('click', onNext);
   }
 
   /** Testata comune delle schermate di menu. */

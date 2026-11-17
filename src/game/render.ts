@@ -1,3 +1,4 @@
+import { HUB_NPCS, HUB_PORTAL } from '../data/hub';
 import { categoryIcon, itemIcon } from './itemIcons';
 import type { ItemCategory } from '../data/itemArt';
 import { ap } from './sim/boss';
@@ -23,6 +24,8 @@ import { VOICE_COLORS, type Fx } from './fx';
 export interface HudInfo {
   fps: number;
   pad: boolean;
+  /** Echi Perduti del profilo (HUD del Sagrato). */
+  echi?: number;
 }
 
 /** Icone 7x7 disegnate da codice. */
@@ -374,6 +377,7 @@ export class GameView {
     this.drawDoors(c, w);
     this.drawGround(c, w, fx, alpha);
     this.drawProps(c, w, info);
+    if (w.mode === 'hub') this.drawPortal(c, w);
     this.drawEntities(c, w, fx, alpha);
     this.drawProjectiles(c, w, alpha);
     this.drawBeams(c, w, alpha);
@@ -667,6 +671,43 @@ export class GameView {
     c.moveTo(px + 6, py + 5);
     c.ellipse(px, py + 5, 6, 2.5, 0, 0, TAU);
     c.fill();
+  }
+
+  /** Personaggio del Sagrato: sprite, nome e tasto per parlare quando sei vicino. */
+  private drawNpc(c: CanvasRenderingContext2D, w: World, id: string): void {
+    const n = HUB_NPCS.find((x) => x.id === id);
+    if (!n) return;
+    const sp = this.sprites[n.sprite];
+    const bob = Math.round(Math.sin(w.tick * 0.05 + n.x) * 0.6);
+    if (id === 'eco') c.globalAlpha = 0.55 + 0.2 * Math.sin(w.tick * 0.07);
+    if (sp) this.blit(c, sp.img, n.x, n.y + 5 + bob, w.player.x >= n.x ? 1 : -1, 1, 1);
+    c.globalAlpha = 1;
+    drawTextShadow(c, t(`hud.npc.${id}`), n.x, n.y - 22, n.color, 1, 1);
+    if (w.nearNpc() === id) this.drawPrompt(c, 'E', n.x, n.y - 30 + bob);
+  }
+
+  /** Il Portale del Sagrato: un arco di luce che pulsa a tempo. */
+  private drawPortal(c: CanvasRenderingContext2D, w: World): void {
+    const { x, y } = HUB_PORTAL;
+    const k = 0.5 + 0.5 * Math.sin(w.tick * 0.08);
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = 0.35 + 0.25 * k;
+    c.drawImage(this.glowSoft, x - 20, y - 20);
+    c.globalAlpha = 1;
+    c.strokeStyle = `rgba(150,220,255,${0.4 + 0.4 * k})`;
+    c.lineWidth = 2;
+    c.beginPath();
+    c.ellipse(x, y, 14, 18, 0, 0, TAU);
+    c.stroke();
+    c.lineWidth = 1;
+    for (let i = 0; i < 3; i++) {
+      c.beginPath();
+      c.ellipse(x, y, 4 + ((w.tick * 0.3 + i * 4) % 12), 6 + ((w.tick * 0.3 + i * 4) % 12) * 1.2, 0, 0, TAU);
+      c.stroke();
+    }
+    c.globalCompositeOperation = 'source-over';
+    drawTextShadow(c, t('hud.portal'), x, y + 22, '#9be7ff', 1, 1);
+    if (w.nearPortal()) this.drawPrompt(c, 'E', x, y - 26);
   }
 
   /** Campana: oscilla e si illumina nel battito prima del rintocco. */
@@ -1277,6 +1318,10 @@ export class GameView {
           this.drawChime(c, w, ob.chime);
           continue;
         }
+        if (ob.npc !== undefined) {
+          this.drawNpc(c, w, ob.npc);
+          continue;
+        }
         const s = ob.r / 9;
         const pw = Math.round(24 * s);
         const ph = Math.round(36 * s);
@@ -1444,6 +1489,12 @@ export class GameView {
   }
 
   private drawHud(c: CanvasRenderingContext2D, w: World, fx: Fx, info: HudInfo): void {
+    if (w.mode === 'hub') {
+      drawTextShadow(c, t('hud.biome.sagrato'), VIEW_W - 8, 4, '#f1e6c0', 1, 2);
+      drawTextShadow(c, `${t('hud.echi')} ${info.echi ?? 0}`, 8, 4, '#c4a6ff');
+      drawTextShadow(c, t(info.pad ? 'hud.hub.pad' : 'hud.hub.keys'), VIEW_W / 2, VIEW_H - 10, '#8c95bd', 1, 1);
+      return;
+    }
     const p = w.player;
 
     // Vita, con barra di ritardo che mostra il danno appena subito.

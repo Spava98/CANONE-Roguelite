@@ -36,6 +36,8 @@ export interface RoomTemplate {
 export type OrganPattern = 'croce' | 'anello' | 'mira' | 'ventaglio';
 
 const ROOM_LIST: RoomTemplate[] = [
+  // Il Sagrato: la piazza davanti alla cattedrale sommersa, l'hub tra le run.
+  { id: 'sagrato', pillars: [[150, 140, 8], [330, 140, 8]], pools: [[240, 160, 56, 14], [60, 230, 30, 8], [420, 230, 30, 8]], currents: [] },
   {
     id: 'navata',
     pillars: [[150, 98, 9], [330, 98, 9], [150, 182, 9], [330, 182, 9]],

@@ -542,3 +542,33 @@ Object.assign(SPRITES, {
     ],
   },
 } satisfies Record<string, SpriteDef>);
+
+// Personaggi del Sagrato.
+Object.assign(SPRITES, {
+  npc_maestro: {
+    mirror: true,
+    palette: { h: '#e8e8f0', f: '#f1d9b5', e: '#1a1a2e', c: '#2a2a3a', C: '#4a4a60', g: '#ffcf5c', w: '#f1e6c0' },
+    rows: ['...hhh', '..hhhh', '.hhfff', '.hffef', '.hhfff', '..hfff', '...www', '.cccww', 'ccccgw', 'cCcccw', 'cCcccc', '.Ccccc', '.CCccc', '..CCcc', '..cc.c'],
+  },
+  npc_liutaio: {
+    mirror: true,
+    palette: { h: '#5a3a1a', f: '#f1d9b5', e: '#1a1a2e', s: '#c8a070', a: '#7a4a24', A: '#4a2c14', t: '#e8a84a' },
+    rows: ['...hhh', '..hhhh', '.hhfff', '.hffef', '.hhfff', '..ffff', '..ssss', '.sssaa', 'ssaaaa', 'sAaaat', 'sAaaat', '.Aaaaa', '.AAaaa', '..AAaa', '..ss.s'],
+  },
+  npc_custode: {
+    mirror: true,
+    palette: { o: '#3a2a5a', O: '#5a4a8a', f: '#e8d0b0', e: '#1a1a2e', g: '#c9a24a', r: '#6a5090' },
+    rows: ['...ooo', '..oOOO', '.oOOOO', '.oOfff', '.oOfef', '.oOfff', '..oOOO', '.rrrrr', 'rrrrgr', 'rOrrgr', 'rOrrrr', '.Orrrr', '.OOrrr', '..OOrr', '..rr.r'],
+  },
+  npc_archivista: {
+    mirror: true,
+    palette: { h: '#3a3a4a', f: '#f1d9b5', e: '#9be7ff', b: '#2a4a6a', B: '#4a7aa8', p: '#e8dcc0' },
+    rows: ['...hhh', '..hhhh', '.hhfff', '.hheef', '.hhfff', '..ffff', '..bbbb', '.bbbpp', 'bbbBpp', 'bBbbpp', 'bBbbbb', '.Bbbbb', '.BBbbb', '..BBbb', '..bb.b'],
+  },
+  npc_campanara: {
+    mirror: true,
+    palette: { h: '#8a3a2a', f: '#f1d9b5', e: '#1a1a2e', r: '#ff8a7a', d: '#5a4a3a', D: '#3a2a1a', g: '#e8c890' },
+    rows: ['...hhh', '..hhhh', '.hhfff', '.hhfef', '.hhfff', '..rrrr', '.rrrrr', '.ddddg', 'ddddgg', 'dDdddg', 'dDdddd', '.Ddddd', '.DDddd', '..DDdd', '..dd.d'],
+  },
+  npc_eco: variant('corifea', '#bfe8ff', 0.7),
+} satisfies Record<string, SpriteDef>);

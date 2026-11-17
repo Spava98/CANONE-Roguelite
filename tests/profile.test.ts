@@ -7,6 +7,10 @@ import { World } from '../src/game/sim/world';
 import { NO_INPUT } from '../src/game/sim/types';
 import { createEnemy } from '../src/game/sim/enemies';
 import { ENEMIES } from '../src/data/enemies';
+import { HUB_NPCS, HUB_PORTAL } from '../src/data/hub';
+import { CONVERSATIONS } from '../src/data/dialogue';
+import { markHeard, pickConversation } from '../src/meta/dialogue';
+import { TABLES } from '../src/data/i18n';
 
 function memoryStorage(): StorageLike & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -103,5 +107,50 @@ describe('profilo e salvataggi', () => {
     expect(few).toBeLessThan(boss);
     expect(boss).toBeLessThan(win);
     expect(quit).toBeLessThan(boss);
+  });
+});
+
+describe('il Sagrato e i dialoghi', () => {
+  it('vicino a un personaggio E fa parlare, sul Portale fa partire la run', () => {
+    const w = new World('SAGRATO', { mode: 'hub' });
+    expect(w.mode).toBe('hub');
+    expect(w.enemies.length).toBe(0);
+    const n = HUB_NPCS.find((x) => x.id === 'liutaio')!;
+    w.player.x = w.player.px = n.x + 14;
+    w.player.y = w.player.py = n.y;
+    w.step({ ...NO_INPUT, interactPressed: true });
+    expect(w.events.some((e) => e.type === 'talk' && e.npc === 'liutaio')).toBe(true);
+    w.events.length = 0;
+    w.player.x = w.player.px = HUB_PORTAL.x;
+    w.player.y = w.player.py = HUB_PORTAL.y + 8;
+    w.step({ ...NO_INPUT, interactPressed: true });
+    expect(w.events.some((e) => e.type === 'hubPortal')).toBe(true);
+  });
+
+  it('i personaggi sono solidi: non ci si passa attraverso', () => {
+    const w = new World('SAGRATO', { mode: 'hub' });
+    const n = HUB_NPCS[0];
+    w.player.x = w.player.px = n.x;
+    w.player.y = w.player.py = n.y + 30;
+    for (let i = 0; i < 90; i++) w.step({ ...NO_INPUT, moveY: -1 });
+    expect(Math.hypot(w.player.x - n.x, w.player.y - n.y)).toBeGreaterThan(6);
+  });
+
+  it('la presentazione si sente una volta; poi resta la battuta di riserva', () => {
+    let p = newProfile();
+    for (const n of HUB_NPCS) {
+      const first = pickConversation(n.id, p)!;
+      expect(first.id).toBe(`${n.id}_intro`);
+      p = markHeard(p, first.id);
+      expect(pickConversation(n.id, p)!.id).toBe(`${n.id}_idle`);
+    }
+  });
+
+  it('ogni conversazione ha tutte le battute in entrambe le lingue, e ogni personaggio una battuta di riserva', () => {
+    for (const c of CONVERSATIONS) {
+      expect(HUB_NPCS.some((n) => n.id === c.npc), c.id).toBe(true);
+      for (const lang of Object.values(TABLES)) for (let i = 1; i <= c.lines; i++) expect(lang[`dlg.${c.id}.${i}`], `${c.id}.${i}`).toBeTruthy();
+    }
+    for (const n of HUB_NPCS) expect(CONVERSATIONS.some((c) => c.npc === n.id && !c.once), n.id).toBe(true);
   });
 });

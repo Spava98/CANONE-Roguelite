@@ -88,7 +88,7 @@ export const ENTRY = { x: 240, y: 236 };
 export const PLAYER_R = 5;
 export const MAX_VOICES = 5;
 
-export interface Obstacle { x: number; y: number; r: number; organ?: number; chime?: number }
+export interface Obstacle { x: number; y: number; r: number; organ?: number; chime?: number; npc?: string }
 /** Canna d'organo del Canneto: spara a tempo e colpisce tutti; uno scatto mentre si carica la accorda (salva tua). */
 export interface Organ {
   x: number;
@@ -347,6 +347,8 @@ export type SimEvent =
   | { type: 'summon'; x: number; y: number }
   | { type: 'bossPhase'; phase: number; x: number; y: number; banner: string | null }
   | { type: 'victory' }
+  | { type: 'talk'; npc: string }
+  | { type: 'hubPortal' }
   | { type: 'organ'; x: number; y: number; tuned: boolean }
   | { type: 'tune'; x: number; y: number }
   | { type: 'toll'; x: number; y: number }

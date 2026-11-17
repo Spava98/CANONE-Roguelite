@@ -1,3 +1,4 @@
+import { HUB_NPCS, HUB_PORTAL, HUB_SPAWN } from '../../data/hub';
 import type { RunResult } from '../../meta/profile';
 import { Rng, makeStreams, type RngStreams } from '../../engine/rng';
 import { ENEMIES } from '../../data/enemies';
@@ -35,7 +36,7 @@ import {
   type Projectile, type SimEvent, type Wave,
 } from './types';
 
-export type WorldMode = 'run' | 'sandbox';
+export type WorldMode = 'run' | 'sandbox' | 'hub';
 export type Phase = 'room' | 'choice' | 'event' | 'victory' | 'dead';
 
 export interface WorldOptions {
@@ -184,6 +185,13 @@ export class World {
     this.lootRng = new Rng((this.node.seed ^ 0x5bd1e995) >>> 0);
     if (this.mode === 'run') {
       this.enterNode(this.node);
+    } else if (this.mode === 'hub') {
+      // Il Sagrato: niente nemici, i personaggi sono ostacoli con cui parlare.
+      this.applyLayout('sagrato', false);
+      for (const n of HUB_NPCS) this.obstacles.push({ x: n.x, y: n.y, r: 6, npc: n.id });
+      this.cleared = true;
+      this.player.x = this.player.px = HUB_SPAWN.x;
+      this.player.y = this.player.py = HUB_SPAWN.y;
     } else {
       this.applyLayout('navata', false);
       this.player.x = this.player.px = CENTER.x;
@@ -774,8 +782,34 @@ export class World {
     this.logShop();
   }
 
+  /** Personaggio del Sagrato abbastanza vicino per parlarci (o null). */
+  nearNpc(): string | null {
+    const p = this.player;
+    let best: string | null = null;
+    let bd = 26;
+    for (const n of HUB_NPCS) {
+      const d = Math.hypot(p.x - n.x, p.y - n.y);
+      if (d < bd) {
+        bd = d;
+        best = n.id;
+      }
+    }
+    return best;
+  }
+
+  /** La Corifea è sul Portale del Sagrato. */
+  nearPortal(): boolean {
+    return Math.hypot(this.player.x - HUB_PORTAL.x, this.player.y - HUB_PORTAL.y) < 24;
+  }
+
   private interact(): void {
     const p = this.player;
+    if (this.mode === 'hub') {
+      const npc = this.nearNpc();
+      if (npc) this.emit({ type: 'talk', npc });
+      else if (this.nearPortal()) this.emit({ type: 'hubPortal' });
+      return;
+    }
     const al = this.altar;
     if (al && !al.used && this.event && Math.hypot(p.x - al.x, p.y - al.y) < 22) {
       al.used = true;

@@ -15,6 +15,8 @@ import { WEAPON_IDS, type WeaponId } from './data/weapons';
 import { createTuningPanel } from './tools/tuningPanel';
 import { botInput } from './tools/bot';
 import { applyRun, exportProfile, importProfile, loadProfile, newProfile, saveProfile } from './meta/profile';
+import { markHeard, pickConversation } from './meta/dialogue';
+import { HUB_NPCS } from './data/hub';
 
 const STEP = 1 / 60;
 const MAX_STEPS_PER_FRAME = 5;
@@ -62,7 +64,7 @@ let world = new World(seed, { voices: voiceCount, weapon: weaponId });
 let fx = new Fx();
 
 /** `title`: menu principale e sue schermate; `setup`: scelta dello Strumento (ed eventuale seed) prima della run. */
-type Mode = 'title' | 'setup' | 'play' | 'pause' | 'summary';
+type Mode = 'title' | 'setup' | 'hub' | 'talk' | 'play' | 'pause' | 'summary';
 let mode: Mode = 'title';
 /** Schermata del menu aperta. */
 type Screen = 'main' | 'options' | 'save';
@@ -71,6 +73,76 @@ let menuMessage = '';
 let resetArmed = false;
 /** Seed digitato (null: run rapida con seed casuale). */
 let typedSeed: string | null = null;
+/** Da dove si è arrivati alla scelta dello Strumento (per tornarci con Esc). */
+let setupFrom: 'menu' | 'hub' = 'menu';
+/** Conversazione in corso al Sagrato. */
+let talk: { npc: string; conv: string; lines: number; line: number } | null = null;
+
+/** Entra nel Sagrato: un mondo senza nemici con i personaggi e il Portale. */
+function enterHub(): void {
+  audio.init();
+  audio.setVolume(T.masterVolume);
+  world = new World('SAGRATO', { mode: 'hub', voices: voiceCount, weapon: weaponId });
+  fx = new Fx();
+  input.clearEdges();
+  acc = 0;
+  mode = 'hub';
+  ui.hide();
+}
+
+function startTalk(npc: string): void {
+  const conv = pickConversation(npc, profile);
+  if (!conv) return;
+  talk = { npc, conv: conv.id, lines: conv.lines, line: 1 };
+  mode = 'talk';
+  showTalkLine();
+}
+
+function showTalkLine(): void {
+  if (!talk) return;
+  const n = HUB_NPCS.find((x) => x.id === talk!.npc)!;
+  ui.showDialogue(n.id, n.color, n.sprite, t(`dlg.${talk.conv}.${talk.line}`), nextTalkLine);
+}
+
+/** Battuta successiva; alla fine la conversazione è ascoltata e, se il personaggio ha una stazione, la si apre. */
+function nextTalkLine(): void {
+  if (!talk) return;
+  if (talk.line < talk.lines) {
+    talk.line++;
+    showTalkLine();
+    return;
+  }
+  profile = markHeard(profile, talk.conv);
+  saveProfile(profile);
+  const station = HUB_NPCS.find((x) => x.id === talk!.npc)?.station;
+  talk = null;
+  input.clearEdges();
+  if (station === 'leggio') {
+    openSetup('hub', null);
+    return;
+  }
+  mode = 'hub';
+  ui.hide();
+}
+
+function closeTalk(): void {
+  if (talk) {
+    profile = markHeard(profile, talk.conv);
+    saveProfile(profile);
+  }
+  talk = null;
+  input.clearEdges();
+  mode = 'hub';
+  ui.hide();
+}
+
+/** Scelta dello Strumento prima della run (dal menu o dal Sagrato), con o senza seed. */
+function openSetup(from: 'menu' | 'hub', seedText: string | null): void {
+  setupFrom = from;
+  typedSeed = seedText;
+  mode = 'setup';
+  ui.showTitle(weaponId, (weapon) => startRun(typedSeed ?? '', weapon), typedSeed);
+}
 let outcome: 'victory' | 'dead' | 'abandon' = 'dead';
 let acc = 0;
 let last = performance.now();
@@ -94,6 +166,7 @@ function showScreen(select = 0): void {
   if (screen === 'main') {
     const info = t('menu.profile', { echi: profile.echi, runs: profile.runs, wins: profile.wins });
     ui.showMenu([
+      { id: 'sagrato', label: t('menu.sagrato') },
       { id: 'newrun', label: t('menu.newrun') },
       { id: 'seedrun', label: t('menu.seedrun') },
       { id: 'options', label: t('menu.options') },
@@ -147,10 +220,12 @@ function onMenu(id: string): void {
   const keep = ui.selected;
   if (screen === 'main') {
     menuMessage = '';
+    if (id === 'sagrato') {
+      enterHub();
+      return;
+    }
     if (id === 'newrun' || id === 'seedrun') {
-      typedSeed = id === 'seedrun' ? '' : null;
-      mode = 'setup';
-      ui.showTitle(weaponId, (weapon) => startRun(typedSeed ?? '', weapon), typedSeed);
+      openSetup('menu', id === 'seedrun' ? '' : null);
       return;
     }
     if (id === 'options' || id === 'save') {
@@ -162,7 +237,7 @@ function onMenu(id: string): void {
   } else if (screen === 'options') {
     if (id === 'back') {
       screen = 'main';
-      showScreen(2);
+      showScreen(3);
       return;
     }
     adjustOption(id, 0);
@@ -171,7 +246,7 @@ function onMenu(id: string): void {
       screen = 'main';
       menuMessage = '';
       resetArmed = false;
-      showScreen(3);
+      showScreen(4);
       return;
     }
     if (id === 'export') {
@@ -216,9 +291,15 @@ window.addEventListener('paste', (e) => {
 });
 
 function backFromSetup(): void {
+  if (setupFrom === 'hub') {
+    mode = 'hub';
+    ui.hide();
+    input.clearEdges();
+    return;
+  }
   mode = 'title';
   screen = 'main';
-  showScreen(typedSeed === null ? 0 : 1);
+  showScreen(typedSeed === null ? 1 : 2);
 }
 
 function startRun(raw: string, weapon: WeaponId = weaponId): void {
@@ -264,6 +345,7 @@ function pick(i: number): void {
 /** Ridisegna la schermata HTML aperta (dopo un cambio di lingua). */
 function refreshOverlay(): void {
   if (mode === 'title') showScreen(ui.selected);
+  else if (mode === 'talk') showTalkLine();
   else if (mode === 'setup') ui.showTitle(weaponId, (weapon) => startRun(typedSeed ?? '', weapon), typedSeed);
   else if (mode === 'pause') ui.showPause(world);
   else if (mode === 'summary') ui.showSummary(world, outcome, lastEchi, profile.echi);
@@ -279,6 +361,10 @@ function handleUiEvents(): void {
       ui.toast(r.name, r.desc, r.color, ['relic', ev.relic]);
     } else if (ev.type === 'pickup' && ev.kind === 'score' && ev.relic) {
       ui.toast(t(`partitura.${ev.relic}.name`), t(`partitura.${ev.relic}.desc`), '#9be7ff', ['partitura', ev.relic]);
+    } else if (ev.type === 'talk' && mode === 'hub') {
+      startTalk(ev.npc);
+    } else if (ev.type === 'hubPortal' && mode === 'hub') {
+      openSetup('hub', null);
     } else if (ev.type === 'fusion') {
       const r = relicText(ev.into);
       ui.toast(r.name, r.desc, r.color, ['relic', ev.into]);
@@ -331,6 +417,16 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
+  if (mode === 'talk') {
+    if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE') nextTalkLine();
+    else if (e.code === 'Escape') closeTalk();
+    e.preventDefault();
+    return;
+  }
+  if (mode === 'hub') {
+    if (e.code === 'Escape') showTitle();
+    return;
+  }
   if (mode === 'setup') {
     const i = WEAPON_IDS.indexOf(ui.weapon);
     if (e.code === 'Enter') startRun(typedSeed ?? '', ui.weapon);
@@ -358,7 +454,7 @@ window.addEventListener('keydown', (e) => {
   if (mode === 'summary') {
     if (e.code === 'KeyR') startRun(world.seed, world.weapon.id);
     else if (e.code === 'KeyN') startRun('');
-    else if (e.code === 'KeyT' || e.code === 'Escape') showTitle();
+    else if (e.code === 'KeyT' || e.code === 'Escape') enterHub();
     else if (e.code === 'KeyC') {
       void navigator.clipboard?.writeText(world.seed);
       ui.toast(world.seed, '', '#ffcf5c');
@@ -411,6 +507,11 @@ function handlePad(): void {
     }
     if (has(PAD.A) || has(PAD.START)) onMenu(ui.menuIds[ui.selected]);
     if (has(PAD.B) && screen !== 'main') onMenu('back');
+  } else if (mode === 'talk') {
+    if (has(PAD.A) || has(PAD.Y)) nextTalkLine();
+    if (has(PAD.B)) closeTalk();
+  } else if (mode === 'hub') {
+    if (has(PAD.START)) showTitle();
   } else if (mode === 'setup') {
     const i = WEAPON_IDS.indexOf(ui.weapon);
     if (has(PAD.LEFT)) ui.selectWeapon(WEAPON_IDS[(i + 3) % 4]);
@@ -422,7 +523,7 @@ function handlePad(): void {
   } else if (mode === 'summary') {
     if (has(PAD.A)) startRun(world.seed, world.weapon.id);
     else if (has(PAD.Y)) startRun('');
-    else if (has(PAD.START)) showTitle();
+    else if (has(PAD.START)) enterHub();
   } else if (ui.view === 'choice' || ui.view === 'event') {
     if (has(PAD.UP) || has(PAD.LEFT)) ui.highlight(ui.selected - 1);
     if (has(PAD.DOWN) || has(PAD.RIGHT)) ui.highlight(ui.selected + 1);
@@ -440,7 +541,16 @@ function frame(now: number): void {
   input.pollPad();
   handlePad();
 
-  if (mode === 'play') {
+  if (mode === 'hub') {
+    acc += dt;
+    let steps = 0;
+    while (acc >= STEP && steps < MAX_STEPS_PER_FRAME && mode === 'hub') {
+      simulate(input.sample(world.player.x, world.player.y, world.enemies));
+      acc -= STEP;
+      steps++;
+    }
+    if (steps === MAX_STEPS_PER_FRAME) acc = 0;
+  } else if (mode === 'play') {
     if (world.phase === 'choice' && ui.view !== 'choice') ui.showChoice(world, pick);
     else if (world.phase === 'event' && ui.view !== 'event') ui.showEvent(world, pick);
     else if (world.phase !== 'choice' && world.phase !== 'event' && (ui.view === 'choice' || ui.view === 'event')) ui.hide();
@@ -458,7 +568,7 @@ function frame(now: number): void {
   }
 
   if (mode !== 'pause') fx.update(dt, world);
-  view.draw(world, fx, mode === 'play' ? acc / STEP : 1, { fps, pad: input.usingPad });
+  view.draw(world, fx, mode === 'play' || mode === 'hub' ? acc / STEP : 1, { fps, pad: input.usingPad, echi: profile.echi });
   requestAnimationFrame(frame);
 }
 
@@ -483,6 +593,7 @@ requestAnimationFrame(frame);
   start: startRun,
   /** Chiude la run con un esito (verifiche del riepilogo e del salvataggio). */
   end: endRun,
+  talk: startTalk,
   get profile() {
     return profile;
   },
