@@ -15,12 +15,23 @@ import { WEAPON_IDS, type WeaponId } from './data/weapons';
 import { createTuningPanel } from './tools/tuningPanel';
 import { botInput } from './tools/bot';
 import { applyRun, exportProfile, importProfile, loadProfile, newProfile, saveProfile } from './meta/profile';
-import { markHeard, pickConversation } from './meta/dialogue';
+import { grantLore, markHeard, pickConversation } from './meta/dialogue';
 import { buyUnlock, grantDebut, shopList } from './meta/unlocks';
 import { HUB_NPCS } from './data/hub';
 import { CHARACTERS } from './data/characters';
 import { ARRANGEMENTS, ARRANGEMENT_BY_ID, baseArrangement } from './data/arrangements';
 import { WEAPONS } from './data/weapons';
+import { ENEMY_LIST } from './data/enemies';
+import { BOSS_LIST } from './data/bosses';
+import { BIOMES } from './data/biomes';
+import { ALL_RELICS, RELIC_RARITY_COLOR } from './data/relics';
+import { BOONS, TIMBRO_COLOR } from './data/boons';
+import { LORE } from './data/lore';
+import { SPRITES } from './data/sprites';
+import { buildSprite } from './engine/sprites';
+import { makeCanvas } from './engine/renderer';
+import { categoryIcon, itemIconUrl } from './game/itemIcons';
+import { CODEX_COLS, boonText, type CodexEntry } from './game/ui';
 
 const STEP = 1 / 60;
 const MAX_STEPS_PER_FRAME = 5;
@@ -60,6 +71,7 @@ function saveWeapon(id: WeaponId): void {
 /** Echi guadagnati e sblocco garantito dell'ultima run (per il riepilogo). */
 let lastEchi = 0;
 let lastUnlock: string | null = null;
+let lastLore: string[] = [];
 let organMessage = '';
 
 // Ogni run dal titolo ha un seed nuovo; il seed scelto a mano arriverà dal menu principale (M4).
@@ -70,7 +82,7 @@ let world = new World(seed, { voices: voiceCount, weapon: weaponId });
 let fx = new Fx();
 
 /** `title`: menu principale e sue schermate; `setup`: scelta dello Strumento (ed eventuale seed) prima della run. */
-type Mode = 'title' | 'setup' | 'hub' | 'talk' | 'organ' | 'play' | 'pause' | 'summary';
+type Mode = 'title' | 'setup' | 'hub' | 'talk' | 'organ' | 'codex' | 'play' | 'pause' | 'summary';
 let mode: Mode = 'title';
 /** Schermata del menu aperta. */
 type Screen = 'main' | 'options' | 'save' | 'controls';
@@ -127,6 +139,10 @@ function nextTalkLine(): void {
     openSetup('hub', null);
     return;
   }
+  if (station === 'biblioteca') {
+    openCodex('hub');
+    return;
+  }
   if (station === 'organo') {
     organMessage = '';
     showOrgan();
@@ -145,6 +161,122 @@ function closeTalk(): void {
   input.clearEdges();
   mode = 'hub';
   ui.hide();
+}
+
+// ---------------- Codex ----------------
+
+const CODEX_CATS = ['biomi', 'nemici', 'boss', 'reliquie', 'doni', 'lore'] as const;
+let codexCat = 0;
+let codexIndex = 0;
+let codexFrom: 'menu' | 'hub' = 'menu';
+const iconCache = new Map<string, string>();
+
+function cachedUrl(key: string, make: () => HTMLCanvasElement): string {
+  let u = iconCache.get(key);
+  if (!u) {
+    u = make().toDataURL();
+    iconCache.set(key, u);
+  }
+  return u;
+}
+
+const spriteUrl = (id: string) => cachedUrl(`sp:${id}`, () => (SPRITES[id] ? buildSprite(SPRITES[id]).img : makeCanvas(1, 1)));
+
+/** Campione di un bioma: le sue piastrelle e il filo del muro. */
+function biomeUrl(i: number): string {
+  return cachedUrl(`bio:${i}`, () => {
+    const p = BIOMES[i].palette;
+    const cv = makeCanvas(16, 16);
+    const g = cv.getContext('2d')!;
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+      g.fillStyle = p.tiles[(x + y * 3) % p.tiles.length];
+      g.fillRect(x * 4, y * 4, 4, 4);
+    }
+    g.fillStyle = p.wall;
+    g.fillRect(0, 0, 16, 3);
+    g.fillStyle = p.wallTop;
+    g.fillRect(0, 0, 16, 1);
+    return cv;
+  });
+}
+
+function codexEntries(cat: string): CodexEntry[] {
+  const s = profile.seen;
+  const name = (color: string, text: string) => `<b style="color:${color}">${text}</b>`;
+  switch (cat) {
+    case 'biomi':
+      return BIOMES.map((b, i) => ({ icon: biomeUrl(i), seen: s.biomes.includes(b.id), detail: `${name('#f1e6c0', t(`biome.${b.id}`))}<br>${t(`biome.${b.id}.desc`)}` }));
+    case 'nemici':
+      return ENEMY_LIST.filter((e) => e.ai !== 'boss').map((e) => {
+        const where = BIOMES.filter((b) => !b.final && b.enemies.includes(e.id)).map((b) => t(`biome.${b.id}`)).join(', ');
+        return { icon: spriteUrl(e.sprite), seen: s.enemies.includes(e.id), detail: `${name(e.color, t(e.nameKey))}<br>${t(`role.${e.ai}`)} · ${where}` };
+      });
+    case 'boss':
+      return BOSS_LIST.map((b) => ({
+        icon: spriteUrl(b.enemy.sprite),
+        seen: s.bosses.includes(b.id),
+        detail: `${name(b.enemy.color, t(b.nameKey))}<br>${t(b.mini ? 'codex.mini' : 'codex.boss')} · ${t(`biome.${b.biome}`)}<br>${t('codex.defeated', { n: profile.bossKills[b.id] ?? 0 })}`,
+      }));
+    case 'reliquie':
+      return ALL_RELICS.map((r) => ({ icon: itemIconUrl('relic', r.id), seen: s.relics.includes(r.id), detail: `${name(RELIC_RARITY_COLOR[r.rarity], t(`relic.${r.id}.name`))} · ${t(`rarity.${r.rarity}`)}<br>${t(`relic.${r.id}.desc`)}` }));
+    case 'doni':
+      return BOONS.map((b) => {
+        const txt = boonText(b.id, 'common', 1);
+        return { icon: itemIconUrl('boon', b.id), seen: s.boons.includes(b.id), detail: `${name(TIMBRO_COLOR[b.timbro], txt.name)}<br>${txt.desc}` };
+      });
+    default:
+      return LORE.map((l) => ({
+        icon: cachedUrl('lore', () => categoryIcon('partitura')),
+        seen: s.lore.includes(l.id),
+        detail: `${name('#9be7ff', t(`lore.${l.id}.title`))}<br>${t(`lore.${l.id}.text`)}`,
+      }));
+  }
+}
+
+function openCodex(from: 'menu' | 'hub'): void {
+  codexFrom = from;
+  codexCat = 0;
+  codexIndex = 0;
+  mode = 'codex';
+  showCodex();
+}
+
+function showCodex(): void {
+  const cats = CODEX_CATS.map((c) => {
+    const list = codexEntries(c);
+    return { id: c, label: t(`codex.cat.${c}`), found: list.filter((e) => e.seen).length, total: list.length };
+  });
+  const entries = codexEntries(CODEX_CATS[codexCat]);
+  codexIndex = Math.max(0, Math.min(entries.length - 1, codexIndex));
+  ui.showCodex({ cats, cat: codexCat, index: codexIndex, entries }, (cat, index) => {
+    if (cat !== codexCat) codexIndex = 0;
+    else codexIndex = index;
+    codexCat = cat;
+    showCodex();
+  });
+}
+
+function moveCodex(dx: number, dy: number): void {
+  codexIndex += dx + dy * CODEX_COLS;
+  showCodex();
+}
+
+function switchCodexCat(dir: number): void {
+  codexCat = (codexCat + dir + CODEX_CATS.length) % CODEX_CATS.length;
+  codexIndex = 0;
+  showCodex();
+}
+
+function closeCodex(): void {
+  if (codexFrom === 'hub') {
+    mode = 'hub';
+    ui.hide();
+    input.clearEdges();
+  } else {
+    mode = 'title';
+    screen = 'main';
+    showScreen(3);
+  }
 }
 
 /** L'Organo: gli sblocchi in vendita, con costo e descrizione. */
@@ -278,6 +410,7 @@ function showScreen(select = 0): void {
       { id: 'sagrato', label: t('menu.sagrato') },
       { id: 'newrun', label: t('menu.newrun') },
       { id: 'seedrun', label: t('menu.seedrun') },
+      { id: 'codex', label: t('codex.title') },
       { id: 'options', label: t('menu.options') },
       { id: 'save', label: t('menu.save') },
       { id: 'controls', label: t('menu.controls') },
@@ -340,6 +473,10 @@ function onMenu(id: string): void {
       enterHub();
       return;
     }
+    if (id === 'codex') {
+      openCodex('menu');
+      return;
+    }
     if (id === 'newrun' || id === 'seedrun') {
       openSetup('menu', id === 'seedrun' ? '' : null);
       return;
@@ -352,12 +489,12 @@ function onMenu(id: string): void {
     }
   } else if (screen === 'controls') {
     screen = 'main';
-    showScreen(5);
+    showScreen(6);
     return;
   } else if (screen === 'options') {
     if (id === 'back') {
       screen = 'main';
-      showScreen(3);
+      showScreen(4);
       return;
     }
     adjustOption(id, 0);
@@ -366,7 +503,7 @@ function onMenu(id: string): void {
       screen = 'main';
       menuMessage = '';
       resetArmed = false;
-      showScreen(4);
+      showScreen(5);
       return;
     }
     if (id === 'export') {
@@ -446,11 +583,13 @@ function endRun(o: 'victory' | 'dead' | 'abandon'): void {
   mode = 'summary';
   const r = applyRun(profile, world.runResult(o));
   const d = grantDebut(r.profile);
-  profile = d.profile;
+  const l = grantLore(d.profile);
+  profile = l.profile;
+  lastLore = l.found;
   lastEchi = r.echi;
   lastUnlock = d.unlocked;
   saveProfile(profile);
-  ui.showSummary(world, o, lastEchi, profile.echi, lastUnlock);
+  ui.showSummary(world, o, lastEchi, profile.echi, lastUnlock, lastLore);
 }
 
 function setPaused(on: boolean): void {
@@ -474,7 +613,8 @@ function refreshOverlay(): void {
   else if (mode === 'talk') showTalkLine();
   else if (mode === 'setup') showSetup();
   else if (mode === 'pause') ui.showPause(world);
-  else if (mode === 'summary') ui.showSummary(world, outcome, lastEchi, profile.echi, lastUnlock);
+  else if (mode === 'summary') ui.showSummary(world, outcome, lastEchi, profile.echi, lastUnlock, lastLore);
+  else if (mode === 'codex') showCodex();
   else if (mode === 'organ') showOrgan(ui.selected);
   else if (ui.view === 'choice') ui.showChoice(world, pick);
   else if (ui.view === 'event') ui.showEvent(world, pick);
@@ -541,6 +681,25 @@ window.addEventListener('keydown', (e) => {
         showScreen(ui.selected);
       }
     } else if (e.code === 'Escape' && screen !== 'main') onMenu('back');
+    e.preventDefault();
+    return;
+  }
+  if (mode === 'codex') {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') moveCodex(-1, 0);
+    else if (e.code === 'ArrowRight' || e.code === 'KeyD') moveCodex(1, 0);
+    else if (e.code === 'ArrowUp' || e.code === 'KeyW') moveCodex(0, -1);
+    else if (e.code === 'ArrowDown' || e.code === 'KeyS') moveCodex(0, 1);
+    else if (e.code === 'KeyQ' || (e.code === 'Tab' && e.shiftKey)) switchCodexCat(-1);
+    else if (e.code === 'KeyE' || e.code === 'Tab') switchCodexCat(1);
+    else if (e.code === 'Escape') closeCodex();
+    else {
+      const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code);
+      if (n >= 0) {
+        codexCat = n;
+        codexIndex = 0;
+        showCodex();
+      }
+    }
     e.preventDefault();
     return;
   }
@@ -647,6 +806,14 @@ function handlePad(): void {
     }
     if (has(PAD.A) || has(PAD.START)) onMenu(ui.menuIds[ui.selected]);
     if (has(PAD.B) && screen !== 'main') onMenu('back');
+  } else if (mode === 'codex') {
+    if (has(PAD.LEFT)) moveCodex(-1, 0);
+    if (has(PAD.RIGHT)) moveCodex(1, 0);
+    if (has(PAD.UP)) moveCodex(0, -1);
+    if (has(PAD.DOWN)) moveCodex(0, 1);
+    if (has(PAD.LB)) switchCodexCat(-1);
+    if (has(PAD.RB)) switchCodexCat(1);
+    if (has(PAD.B)) closeCodex();
   } else if (mode === 'organ') {
     if (has(PAD.UP)) ui.highlightMenu(ui.selected - 1);
     if (has(PAD.DOWN)) ui.highlightMenu(ui.selected + 1);

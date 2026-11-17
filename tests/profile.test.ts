@@ -9,7 +9,8 @@ import { createEnemy } from '../src/game/sim/enemies';
 import { ENEMIES } from '../src/data/enemies';
 import { HUB_NPCS, HUB_PORTAL } from '../src/data/hub';
 import { CONVERSATIONS } from '../src/data/dialogue';
-import { markHeard, pickConversation } from '../src/meta/dialogue';
+import { grantLore, markHeard, pickConversation } from '../src/meta/dialogue';
+import { LORE } from '../src/data/lore';
 import { TABLES } from '../src/data/i18n';
 import { DEBUT_LADDER, RELIC_PACKS, UNLOCKS, UNLOCK_BY_ID } from '../src/data/unlocks';
 import { RELICS } from '../src/data/relics';
@@ -373,3 +374,33 @@ describe('dialoghi reattivi', () => {
 function quickResult() {
   return new World('DIALOGO', { unlocks: [] }).runResult('dead');
 }
+
+describe('codex e frammenti di lore', () => {
+  it('i frammenti arrivano quando le condizioni diventano vere, e non si ripetono', () => {
+    let p = newProfile();
+    expect(grantLore(p).found).toEqual([]);
+    p = applyRun(p, quickResult()).profile;
+    const first = grantLore(p);
+    expect(first.found).toEqual(['cattedrale']);
+    p = first.profile;
+    expect(grantLore(p).found).toEqual([]);
+    p = { ...p, bossKills: { organaro: 1 }, seen: { ...p.seen, biomes: [...p.seen.biomes, 'canneto'] } };
+    expect(grantLore(p).found.sort()).toEqual(['canneto', 'organaro']);
+  });
+
+  it('ogni frammento, bioma e ruolo ha i testi; ogni frammento punta a dati veri', () => {
+    for (const lang of Object.values(TABLES)) {
+      for (const l of LORE) {
+        expect(lang[`lore.${l.id}.title`], l.id).toBeTruthy();
+        expect(lang[`lore.${l.id}.text`], l.id).toBeTruthy();
+      }
+      for (const b of BIOMES) expect(lang[`biome.${b.id}.desc`], b.id).toBeTruthy();
+      for (const e of Object.values(ENEMIES)) expect(lang[`role.${e.ai}`], e.ai).toBeTruthy();
+    }
+    for (const l of LORE) {
+      if (l.when.bossKilled) expect(BOSSES[l.when.bossKilled], l.id).toBeDefined();
+      if (l.when.seenBiome) expect(BIOMES.some((b) => b.id === l.when.seenBiome), l.id).toBe(true);
+    }
+    expect(LORE.length).toBe(12);
+  });
+});

@@ -55,6 +55,25 @@ const ico = (kind: IconKind, id: string, cls = 'ico'): string => `<img class="${
 
 export type UiView = 'none' | 'title' | 'menu' | 'talk' | 'choice' | 'event' | 'pause' | 'summary';
 
+/** Voce del codex. */
+export interface CodexEntry {
+  icon: string;
+  seen: boolean;
+  /** Dettaglio (markup pixel) mostrato quando la voce è selezionata. */
+  detail: string;
+}
+
+/** Stato del codex: categoria, voce selezionata, voci della categoria. */
+export interface CodexView {
+  cats: { id: string; label: string; found: number; total: number }[];
+  cat: number;
+  index: number;
+  entries: CodexEntry[];
+}
+
+/** Colonne della griglia del codex. */
+export const CODEX_COLS = 12;
+
 /** Carta del Leggio. */
 export interface SetupCard {
   id: string;
@@ -147,6 +166,28 @@ export class Ui {
       false,
     );
     this.overlay.querySelector('.dialogue')?.addEventListener('click', onNext);
+  }
+
+  /** Il codex: schede delle categorie, griglia di icone e dettaglio della voce selezionata. */
+  showCodex(v: CodexView, onPick: (cat: number, index: number) => void): void {
+    const tabs = v.cats
+      .map((c, i) => `<button class="ctab${i === v.cat ? ' sel' : ''}" data-cat="${i}">${px(`${c.label} ${c.found}/${c.total}`, { color: i === v.cat ? '#ffcf5c' : '#8c95bd' })}</button>`)
+      .join('');
+    const grid = v.entries
+      .map((e, i) => `<button class="centry${i === v.index ? ' sel' : ''}${e.seen ? '' : ' unseen'}" data-i="${i}"><img src="${e.icon}" alt=""></button>`)
+      .join('');
+    const cur = v.entries[v.index];
+    this.show(
+      `<h2>${px(t('codex.title'), { color: '#f1e6c0', scale: 3 })}</h2>
+       <div class="ctabs">${tabs}</div>
+       <div class="cdetail">${cur ? px(cur.seen ? cur.detail : `<b style="color:#6b7299">${t('codex.unknown')}</b><br>${t('codex.unseen')}`, { color: '#c4cae6', max: 330, align: 'center' }) : ''}</div>
+       <div class="cgrid" style="--cols:${CODEX_COLS}">${grid}</div>
+       <p class="small">${px(t('codex.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
+      'menu',
+    );
+    this.overlay.querySelectorAll<HTMLButtonElement>('.ctab').forEach((el) => el.addEventListener('click', () => onPick(Number(el.dataset.cat), 0)));
+    this.overlay.querySelectorAll<HTMLButtonElement>('.centry').forEach((el) => el.addEventListener('click', () => onPick(v.cat, Number(el.dataset.i))));
+    this.overlay.querySelector('.centry.sel')?.scrollIntoView({ block: 'nearest' });
   }
 
   /** Testata comune delle schermate di menu. */
@@ -335,7 +376,7 @@ export class Ui {
     this.show(`<h2>${px(t('pause.title'), { color: '#f1e6c0', scale: 3 })}</h2>${this.buildList(w)}<p class="small">${px(t('pause.keys'), { color: '#aab1cf' })}</p>`, 'pause');
   }
 
-  showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon', echi = 0, totalEchi = 0, unlocked: string | null = null): void {
+  showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon', echi = 0, totalEchi = 0, unlocked: string | null = null, lore: string[] = []): void {
     const title = outcome === 'victory' ? t('summary.victory') : outcome === 'dead' ? t('summary.dead') : t('summary.abandon');
     const stats = t('summary.stats', {
       room: w.node.layer + 1, rooms: w.totalRooms, time: formatTime(w.tick), kills: w.kills, chords: w.chords, notes: w.notes,
@@ -345,6 +386,7 @@ export class Ui {
        <p>${px(stats, { color: '#c4cae6', max: 360, align: 'center' })}</p>
        <p>${px(t('summary.echi', { n: echi, total: totalEchi }), { color: '#c4a6ff' })}</p>
        ${unlocked ? `<p>${px(t('summary.unlocked', { name: t(`unlock.${unlocked}.name`) }), { color: '#ffcf5c' })}</p>` : ''}
+       ${lore.map((id) => `<p>${px(t('summary.lore', { name: t(`lore.${id}.title`) }), { color: '#9be7ff' })}</p>`).join('')}
        <p>${px(t('summary.seed', { seed: esc(w.seed) }), { color: '#aab1cf' })}</p>
        ${this.buildList(w)}
        <p class="cta">${px(t('summary.keys'), { color: '#f1e6c0' })}</p>`,
