@@ -432,6 +432,19 @@ export class Fx {
           this.rings.push({ x: ev.x, y: ev.y, r0: 4, r1: 26, life: 0.35, max: 0.35, color: '#f1e6c0' });
           audio.play(SFX.relic, 0.6);
           break;
+        case 'toll':
+          this.addTrauma(0.25);
+          audio.play(SFX.bell, 0.9);
+          break;
+        case 'pitOpen':
+          this.addTrauma(0.3);
+          this.burst(ev.x, ev.y, 14, 20, 90, 0.5, '#4a4440', false);
+          audio.play(SFX.slam, 0.7);
+          break;
+        case 'countdown':
+          if (ev.win) this.setBanner(t('banner.countdownWin'), 1.4, '#ffcf5c');
+          else this.setBanner(t('banner.countdownLost'), 1.6, '#ff5a7a');
+          break;
         case 'tune':
           this.popup(ev.x, ev.y - 30, t('banner.tune'), '#fff0a0', 0.8);
           this.rings.push({ x: ev.x, y: ev.y - 10, r0: 20, r1: 6, life: 0.3, max: 0.3, color: '#fff0a0' });

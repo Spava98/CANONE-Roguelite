@@ -4,7 +4,7 @@ import { ARENA, CENTER, PLAYER_R } from './types';
 import { BOSSES, type AttackDef, type BossDef } from '../../data/bosses';
 import { ENEMIES } from '../../data/enemies';
 import { TAU, clamp } from '../../engine/math';
-import { addHazard, clearHazards, spawnWave } from './environment';
+import { addHazard, addToll, clearHazards, schedulePits, spawnWave } from './environment';
 import { addShot, collideArena, hurtPlayer } from './combat';
 
 /** Stato di un boss: fase, attacco in corso e tempi. Il comportamento viene tutto da `BOSSES[id]`. */
@@ -87,6 +87,9 @@ function enterPhase(w: World, e: Enemy, b: BossState, def: BossDef, idx: number)
       w.flooded = true;
     } else if (fx === 'summon') {
       summon(w, e, def, 3);
+    } else if (fx === 'crumble') {
+      // Il pavimento cede: cinque buche, una ogni due secondi.
+      schedulePits(w, 5, def.transition + 30, 120);
     } else if (fx === 'silence') {
       // Tre zone di silenzio intermittenti fino alla fine dello scontro.
       for (let i = 0; i < 3; i++) {
@@ -328,6 +331,15 @@ export function updateBoss(w: World, e: Enemy, out: { x: number; y: number }): v
         addHazard(w, 'pipe', x, y, P('radius'), A.windup, 6, P('damage'));
       }
       done = t >= n * gap + A.windup + 20;
+      break;
+    }
+    case 'toll': {
+      // Rintocchi: anelli d'urto dal boss, da attraversare con lo scatto.
+      e.state = t < A.windup ? 'windup' : 'act';
+      const k = t - A.windup;
+      const gap = Math.max(1, P('gap'));
+      if (k >= 0 && k % gap === 0 && k / gap < P('count')) addToll(w, e.x, e.y, P('damage'), P('speed'));
+      done = k >= (P('count') - 1) * gap + 30;
       break;
     }
     case 'hush': {

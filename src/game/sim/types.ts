@@ -88,7 +88,7 @@ export const ENTRY = { x: 240, y: 236 };
 export const PLAYER_R = 5;
 export const MAX_VOICES = 5;
 
-export interface Obstacle { x: number; y: number; r: number; organ?: number }
+export interface Obstacle { x: number; y: number; r: number; organ?: number; chime?: number }
 /** Canna d'organo del Canneto: spara a tempo e colpisce tutti; uno scatto mentre si carica la accorda (salva tua). */
 export interface Organ {
   x: number;
@@ -99,6 +99,33 @@ export interface Organ {
   nextFire: number;
   salvo: number;
   tuned: boolean;
+}
+/** Campana del Campanile: rintocca a tempo e manda un anello d'urto. */
+export interface Chime {
+  x: number;
+  y: number;
+  every: number;
+  offset: number;
+  nextToll: number;
+}
+/** Anello d'urto che si allarga: si attraversa con lo scatto. Colpisce anche i nemici. */
+export interface Toll {
+  x: number;
+  y: number;
+  r: number;
+  max: number;
+  speed: number;
+  width: number;
+  damage: number;
+  hitPlayer: boolean;
+  hitIds: Set<number>;
+}
+/** Buca nel pavimento: avviso, poi si apre. Aperta, si attraversa solo con lo scatto. */
+export interface Pit {
+  x: number;
+  y: number;
+  r: number;
+  opensAt: number;
 }
 /** Zona di silenzio: dentro, quando è attiva, le Voci tacciono e non nascono Accordi. */
 export interface Silence {
@@ -322,6 +349,9 @@ export type SimEvent =
   | { type: 'victory' }
   | { type: 'organ'; x: number; y: number; tuned: boolean }
   | { type: 'tune'; x: number; y: number }
+  | { type: 'toll'; x: number; y: number }
+  | { type: 'pitOpen'; x: number; y: number; r: number }
+  | { type: 'countdown'; win: boolean }
   | { type: 'steal'; x: number; y: number; voice: number }
   | { type: 'voiceFree'; x: number; y: number; voice: number }
   | { type: 'biome'; biome: string }

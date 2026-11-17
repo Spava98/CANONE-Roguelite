@@ -1,6 +1,6 @@
 import { T } from '../tuning';
 import type { World } from './world';
-import type { Current, HazardKind, Organ } from './types';
+import type { Chime, Current, HazardKind, Organ } from './types';
 import { ARENA, PLAYER_R } from './types';
 import { clamp } from '../../engine/math';
 import { runEffects } from '../effects/bus';
@@ -200,6 +200,111 @@ export function updateOrgans(w: World): void {
       o.nextFire += o.every * T.beatTicks;
       o.salvo++;
       o.tuned = false;
+    }
+  }
+}
+
+const TOLL = { speed: 105, width: 10, max: 320, playerDamage: 14, enemyDamage: 12 };
+
+/** Allinea le campane alla battuta, come le canne. */
+export function primeChimes(w: World): void {
+  const beat = T.beatTicks;
+  const base = Math.ceil((w.tick + 90) / beat) * beat;
+  for (const c of w.chimes) c.nextToll = base + c.offset * beat;
+}
+
+/** Avvio di un anello d'urto. */
+export function addToll(w: World, x: number, y: number, damage: number, speed: number = TOLL.speed): void {
+  w.tolls.push({ x, y, r: 6, max: TOLL.max, speed, width: TOLL.width, damage, hitPlayer: false, hitIds: new Set() });
+  w.emit({ type: 'toll', x, y });
+}
+
+/** Danno di un rintocco della stanza al giocatore. */
+export function tollDamage(w: World): number {
+  return Math.round(TOLL.playerDamage * (1 + 0.03 * w.depth));
+}
+
+/** Carica della campana nel battito prima del rintocco (0..1). */
+export function chimeWarn(w: World, c: Chime): number {
+  const left = c.nextToll - w.tick;
+  const win = T.beatTicks;
+  return left > 0 && left <= win ? 1 - left / win : 0;
+}
+
+export function updateChimes(w: World): void {
+  if (w.chimes.length > 0 && !w.cleared && w.phase === 'room') {
+    for (const c of w.chimes) {
+      if (w.tick >= c.nextToll) {
+        addToll(w, c.x, c.y, tollDamage(w));
+        c.nextToll += c.every * T.beatTicks;
+      }
+    }
+  }
+  const p = w.player;
+  for (const r of w.tolls) {
+    if (r.r >= r.max) continue;
+    r.r += r.speed / 60;
+    const half = r.width / 2;
+    const dp = Math.hypot(p.x - r.x, p.y - r.y);
+    if (!r.hitPlayer && Math.abs(dp - r.r) < half + PLAYER_R) {
+      const res = hurtPlayer(w, r.damage, (p.x - r.x) / (dp || 1), (p.y - r.y) / (dp || 1));
+      if (res > 0) r.hitPlayer = true;
+    }
+    for (const e of w.enemies) {
+      if (e.dead || e.under || r.hitIds.has(e.id)) continue;
+      const de = Math.hypot(e.x - r.x, e.y - r.y);
+      if (Math.abs(de - r.r) >= half + e.def.radius) continue;
+      r.hitIds.add(e.id);
+      if (e.boss) continue;
+      hitEnemy(w, e, { amount: TOLL.enemyDamage * (1 + 0.12 * w.depth), src: -1, dx: (e.x - r.x) / (de || 1), dy: (e.y - r.y) / (de || 1), knock: 160, hitstop: 1, heavy: false, combo: 0, kind: 'wave', depth: 1 });
+    }
+  }
+  if (w.tolls.length > 0 && w.tolls.every((r) => r.r >= r.max)) w.tolls.length = 0;
+}
+
+/** Programma `n` buche in punti liberi, che si aprono una dopo l'altra. */
+export function schedulePits(w: World, n: number, start: number, every: number): void {
+  for (let i = 0; i < n; i++) {
+    for (let tries = 0; tries < 30; tries++) {
+      const x = w.rng.combat.range(ARENA.x0 + 40, ARENA.x1 - 40);
+      const y = w.rng.combat.range(ARENA.y0 + 40, ARENA.y1 - 50);
+      const r = w.rng.combat.range(16, 24);
+      if (Math.hypot(x - w.rewardPos.x, y - w.rewardPos.y) < r + 24) continue;
+      if (w.obstacles.some((o) => Math.hypot(x - o.x, y - o.y) < o.r + r + 8)) continue;
+      if (w.pits.some((pt) => Math.hypot(x - pt.x, y - pt.y) < pt.r + r + 16)) continue;
+      w.pits.push({ x, y, r, opensAt: w.tick + start + i * every });
+      break;
+    }
+  }
+}
+
+/** Tick di avviso prima che una buca si apra. */
+export const PIT_WARN = 70;
+
+/** Buche: all'apertura chi ci sta sopra viene ferito e sbalzato fuori. */
+export function updatePits(w: World): void {
+  const p = w.player;
+  for (const pt of w.pits) {
+    if (w.tick !== pt.opensAt) continue;
+    w.emit({ type: 'pitOpen', x: pt.x, y: pt.y, r: pt.r });
+    const d = Math.hypot(p.x - pt.x, p.y - pt.y);
+    if (d < pt.r + PLAYER_R && p.state !== 'dash') hurtPlayer(w, Math.round(12 * (1 + 0.03 * w.depth)), (p.x - pt.x) / (d || 1), (p.y - pt.y) / (d || 1));
+  }
+}
+
+/** Respinge fuori da una buca aperta (il giocatore che scatta la attraversa). */
+export function pushOutOfPits(w: World, o: { x: number; y: number }, r: number): void {
+  if (o === w.player && w.player.state === 'dash') return;
+  for (const pt of w.pits) {
+    if (w.tick < pt.opensAt) continue;
+    const dx = o.x - pt.x;
+    const dy = o.y - pt.y;
+    const min = pt.r + r * 0.4;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < min * min) {
+      const d = Math.sqrt(d2) || 0.01;
+      o.x = pt.x + (dx / d) * min;
+      o.y = pt.y + (dy / d) * min;
     }
   }
 }

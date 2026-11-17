@@ -151,4 +151,31 @@ Object.assign(ENEMIES, {
   censore: lib({ id: 'censore', ai: 'slammer', color: '#4a3a5a', hp: 190, radius: 10, speed: 22, damage: 28, poise: true, knockResist: 0.85, cost: 4, minDepth: 13, notes: 4, windup: 50, act: 8, recover: 56, cooldown: 30, range: 42, slamRadius: 52, silenceAura: 56 }),
 } satisfies Record<string, EnemyDef>);
 
+// --- Navata Allagata: varianti ---
+const nave = (d: Omit<EnemyDef, 'nameKey' | 'sprite'>): EnemyDef => ({ ...d, nameKey: `enemy.${d.id}`, sprite: d.id });
+Object.assign(ENEMIES, {
+  goccia: nave({ id: 'goccia', ai: 'shooter', color: '#8fd6f0', hp: 20, radius: 4, speed: 44, damage: 10, poise: false, knockResist: 0, cost: 1, minDepth: 0, notes: 1, windup: 30, act: 1, recover: 22, cooldown: 110, range: 180, projSpeed: 110, keepMin: 80, keepMax: 140, projCount: 3, projSpread: 0.5 }),
+  chierico: nave({ id: 'chierico', ai: 'rusher', color: '#c8d0ff', hp: 26, radius: 5, speed: 58, damage: 12, poise: false, knockResist: 0, cost: 1, minDepth: 1, notes: 1, windup: 24, act: 12, recover: 30, cooldown: 34, range: 60, lungeSpeed: 310 }),
+  zampillo: nave({ id: 'zampillo', ai: 'slammer', color: '#5fb0d0', hp: 80, radius: 7, speed: 30, damage: 18, poise: true, knockResist: 0.5, cost: 2, minDepth: 4, notes: 2, windup: 38, act: 6, recover: 40, cooldown: 30, range: 32, slamRadius: 32, slamShots: 6 }),
+  anguilla: nave({ id: 'anguilla', ai: 'rusher', color: '#3f8fb0', hp: 36, radius: 5, speed: 50, damage: 15, poise: false, knockResist: 0.1, cost: 2, minDepth: 3, notes: 2, windup: 28, act: 28, recover: 40, cooldown: 50, range: 100, lungeSpeed: 230, bounces: 2, currentMult: 2.5 }),
+  cappellano: nave({ id: 'cappellano', ai: 'shooter', color: '#6a7ad0', hp: 50, radius: 6, speed: 30, damage: 10, poise: true, knockResist: 0.4, cost: 3, minDepth: 5, notes: 3, windup: 36, act: 1, recover: 30, cooldown: 140, range: 170, projSpeed: 85, keepMin: 70, keepMax: 130, projCount: 8, projSpread: 6.283 }),
+} satisfies Record<string, EnemyDef>);
+
+// --- Campanile Rovesciato: bronzo, pietra e orologi ---
+const bell = (d: Omit<EnemyDef, 'nameKey' | 'sprite'>): EnemyDef => ({ ...d, nameKey: `enemy.${d.id}`, sprite: d.id });
+Object.assign(ENEMIES, {
+  rintocco: bell({ id: 'rintocco', ai: 'rusher', color: '#c8a070', hp: 46, radius: 5, speed: 58, damage: 16, poise: false, knockResist: 0, cost: 1, minDepth: 0, notes: 1, windup: 26, act: 14, recover: 30, cooldown: 36, range: 66, lungeSpeed: 320 }),
+  campanella: bell({ id: 'campanella', ai: 'shooter', color: '#e8c890', hp: 34, radius: 5, speed: 44, damage: 13, poise: false, knockResist: 0, cost: 2, minDepth: 0, notes: 2, windup: 30, act: 1, recover: 22, cooldown: 100, range: 190, projSpeed: 125, keepMin: 80, keepMax: 140, projCount: 3, projSpread: 0.45 }),
+  lancetta: bell({ id: 'lancetta', ai: 'shooter', color: '#d0d0e0', hp: 28, radius: 4, speed: 50, damage: 12, poise: false, knockResist: 0, cost: 1, minDepth: 0, notes: 1, windup: 24, act: 1, recover: 18, cooldown: 70, range: 210, projSpeed: 180, keepMin: 100, keepMax: 170 }),
+  pendolo: bell({ id: 'pendolo', ai: 'rusher', color: '#a08060', hp: 50, radius: 6, speed: 46, damage: 18, poise: false, knockResist: 0.2, cost: 2, minDepth: 16, notes: 2, windup: 30, act: 30, recover: 40, cooldown: 50, range: 110, lungeSpeed: 240, bounces: 3 }),
+  batacchio: bell({ id: 'batacchio', ai: 'slammer', color: '#8a6a4a', hp: 150, radius: 9, speed: 26, damage: 24, poise: true, knockResist: 0.75, cost: 3, minDepth: 16, notes: 3, windup: 44, act: 8, recover: 50, cooldown: 36, range: 36, slamRadius: 40, slamShots: 8 }),
+  gargolla: bell({ id: 'gargolla', ai: 'rusher', color: '#7a7a80', hp: 60, radius: 6, speed: 50, damage: 18, poise: false, knockResist: 0.3, cost: 2, minDepth: 16, notes: 2, windup: 30, act: 16, recover: 36, cooldown: 44, range: 80, lungeSpeed: 300, lungeShots: 6 }),
+  carillon: bell({ id: 'carillon', ai: 'shooter', color: '#f0d8a0', hp: 54, radius: 6, speed: 30, damage: 11, poise: true, knockResist: 0.4, cost: 3, minDepth: 16, notes: 3, windup: 36, act: 1, recover: 30, cooldown: 130, range: 170, projSpeed: 90, keepMin: 70, keepMax: 130, projCount: 8, projSpread: 6.283, onBeat: true }),
+  orologiaio: bell({ id: 'orologiaio', ai: 'support', color: '#b0a0c0', hp: 40, radius: 5, speed: 46, damage: 0, poise: false, knockResist: 0, cost: 2, minDepth: 17, notes: 2, windup: 24, act: 1, recover: 24, cooldown: 190, range: 150, keepMin: 85, shieldAmount: 36, shieldRange: 150 }),
+  campanaro: bell({ id: 'campanaro', ai: 'spawner', color: '#9a7a5a', hp: 100, radius: 7, speed: 14, damage: 0, poise: true, knockResist: 0.5, cost: 3, minDepth: 17, notes: 3, windup: 40, act: 1, recover: 30, cooldown: 200, range: 0, keepMin: 90, summon: 'rintocco', summonCount: 2, maxChildren: 4 }),
+  corda: bell({ id: 'corda', ai: 'rusher', color: '#c8b080', hp: 44, radius: 5, speed: 48, damage: 17, poise: false, knockResist: 0.1, cost: 2, minDepth: 16, notes: 2, windup: 32, act: 26, recover: 40, cooldown: 50, range: 100, lungeSpeed: 250, bounces: 1 }),
+  cupola: bell({ id: 'cupola', ai: 'slammer', color: '#6a6a70', hp: 210, radius: 10, speed: 22, damage: 30, poise: true, knockResist: 0.85, cost: 4, minDepth: 18, notes: 4, windup: 50, act: 8, recover: 56, cooldown: 30, range: 42, slamRadius: 54 }),
+  bronzo: bell({ id: 'bronzo', ai: 'slammer', color: '#b08040', hp: 120, radius: 8, speed: 28, damage: 22, poise: true, knockResist: 0.7, cost: 3, minDepth: 18, notes: 3, windup: 40, act: 6, recover: 44, cooldown: 34, range: 34, slamRadius: 36, slamShots: 12, onBeat: true }),
+} satisfies Record<string, EnemyDef>);
+
 export const ENEMY_LIST: EnemyDef[] = Object.values(ENEMIES);

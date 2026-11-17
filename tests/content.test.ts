@@ -349,3 +349,98 @@ describe('Biblioteca Muta', () => {
     for (const id of [...b.rooms, b.bossRoom]) expect(ROOMS[id].silence?.length ?? 0, id).toBeGreaterThan(0);
   });
 });
+
+describe('Campanile Rovesciato e area finale', () => {
+  function bell(seed = 'CAMPANILE'): World {
+    const w = new World(seed, { mode: 'sandbox', biome: 3 });
+    w.player.invuln = 0;
+    return w;
+  }
+
+  it("un rintocco ferisce chi resta sull'anello, lo scatto lo attraversa e colpisce i nemici", async () => {
+    const { addToll } = await import('../src/game/sim/environment');
+    const hit = (dash: boolean) => {
+      const w = bell();
+      w.player.x = w.player.px = 240;
+      w.player.y = w.player.py = 200;
+      const e = createEnemy(w, ENEMIES.batacchio, 240, 100);
+      w.enemies.push(e);
+      addToll(w, 240, 138, 20);
+      const hp0 = w.player.hp;
+      for (let i = 0; i < 60; i++) {
+        w.hitstop = 0;
+        if (dash) {
+          w.player.state = 'dash';
+          w.player.invuln = 0;
+        }
+        w.step(NO_INPUT);
+        w.player.x = 240;
+        w.player.y = 200;
+      }
+      return { lost: hp0 - w.player.hp, enemyHurt: e.hp < e.maxHp };
+    };
+    const stay = hit(false);
+    const dashing = hit(true);
+    expect(stay.lost).toBeGreaterThan(0);
+    expect(dashing.lost).toBe(0);
+    expect(stay.enemyHurt).toBe(true);
+  });
+
+  it("le buche si aprono dopo l'avviso e respingono chi non scatta", async () => {
+    const { PIT_WARN } = await import('../src/game/sim/environment');
+    const w = bell('BUCHE');
+    w.player.invuln = 1e9;
+    w.pits.push({ x: 240, y: 138, r: 20, opensAt: w.tick + PIT_WARN });
+    for (let i = 0; i < PIT_WARN + 2; i++) w.step(NO_INPUT);
+    w.player.x = w.player.px = 240;
+    w.player.y = w.player.py = 140;
+    w.player.state = 'free';
+    w.step({ ...NO_INPUT, moveX: 0.01 });
+    expect(Math.hypot(w.player.x - 240, w.player.y - 138)).toBeGreaterThanOrEqual(20);
+  });
+
+  it('il conto alla rovescia: pulita in tempo dà un premio in più, scaduto suona tre rintocchi', () => {
+    const w = new World('QUADRANTE', { biome: 3 });
+    w.player.invuln = 1e9;
+    const node = w.map.nodes.find((n) => n.template === 'quadrante') ?? { ...w.map.layers[1][0], template: 'quadrante', kind: 'combat' as const };
+    w.enterNode(node);
+    expect(w.countdown).toBe(45 * 60);
+    w.countdown = 2;
+    let tolls = 0;
+    for (let i = 0; i < 140; i++) {
+      w.hitstop = 0;
+      w.step(NO_INPUT);
+      tolls += w.events.filter((e) => e.type === 'toll').length;
+      w.events.length = 0;
+    }
+    expect(tolls).toBeGreaterThanOrEqual(3);
+    const w2 = new World('QUADRANTE', { biome: 3 });
+    w2.enterNode(node);
+    w2.debugClearRoom();
+    for (let i = 0; i < 5; i++) w2.step(NO_INPUT);
+    expect(w2.offerLog).toContain('countdown');
+  });
+
+  it('il Silenzio ha tre fasi e chiude la run', () => {
+    const w = new World('FINALE', { biome: 4 });
+    const boss = w.map.layers[w.map.layers.length - 1][0];
+    expect(boss.boss).toBe('silenzio');
+    w.enterNode(boss);
+    const e = w.enemies.find((x) => x.boss)!;
+    expect(e.boss!.id).toBe('silenzio');
+    hitEnemy(w, e, { amount: e.maxHp * 2, src: -1, dx: 0, dy: 0, knock: 0, hitstop: 0, heavy: false, combo: 0, kind: 'effect', depth: 9 });
+    for (let i = 0; i < 200; i++) w.step(NO_INPUT);
+    expect(w.phase).toBe('victory');
+  });
+
+  it('ogni bioma ha 12 nemici, 3 boss e 2 mini-boss; il finale ha il suo boss', async () => {
+    const { BIOMES } = await import('../src/data/biomes');
+    for (const b of BIOMES.filter((x) => !x.final)) {
+      expect(b.enemies.length, b.id).toBe(12);
+      expect(b.bosses.length, b.id).toBe(3);
+      expect(b.minibosses.length, b.id).toBe(2);
+    }
+    const all = new Set(BIOMES.filter((x) => !x.final).flatMap((b) => b.enemies));
+    expect(all.size).toBe(48);
+  });
+});

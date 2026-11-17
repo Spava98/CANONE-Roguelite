@@ -1,3 +1,4 @@
+import { pushOutOfPits } from './environment';
 import type { World } from './world';
 import type { Enemy, Projectile } from './types';
 import { ARENA, PLAYER_R } from './types';
@@ -13,6 +14,7 @@ import { addHazard } from './environment';
 
 /** Tiene un cerchio dentro l'arena e fuori dagli ostacoli. */
 export function collideArena(w: World, o: { x: number; y: number }, r: number): void {
+  if (w.pits.length > 0) pushOutOfPits(w, o, r);
   o.x = clamp(o.x, ARENA.x0 + r, ARENA.x1 - r);
   o.y = clamp(o.y, ARENA.y0 + r, ARENA.y1 - r);
   for (const ob of w.obstacles) {

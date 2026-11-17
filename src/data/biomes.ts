@@ -1,4 +1,4 @@
-import { COMBAT_ROOMS, CANNETO_ROOMS, BIBLIOTECA_ROOMS } from './rooms';
+import { COMBAT_ROOMS, CANNETO_ROOMS, BIBLIOTECA_ROOMS, CAMPANILE_ROOMS } from './rooms';
 
 export type BiomeId = 'navata' | 'canneto' | 'biblioteca' | 'campanile' | 'silenzio';
 
@@ -41,13 +41,16 @@ export interface BiomeDef {
   final?: boolean;
 }
 
-const NAVATA_ENEMIES = ['sordina', 'stonatore', 'basso', 'corista', 'annegato', 'mantice', 'risacca'];
+const NAVATA_ENEMIES = ['sordina', 'stonatore', 'basso', 'corista', 'annegato', 'mantice', 'risacca', 'goccia', 'chierico', 'zampillo', 'anguilla', 'cappellano'];
+const CAMPANILE_ENEMIES = ['rintocco', 'campanella', 'lancetta', 'pendolo', 'batacchio', 'gargolla', 'carillon', 'orologiaio', 'campanaro', 'corda', 'cupola', 'bronzo'];
+/** L'area finale pesca dal meglio di ogni bioma. */
+const FINALE_ENEMIES = ['risacca', 'basso', 'tuba', 'cimbasso', 'copista', 'censore', 'gargolla', 'bronzo', 'carillon'];
 const BIBLIOTECA_ENEMIES = ['tarlo', 'pagina', 'copista', 'inchiostro', 'tomo', 'segnalibro', 'ceralacca', 'lettore', 'bibliotecaria', 'zittitore', 'archivista', 'censore'];
 const CANNETO_ENEMIES = ['tromba', 'cornetta', 'ottavino', 'flicorno', 'piatti', 'sassofono', 'tuba', 'trombone', 'fagotto', 'leggio', 'bombarda', 'cimbasso'];
 
 export const BIOMES: BiomeDef[] = [
   {
-    id: 'navata', index: 0, rooms: COMBAT_ROOMS, enemies: NAVATA_ENEMIES, bosses: ['organaro'], minibosses: ['sagrestano', 'cantoria'], roomsMin: 8, roomsMax: 9, bossRoom: 'boss',
+    id: 'navata', index: 0, rooms: COMBAT_ROOMS, enemies: NAVATA_ENEMIES, bosses: ['organaro', 'acquasantiera', 'corale'], minibosses: ['sagrestano', 'cantoria'], roomsMin: 8, roomsMax: 9, bossRoom: 'boss',
     palette: {
       bg: '#0d1122', brick: '#080b17', tiles: ['#172039', '#19233f', '#151d35', '#1b2644'], grid: '#0f1529',
       speck: ['#24305a', '#111830'], crack: '#0b1021', wall: '#1c2547', wallTop: '#34448a', border: '#2a366a',
@@ -74,7 +77,7 @@ export const BIOMES: BiomeDef[] = [
     },
   },
   {
-    id: 'campanile', index: 3, rooms: COMBAT_ROOMS, enemies: NAVATA_ENEMIES, bosses: ['organaro'], minibosses: ['sagrestano', 'cantoria'], roomsMin: 8, roomsMax: 9, bossRoom: 'boss',
+    id: 'campanile', index: 3, rooms: CAMPANILE_ROOMS, enemies: CAMPANILE_ENEMIES, bosses: ['campanone', 'orologio', 'scampanio'], minibosses: ['contrappeso', 'carillonista'], roomsMin: 8, roomsMax: 9, bossRoom: 'boss_campanile',
     palette: {
       bg: '#121010', brick: '#0a0909', tiles: ['#22201f', '#262322', '#1e1c1b', '#2a2725'], grid: '#191716',
       speck: ['#3e3a37', '#141211'], crack: '#0e0c0c', wall: '#33302d', wallTop: '#7a6f66', border: '#4a4440',
@@ -83,7 +86,7 @@ export const BIOMES: BiomeDef[] = [
     },
   },
   {
-    id: 'silenzio', index: 4, rooms: COMBAT_ROOMS, enemies: NAVATA_ENEMIES, bosses: ['organaro'], minibosses: [], roomsMin: 2, roomsMax: 2, bossRoom: 'boss', final: true,
+    id: 'silenzio', index: 4, rooms: ['soglia'], enemies: FINALE_ENEMIES, bosses: ['silenzio'], minibosses: [], roomsMin: 2, roomsMax: 2, bossRoom: 'boss_silenzio', final: true,
     palette: {
       bg: '#060609', brick: '#030305', tiles: ['#0d0d12', '#101016', '#0b0b0f', '#121219'], grid: '#0a0a0e',
       speck: ['#2a2a36', '#08080b'], crack: '#050507', wall: '#14141c', wallTop: '#5a5a70', border: '#22222c',

@@ -1,5 +1,5 @@
 import { ap } from './sim/boss';
-import { organWarn } from './sim/environment';
+import { PIT_WARN, chimeWarn, organWarn } from './sim/environment';
 import { Renderer, VIEW_H, VIEW_W, makeCanvas } from '../engine/renderer';
 import { buildSprite, tinted, type Sprite } from '../engine/sprites';
 import { drawText, drawTextShadow } from '../engine/font';
@@ -71,6 +71,28 @@ function buildPillar(stone: readonly string[]): HTMLCanvasElement {
   g.fillRect(2, 2, 20, 1);
   g.fillStyle = dark;
   g.fillRect(2, 30, 20, 5);
+  return cv;
+}
+
+/** Campana del Campanile, appesa a una trave. */
+function buildChime(): HTMLCanvasElement {
+  const cv = makeCanvas(22, 26);
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#3a2a18';
+  g.fillRect(2, 0, 18, 3);
+  g.fillStyle = '#1a1008';
+  g.fillRect(10, 3, 2, 3);
+  const rows = [6, 8, 10, 12, 12, 14, 14, 16, 16, 18, 18, 20];
+  rows.forEach((wdt, i) => {
+    g.fillStyle = '#1a1008';
+    g.fillRect(11 - wdt / 2 - 1, 6 + i, wdt + 2, 1);
+    g.fillStyle = i > 9 ? '#8a6a40' : '#c8a070';
+    g.fillRect(11 - wdt / 2, 6 + i, wdt, 1);
+    g.fillStyle = '#f0d8a0';
+    g.fillRect(11 - wdt / 2 + 1, 6 + i, 1, 1);
+  });
+  g.fillStyle = '#1a1008';
+  g.fillRect(9, 18, 4, 4);
   return cv;
 }
 
@@ -242,6 +264,7 @@ export class GameView {
   private floorKey = '';
   private pillars = new Map<string, HTMLCanvasElement>();
   private organ = buildOrgan();
+  private chime = buildChime();
   private vignette = buildVignette();
   private glowWarm = makeGlow(120, 'rgba(255,220,150,0.22)');
   private glowShot = makeGlow(16, 'rgba(255,70,110,0.75)');
@@ -325,6 +348,7 @@ export class GameView {
     c.translate(sx, sy);
     c.drawImage(this.floor, 0, 0);
     this.drawSilences(c, w);
+    this.drawPitsAndTolls(c, w);
     this.drawWater(c, w);
     this.drawDoors(c, w);
     this.drawGround(c, w, fx, alpha);
@@ -620,6 +644,66 @@ export class GameView {
     c.moveTo(px + 6, py + 5);
     c.ellipse(px, py + 5, 6, 2.5, 0, 0, TAU);
     c.fill();
+  }
+
+  /** Campana: oscilla e si illumina nel battito prima del rintocco. */
+  private drawChime(c: CanvasRenderingContext2D, w: World, idx: number): void {
+    const ch = w.chimes[idx];
+    if (!ch) return;
+    const k = w.cleared ? 0 : chimeWarn(w, ch);
+    const sway = Math.round(Math.sin(w.tick * 0.5) * 2 * k);
+    c.drawImage(this.chime, Math.round(ch.x - 11 + sway), Math.round(ch.y - 18));
+    if (k <= 0) return;
+    c.strokeStyle = `rgba(240,216,160,${0.15 + 0.5 * k})`;
+    c.lineWidth = 1;
+    c.beginPath();
+    c.arc(ch.x, ch.y, 10 + 8 * k, 0, TAU);
+    c.stroke();
+  }
+
+  /** Buche (crepe di avviso, poi il vuoto) e anelli d'urto dei rintocchi. */
+  private drawPitsAndTolls(c: CanvasRenderingContext2D, w: World): void {
+    for (const pt of w.pits) {
+      const left = pt.opensAt - w.tick;
+      if (left > PIT_WARN) continue;
+      if (left > 0) {
+        const k = 1 - left / PIT_WARN;
+        c.strokeStyle = `rgba(20,14,10,${0.3 + 0.6 * k})`;
+        c.lineWidth = 1;
+        c.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * TAU + pt.x;
+          c.moveTo(pt.x, pt.y);
+          c.lineTo(pt.x + Math.cos(a) * pt.r * k, pt.y + Math.sin(a) * pt.r * k);
+        }
+        c.stroke();
+        c.strokeStyle = `rgba(255,140,90,${0.2 + 0.4 * k})`;
+        c.beginPath();
+        c.arc(pt.x, pt.y, pt.r, 0, TAU);
+        c.stroke();
+      } else {
+        c.fillStyle = '#020204';
+        c.beginPath();
+        c.ellipse(pt.x, pt.y, pt.r, pt.r * 0.8, 0, 0, TAU);
+        c.fill();
+        c.strokeStyle = '#4a4440';
+        c.lineWidth = 2;
+        c.stroke();
+      }
+    }
+    c.lineWidth = 1;
+    for (const r of w.tolls) {
+      if (r.r >= r.max) continue;
+      const a = 1 - r.r / r.max;
+      c.strokeStyle = `rgba(240,200,140,${0.25 + 0.55 * a})`;
+      c.lineWidth = r.width * 0.6;
+      c.beginPath();
+      c.arc(r.x, r.y, r.r, 0, TAU);
+      c.stroke();
+      c.strokeStyle = `rgba(255,255,230,${0.4 * a})`;
+      c.lineWidth = 1;
+      c.stroke();
+    }
   }
 
   /** Zone di silenzio: macchie scure con bordo tratteggiato; le intermittenti spente restano solo come contorno. */
@@ -1174,6 +1258,10 @@ export class GameView {
           this.drawOrgan(c, w, ob.organ);
           continue;
         }
+        if (ob.chime !== undefined) {
+          this.drawChime(c, w, ob.chime);
+          continue;
+        }
         const s = ob.r / 9;
         const pw = Math.round(24 * s);
         const ph = Math.round(36 * s);
@@ -1421,6 +1509,10 @@ export class GameView {
     drawTextShadow(c, `${t(`hud.biome.${w.biome.id}`)}  ${t('hud.room')} ${w.node.layer + 1}/${w.totalRooms}`, VIEW_W - 8, 4, '#f1e6c0', 1, 2);
     drawTextShadow(c, `${t('hud.kills')} ${w.kills}`, VIEW_W - 8, 12, '#8c95bd', 1, 2);
     drawTextShadow(c, `${t('hud.chords')} ${w.chords}`, VIEW_W - 8, 20, '#ffcf5c', 1, 2);
+    if (w.countdown > 0 && !w.cleared) {
+      const secs = Math.ceil(w.countdown / 60);
+      drawTextShadow(c, `${t('hud.countdown')} ${secs}`, VIEW_W / 2, 18, secs <= 10 ? '#ff5a7a' : '#f1e6c0', 2, 1);
+    }
 
     // Barra del boss.
     const boss = w.boss;

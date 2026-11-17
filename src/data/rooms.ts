@@ -25,6 +25,12 @@ export interface RoomTemplate {
    * Dentro una zona attiva le Voci tacciono e non nascono Accordi.
    */
   silence?: [number, number, number, number, number][];
+  /** Campane (Campanile Rovesciato): x, y, ogni quanti battiti rintoccano, sfasamento. Il rintocco è un anello d'urto. */
+  chimes?: [number, number, number, number][];
+  /** Buche che si aprono nel pavimento durante lo scontro. */
+  crumble?: number;
+  /** Stanza a conto alla rovescia (secondi): pulita in tempo dà una ricompensa in più. */
+  countdown?: number;
 }
 
 export type OrganPattern = 'croce' | 'anello' | 'mira' | 'ventaglio';
@@ -152,10 +158,28 @@ const BIBLIOTECA_LIST: RoomTemplate[] = [
 
 export const BIBLIOTECA_ROOMS = BIBLIOTECA_LIST.filter((r) => r.id !== 'boss_biblioteca').map((r) => r.id);
 
+/** Stanze del Campanile Rovesciato: rintocchi, pavimento che crolla, conto alla rovescia. */
+const CAMPANILE_LIST: RoomTemplate[] = [
+  { id: 'campanile', pillars: [[130, 100, 8], [350, 100, 8], [130, 190, 8], [350, 190, 8]], pools: [], currents: [], chimes: [[240, 76, 8, 0]], reward: [240, 190] },
+  { id: 'cella', pillars: [[240, 150, 9]], pools: [], currents: [], chimes: [[120, 80, 4, 0], [360, 200, 4, 2]], reward: [240, 200] },
+  { id: 'scala', pillars: [[140, 100, 8], [340, 180, 8]], pools: [], currents: [], crumble: 4 },
+  { id: 'quadrante', pillars: [[150, 90, 7], [330, 90, 7], [150, 190, 7], [330, 190, 7]], pools: [], currents: [], chimes: [[240, 138, 8, 0]], countdown: 45, reward: [240, 200] },
+  { id: 'loggia', pillars: [[100, 138, 8], [380, 138, 8]], pools: [], currents: [], crumble: 6, chimes: [[240, 70, 8, 4]] },
+  { id: 'cuspide', pillars: [[240, 90, 9]], pools: [], currents: [], crumble: 3, countdown: 40 },
+  { id: 'ingranaggi', pillars: [[240, 80, 7], [240, 200, 7]], pools: [], currents: [], chimes: [[100, 138, 4, 0], [380, 138, 4, 2]], countdown: 50 },
+  { id: 'castello', pillars: [[110, 80, 8], [370, 80, 8], [110, 200, 8], [370, 200, 8], [240, 138, 8]], pools: [], currents: [], crumble: 5, reward: [240, 190] },
+  { id: 'boss_campanile', pillars: [], pools: [], currents: [], chimes: [[90, 60, 8, 0], [390, 60, 8, 4]] },
+  // Area finale: la soglia unisce le meccaniche dei quattro biomi.
+  { id: 'soglia', pillars: [[120, 138, 8], [360, 138, 8]], pools: [[240, 210, 50, 12]], currents: [], organs: [[240, 80, 'croce', 4, 0]], silence: [[240, 190, 36, 4, 0]], chimes: [[240, 138, 8, 2]] },
+  { id: 'boss_silenzio', pillars: [], pools: [], currents: [] },
+];
+
+export const CAMPANILE_ROOMS = CAMPANILE_LIST.filter((r) => !['boss_campanile', 'soglia', 'boss_silenzio'].includes(r.id)).map((r) => r.id);
+
 /** Template di combattimento del Canneto (la stanza del boss è a parte). */
 export const CANNETO_ROOMS = CANNETO_LIST.filter((r) => r.id !== 'boss_canneto').map((r) => r.id);
 
-export const ROOMS: Record<string, RoomTemplate> = Object.fromEntries([...ROOM_LIST, ...CANNETO_LIST, ...BIBLIOTECA_LIST].map((r) => [r.id, r]));
+export const ROOMS: Record<string, RoomTemplate> = Object.fromEntries([...ROOM_LIST, ...CANNETO_LIST, ...BIBLIOTECA_LIST, ...CAMPANILE_LIST].map((r) => [r.id, r]));
 
 /** Template estratti per le stanze di combattimento. */
 export const COMBAT_ROOMS = ['navata', 'chiostro', 'corrente', 'gorgo', 'colonnato', 'canale', 'risacca', 'cripta', 'allagata', 'altare', 'diagonale', 'aperta'];

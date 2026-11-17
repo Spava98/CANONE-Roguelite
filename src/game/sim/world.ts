@@ -25,10 +25,10 @@ import { createWeaponState } from '../weapons';
 import { createEnemy, updateEnemies } from './enemies';
 import { createPlayer, updatePlayer } from './player';
 import { applyStatus, tickStatuses } from './status';
-import { clearHazards, clearWaves, currentAt, organEnemyDamage, primeOrgans, updateDelayed, updateHazards, updateOrgans, updateWaves } from './environment';
+import { clearHazards, clearWaves, currentAt, organEnemyDamage, primeOrgans, primeChimes, updateChimes, updatePits, schedulePits, addToll, tollDamage, updateDelayed, updateHazards, updateOrgans, updateWaves } from './environment';
 import { createBossState } from './boss';
 import {
-  ARENA, CENTER, ENTRY, MAX_VOICES, PLAYER_R, type Organ, type Silence,
+  ARENA, CENTER, ENTRY, MAX_VOICES, PLAYER_R, type Organ, type Silence, type Chime, type Toll, type Pit,
   type Bell, type Choice, type Crack, type Current, type Zone, type Delayed, type Door, type Enemy, type Fountain, type Hazard, type InputFrame,
   type Obstacle, type OwnedBoon, type Pedestal, type PendingSpawn, type Pickup, type Player, type Pool,
   type Projectile, type SimEvent, type Wave,
@@ -80,6 +80,16 @@ export class World {
   obstacles: Obstacle[] = [];
   organs: Organ[] = [];
   silences: Silence[] = [];
+  chimes: Chime[] = [];
+  tolls: Toll[] = [];
+  pits: Pit[] = [];
+  /** Conto alla rovescia della stanza (tick rimasti, 0 = nessuno) e durata totale. */
+  countdown = 0;
+  countdownMax = 0;
+  /** Rintocchi programmati (scadenza del conto alla rovescia). */
+  delayedTolls: number[] = [];
+  private layoutCrumble = 0;
+  private layoutCountdown = 0;
   pools: Pool[] = [];
   currents: Current[] = [];
   doors: Door[] = [];
@@ -342,6 +352,13 @@ export class World {
     }
     updateDelayed(this);
     updateOrgans(this);
+    updateChimes(this);
+    updatePits(this);
+    this.updateCountdown();
+    if (this.delayedTolls.length > 0 && this.delayedTolls[0] <= this.tick) {
+      this.delayedTolls.shift();
+      addToll(this, CENTER.x, CENTER.y, tollDamage(this));
+    }
     this.updateZones();
     if (this.flags.has('poolHeal') && this.tick % 60 === 0 && this.inPool(p.x, p.y)) healPlayer(this, 1);
     this.updateSpawns();
@@ -385,6 +402,13 @@ export class World {
     this.obstacles = l.obstacles;
     this.organs = l.organs;
     this.silences = l.silences;
+    this.chimes = l.chimes;
+    this.tolls = [];
+    this.pits = [];
+    this.delayedTolls = [];
+    primeChimes(this);
+    this.layoutCrumble = l.crumble;
+    this.layoutCountdown = l.countdown;
     primeOrgans(this);
     this.pools = l.pools;
     this.currents = l.currents;
@@ -456,6 +480,7 @@ export class World {
     this.doors = next ? next.map((n, i) => ({ x: CENTER.x + (i - (next.length - 1) / 2) * 80, nodeId: n.id })) : [];
 
     this.cleared = false;
+    this.countdown = this.countdownMax = 0;
     this.roomWaves = [];
     this.roomWaveIdx = 0;
     this.roomWaveTimer = 0;
@@ -466,6 +491,8 @@ export class World {
     switch (node.kind) {
       case 'start':
       case 'combat':
+        if (this.layoutCrumble > 0) schedulePits(this, this.layoutCrumble, 240, 200);
+        if (this.layoutCountdown > 0 && node.kind === 'combat') this.countdown = this.countdownMax = this.layoutCountdown * 60;
         this.roomWaves = planEnemyWaves(this.depth, this.roomRng, node.elite, this.biome.enemies);
         if (node.secretId >= 0) {
           const side = this.roomRng.chance(0.5) ? -1 : 1;
@@ -564,7 +591,25 @@ export class World {
     if (alive === 0 && this.spawns.length === 0) this.clearRoom();
   }
 
+  /** Stanze a conto alla rovescia: allo scadere tre rintocchi dal centro e niente premio in più. */
+  private updateCountdown(): void {
+    if (this.countdown <= 0 || this.cleared || this.phase !== 'room') return;
+    if (--this.countdown > 0) return;
+    this.emit({ type: 'countdown', win: false });
+    for (let i = 0; i < 3; i++) this.delayedTolls.push(this.tick + i * 40);
+  }
+
   private clearRoom(): void {
+    if (this.countdown > 0) {
+      // Pulita in tempo: un mucchio di Note in più accanto alla ricompensa.
+      const first = this.rewardPos;
+      this.rewardPos = this.freeSpot(first.x - 34, first.y);
+      this.addPickup('pile', Math.round((ECONOMY.rewardNotesBase + ECONOMY.rewardNotesPerLayer * this.depth) * 1.5));
+      this.rewardPos = first;
+      this.offerLog.push('countdown');
+      this.emit({ type: 'countdown', win: true });
+    }
+    this.countdown = 0;
     this.cleared = true;
     this.roomsCleared++;
     clearHazards(this);
