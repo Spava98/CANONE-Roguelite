@@ -444,6 +444,30 @@ Object.assign(BOSSES, {
       rintocco: { verb: 'toll', windup: 40, count: 2, gap: 30, speed: 105, damage: 18 },
     },
   },
+  // --- La Prima Voce: il finale vero, dopo il Silenzio. Combatte come te: scatti, eco, canone ---
+  prima_voce: {
+    id: 'prima_voce', nameKey: 'boss.prima_voce', hudKey: 'hud.boss.prima_voce', biome: 'silenzio',
+    enemy: bossEnemy('prima_voce', '#ffcf5c', 15000, 11, 34),
+    move: 'chase',
+    summons: ['copista', 'tromba'],
+    transition: 140,
+    phases: [
+      { at: 1, attacks: ['scatto', 'strofa', 'ritornello'], idle: 52 },
+      { at: 0.66, attacks: ['scatto2', 'strofa2', 'canone', 'ritornello'], idle: 40, enter: ['summon'], bannerKey: 'banner.primavoce2' },
+      { at: 0.33, attacks: ['scatto2', 'canone2', 'coda', 'strofa2', 'pausa'], idle: 30, enter: ['silence', 'crumble'], bannerKey: 'banner.primavoce3' },
+    ],
+    attacks: {
+      scatto: { verb: 'charge', windup: 32, speed: 300, damage: 20, count: 2, gap: 24, ticks: 30 },
+      scatto2: { verb: 'charge', windup: 28, speed: 320, damage: 20, count: 3, gap: 22, ticks: 30 },
+      strofa: { verb: 'fan', windup: 30, volleys: 4, bullets: 5, spread: 0.7, speed: 135, gap: 12, damage: 13 },
+      strofa2: { verb: 'fan', windup: 28, volleys: 6, bullets: 7, spread: 0.9, speed: 140, gap: 10, damage: 13 },
+      ritornello: { verb: 'ring', windup: 40, ring: 20, rings: 2, ringGap: 18, speed: 92, radius: 40, damage: 20, bulletDamage: 11 },
+      canone: { verb: 'spiral', windup: 30, duration: 160, every: 4, speed: 110, step: 0.3, damage: 12, arms: 2 },
+      canone2: { verb: 'spiral', windup: 28, duration: 170, every: 4, speed: 115, step: 0.3, damage: 12, arms: 4 },
+      coda: { verb: 'leap', windup: 44, radius: 36, damage: 26, ring: 20, speed: 100, bulletDamage: 12 },
+      pausa: { verb: 'hush', windup: 36, radius: 46, duration: 300, count: 3 },
+    },
+  },
   // --- Il Silenzio: il boss finale, tre fasi che riprendono i quattro biomi ---
   silenzio: {
     id: 'silenzio', nameKey: 'boss.silenzio', hudKey: 'hud.boss.silenzio', biome: 'silenzio',

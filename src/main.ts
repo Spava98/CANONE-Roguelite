@@ -86,7 +86,7 @@ let world = new World(seed, { voices: voiceCount, weapon: weaponId });
 let fx = new Fx();
 
 /** `title`: menu principale e sue schermate; `setup`: scelta dello Strumento (ed eventuale seed) prima della run. */
-type Mode = 'title' | 'setup' | 'heat' | 'hub' | 'talk' | 'organ' | 'codex' | 'play' | 'pause' | 'encore' | 'summary';
+type Mode = 'title' | 'setup' | 'heat' | 'hub' | 'talk' | 'organ' | 'codex' | 'play' | 'pause' | 'encore' | 'epilogue' | 'summary';
 let mode: Mode = 'title';
 /** Schermata del menu aperta. */
 type Screen = 'main' | 'options' | 'save' | 'controls' | 'challenges';
@@ -699,6 +699,29 @@ function challengeDesc(c: Challenge): string {
   return `<b style="color:${MUTATOR_BY_ID[m]?.color ?? '#fff'}">${t(`mutator.${m}.name`)}</b>: ${t(`mutator.${m}.desc`)}<br>${setup}<br>${t('chal.weekly.best', { best: rec ? rec.best : '—' })}`;
 }
 
+/** Finale vero: una vittoria con ciascuno dei quattro Strumenti. */
+const trueFinalReady = (): boolean => WEAPON_IDS.every((w) => profile.heatBest[w] !== undefined);
+
+/** Epiloghi da mostrare prima del riepilogo: [finale, riga]. */
+const EPILOGUE_LINES: Record<string, number> = { primo: 3, vero: 4, alto: 2 };
+let epilogue: { id: string; line: number }[] = [];
+
+function showEpilogue(): void {
+  const cur = epilogue[0];
+  if (!cur) {
+    mode = 'summary';
+    showSummary();
+    return;
+  }
+  ui.showEpilogue(t(`epilogue.${cur.id}.title`), t(`epilogue.${cur.id}.${cur.line}`), nextEpilogue);
+}
+
+function nextEpilogue(): void {
+  epilogue.shift();
+  input.clearEdges();
+  showEpilogue();
+}
+
 /** Sfida in corso (null: run normale o da codice). */
 let runChallenge: Challenge | null = null;
 
@@ -714,7 +737,10 @@ function launch(cfg: RunConfig, ranked: boolean, challenge: Challenge | null = n
   runChallenge = challenge;
   seed = cfg.seed;
   weaponId = cfg.weapon;
-  world = new World(cfg.seed, { weapon: cfg.weapon, unlocks: cfg.pool, character: cfg.character, arrangement: cfg.arrangement, heat: cfg.heat, rules: mutatorRules(cfg.mutator) });
+  world = new World(cfg.seed, {
+    weapon: cfg.weapon, unlocks: cfg.pool, character: cfg.character, arrangement: cfg.arrangement, heat: cfg.heat, rules: mutatorRules(cfg.mutator),
+    trueFinal: ranked && !challenge && trueFinalReady(),
+  });
   fx = new Fx();
   history.replaceState(null, '', `?arma=${cfg.weapon}`);
   input.clearEdges();
@@ -765,7 +791,11 @@ function endRun(o: 'victory' | 'dead' | 'abandon'): void {
   lastEchi = r.echi;
   lastUnlock = d.unlocked;
   saveProfile(profile);
-  showSummary();
+  epilogue = r.endings.flatMap((id) => Array.from({ length: EPILOGUE_LINES[id] ?? 0 }, (_, i) => ({ id, line: i + 1 })));
+  if (epilogue.length > 0) {
+    mode = 'epilogue';
+    showEpilogue();
+  } else showSummary();
 }
 let lastHeatRecord = false;
 let lastChallenge: { kind: 'daily' | 'weekly'; score: number; official: boolean; best: { score: number; best: number }; code: string } | null = null;
@@ -811,6 +841,7 @@ function refreshOverlay(): void {
   else if (mode === 'summary') showSummary();
   else if (mode === 'heat') showHeat();
   else if (mode === 'encore') showEncore(ui.selected);
+  else if (mode === 'epilogue') showEpilogue();
   else if (mode === 'codex') showCodex();
   else if (mode === 'organ') showOrgan(ui.selected);
   else if (ui.view === 'choice') ui.showChoice(world, pick);
@@ -917,6 +948,11 @@ window.addEventListener('keydown', (e) => {
         showCodex();
       }
     }
+    e.preventDefault();
+    return;
+  }
+  if (mode === 'epilogue') {
+    if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE' || e.code === 'Escape') nextEpilogue();
     e.preventDefault();
     return;
   }
@@ -1052,6 +1088,8 @@ function handlePad(): void {
     if (has(PAD.LB)) switchCodexCat(-1);
     if (has(PAD.RB)) switchCodexCat(1);
     if (has(PAD.B)) closeCodex();
+  } else if (mode === 'epilogue') {
+    if (has(PAD.A) || has(PAD.B) || has(PAD.START)) nextEpilogue();
   } else if (mode === 'encore') {
     if (has(PAD.UP)) ui.highlightMenu(ui.selected - 1);
     if (has(PAD.DOWN)) ui.highlightMenu(ui.selected + 1);

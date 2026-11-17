@@ -22,4 +22,6 @@ export const LORE: LoreDef[] = [
   { id: 'soglia', when: { seenBiome: 'silenzio' } },
   { id: 'silenzio', when: { minWins: 1 } },
   { id: 'corifea', when: { minWins: 3 } },
+  { id: 'quattro', when: { bossKilled: 'silenzio', minWins: 2 } },
+  { id: 'prima_voce', when: { bossKilled: 'prima_voce' } },
 ];

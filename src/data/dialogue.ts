@@ -138,6 +138,14 @@ export const CONVERSATIONS: Conversation[] = [
   { id: 'archivista_idle', npc: 'archivista', lines: 1, priority: 0 },
   { id: 'campanara_idle', npc: 'campanara', lines: 1, priority: 0 },
   { id: 'eco_idle', npc: 'eco', lines: 1, priority: 0 },
+  // ---- Endgame (M5): Contrappunto, sfide, endless, finale vero ----
+  { id: 'custode_contrappunto', npc: 'custode', lines: 2, priority: 45, once: true, when: { minWins: 1 } },
+  { id: 'campanara_dacapo', npc: 'campanara', lines: 2, priority: 40, once: true, when: { minWins: 1 } },
+  { id: 'liutaio_sfide', npc: 'liutaio', lines: 2, priority: 30, once: true, when: { minRuns: 3 } },
+  { id: 'maestro_quattro', npc: 'maestro', lines: 2, priority: 60, once: true, when: { bossKilled: 'silenzio' } },
+  { id: 'eco_prima', npc: 'eco', lines: 3, priority: 90, once: true, when: { bossKilled: 'prima_voce' } },
+  { id: 'maestro_prima', npc: 'maestro', lines: 2, priority: 90, once: true, when: { bossKilled: 'prima_voce' } },
+  { id: 'archivista_prima', npc: 'archivista', lines: 2, priority: 80, once: true, when: { bossKilled: 'prima_voce' } },
 ];
 
 export const CONVERSATION_BY_ID: Record<string, Conversation> = Object.fromEntries(CONVERSATIONS.map((c) => [c.id, c]));

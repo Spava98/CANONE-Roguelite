@@ -63,6 +63,8 @@ export interface WorldOptions {
   heat?: Heat;
   /** Regole di partenza (mutatori); il Contrappunto si somma sopra. */
   rules?: RunRules;
+  /** Finale vero: dopo il Silenzio arriva la Prima Voce. */
+  trueFinal?: boolean;
 }
 
 /**
@@ -200,6 +202,10 @@ export class World {
   /** Endless: giri completati dopo il Silenzio e tick della prima vittoria. */
   loop = 0;
   firstWinTicks: number | null = null;
+  /** Finale vero: la Prima Voce arriva dopo il Silenzio; `trueEnding` se è stata battuta. */
+  trueFinal = false;
+  trueEnding = false;
+  private finalTimer = 0;
 
   constructor(seed: string, opts: WorldOptions = {}) {
     this.seed = seed;
@@ -217,6 +223,7 @@ export class World {
     this.heat = clampHeat(opts.heat ?? {});
     this.heatLevel = this.chosenHeatLevel = heatLevel(this.heat);
     this.startRules = opts.rules ?? baseRules();
+    this.trueFinal = !!opts.trueFinal;
     this.rules = sanitizeRules(applyHeat(this.startRules, this.heat));
     this.biomeIndex = Math.max(0, Math.min(BIOMES.length - 1, opts.biome ?? 0));
     this.map = generateMap(seed, BIOMES[this.biomeIndex]);
@@ -297,6 +304,7 @@ export class World {
       killedBy: outcome === 'dead' ? this.lastDamageBy : null,
       enemies: [...this.seenEnemies], relics: this.relics.slice(), boons: [...this.boonsTaken], events: [...this.seenEvents],
       heat: this.chosenHeatLevel,
+      trueEnding: this.trueEnding,
     };
   }
 
@@ -497,6 +505,13 @@ export class World {
       this.checkDoors();
     }
     if (this.biomeTimer > 0 && --this.biomeTimer === 0 && this.phase === 'room') this.advanceBiome();
+    if (this.finalTimer > 0 && --this.finalTimer === 0 && this.phase === 'room') {
+      // Il Silenzio tace, e da dentro il silenzio risponde la prima nota.
+      this.cleared = false;
+      this.offerLog.push('prima_voce');
+      this.spawnBoss('prima_voce');
+      if (this.boss) this.emit({ type: 'bossPhase', phase: 0, x: this.boss.x, y: this.boss.y, banner: 'banner.primavoce' });
+    }
     if (this.victoryTimer > 0 && --this.victoryTimer === 0 && this.phase === 'room') {
       if (this.firstWinTicks === null) this.firstWinTicks = this.tick;
       this.phase = 'victory';
@@ -1090,8 +1105,13 @@ export class World {
     this.waveEvery = 0;
     this.cleared = true;
     this.roomsCleared++;
-    if (this.biome.final) this.victoryTimer = 110;
-    else this.biomeTimer = 150;
+    if (this.biome.final) {
+      if (boss.boss?.id === 'silenzio' && this.trueFinal && this.loop === 0) this.finalTimer = 170;
+      else {
+        if (boss.boss?.id === 'prima_voce') this.trueEnding = true;
+        this.victoryTimer = 110;
+      }
+    } else this.biomeTimer = 150;
   }
 
   /** Una reliquia unica non ancora posseduta (dallo stream del bottino). */

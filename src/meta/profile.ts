@@ -9,6 +9,8 @@ import { challengeScore } from './challenges';
  */
 
 export const PROFILE_VERSION = 3;
+/** Contrappunto minimo per l'epilogo "alto". */
+export const TRUE_HIGH_HEAT = 32;
 const STORAGE_KEY = 'canone.profile';
 const LEGACY_WEAPON_KEY = 'canone.arma';
 const EXPORT_PREFIX = 'CANONE';
@@ -85,6 +87,8 @@ export interface Profile {
   heatBest: Record<string, number>;
   /** Giro più alto raggiunto nell'endless. */
   bestLoop: number;
+  /** Finali visti: `primo` (prima vittoria), `vero` (la Prima Voce), `alto` (vittoria con Contrappunto ≥ 32). */
+  endings: string[];
   /** Sfide giocate, per id (`D20261117`, `W2026W47`). */
   challenges: { daily: Record<string, ChallengeRecord>; weekly: Record<string, ChallengeRecord> };
 }
@@ -97,7 +101,7 @@ export function newProfile(now = 0): Profile {
     unlocks: [], debut: 0, seen: emptySeen(), killedBy: {}, bossKills: {}, weaponRuns: {}, characterRuns: {},
     dialogue: { seen: [], flags: [] }, settings: { lang: 'it', volume: 0.7, muted: false, shake: 1 },
     last: { character: 'corifea', weapon: 'diapason', arrangement: '' }, history: [], heat: {}, heatBest: {},
-    challenges: { daily: {}, weekly: {} }, bestLoop: 0,
+    challenges: { daily: {}, weekly: {} }, bestLoop: 0, endings: [],
   };
 }
 
@@ -146,6 +150,7 @@ export function migrate(raw: unknown): Profile {
     if (typeof out[k] !== 'number' || !Number.isFinite(out[k]) || out[k] < 0) out[k] = 0;
   }
   if (!Array.isArray(out.unlocks)) out.unlocks = [];
+  if (!Array.isArray(out.endings)) out.endings = out.wins > 0 ? ['primo'] : [];
   out.heat = clampHeat(out.heat && typeof out.heat === 'object' ? out.heat : {});
   if (!out.heatBest || typeof out.heatBest !== 'object') out.heatBest = {};
   const ch = (p.challenges ?? {}) as Partial<Profile['challenges']>;
@@ -176,6 +181,8 @@ export interface RunResult {
   heat?: number;
   /** Giri dell'endless completati (Da capo). */
   loops?: number;
+  /** La Prima Voce è stata battuta (finale vero). */
+  trueEnding?: boolean;
   /** false: run da un codice con contenuti non tuoi; conta per il codex ma non dà Echi né record. */
   ranked?: boolean;
   /** Sfida giocata (giornaliera o settimanale). */
@@ -203,6 +210,8 @@ export interface ApplyResult {
   profile: Profile;
   echi: number;
   heatRecord: number;
+  /** Finali visti per la prima volta in questa run (epiloghi da mostrare). */
+  endings: string[];
   /** Sfida: punteggio della run, se è il tentativo ufficiale (giornaliera) o un nuovo record (settimanale). */
   score?: number;
   official?: boolean;
@@ -251,7 +260,13 @@ export function applyRun(p: Profile, r: RunResult): ApplyResult {
     { seed: r.seed, weapon: r.weapon, character: r.character, outcome: r.outcome, biome: r.biomeIndex, rooms: r.roomsCleared, ticks: r.ticks, echi, killedBy: r.killedBy, heat: r.heat ?? 0, loops: r.loops ?? 0 },
     ...q.history,
   ].slice(0, 20);
-  const res: ApplyResult = { profile: q, echi, heatRecord };
+  const endings: string[] = [];
+  if (r.outcome === 'victory') endings.push('primo');
+  if (r.trueEnding) endings.push('vero');
+  if (r.outcome === 'victory' && ranked && !r.challenge && (r.heat ?? 0) >= TRUE_HIGH_HEAT) endings.push('alto');
+  const fresh = endings.filter((e) => !q.endings.includes(e));
+  q.endings = [...q.endings, ...fresh];
+  const res: ApplyResult = { profile: q, echi, heatRecord, endings: fresh };
   if (r.challenge) {
     const score = challengeScore(r);
     const book = q.challenges[r.challenge.kind];

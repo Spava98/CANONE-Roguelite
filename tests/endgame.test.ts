@@ -8,6 +8,9 @@ import { TABLES } from '../src/data/i18n';
 import { HEAT_MAX, HEAT_MODS, MIN_WINDUP_TICKS, applyHeat, baseRules, clampHeat, heatLevel } from '../src/data/contrappunto';
 import { applyRun, migrate, newProfile } from '../src/meta/profile';
 import { AGGRESSIVE, botInput } from '../src/tools/bot';
+import { NO_INPUT } from '../src/game/sim/types';
+import { LORE } from '../src/data/lore';
+import { CONVERSATIONS } from '../src/data/dialogue';
 import { CHALLENGE_POOL, challengeScore, checkResultCode, dailyChallenge, dailyId, resultCode, weekId, weeklyChallenge } from '../src/meta/challenges';
 import { MUTATORS, mutatorRules } from '../src/data/mutators';
 import { POOL_UNLOCKS, decodeRun, encodeRun, isRanked, poolOf, type RunConfig } from '../src/meta/runcode';
@@ -322,5 +325,71 @@ describe('endless: Da capo', () => {
     expect(res.profile.wins).toBe(1);
     const noLoop = applyRun(newProfile(), { ...r, loops: 0 });
     expect(res.echi).toBeGreaterThan(noLoop.echi);
+  });
+});
+
+describe('finale vero', () => {
+  /** Porta il mondo nella stanza del Silenzio. */
+  function atSilence(trueFinal: boolean): World {
+    const w = new World('FINALE', { biome: 4, trueFinal });
+    const bossNode = w.map.layers[w.map.layers.length - 1][0];
+    (w as unknown as { enterNode(n: unknown): void }).enterNode(bossNode);
+    expect(w.boss?.def.id).toBe('silenzio');
+    return w;
+  }
+  function idle(w: World, n: number): void {
+    for (let i = 0; i < n; i++) {
+      w.player.invuln = 99;
+      w.step(NO_INPUT);
+      w.events.length = 0;
+    }
+  }
+
+  it('senza le quattro vittorie il Silenzio chiude la run', () => {
+    const w = atSilence(false);
+    w.onBossDeath(w.boss!);
+    idle(w, 130);
+    expect(w.phase).toBe('victory');
+    expect(w.trueEnding).toBe(false);
+  });
+
+  it('con il finale vero, dopo il Silenzio arriva la Prima Voce; battuta lei, la run è vinta', () => {
+    const w = atSilence(true);
+    w.boss!.dead = true;
+    w.onBossDeath(w.boss!);
+    idle(w, 180);
+    expect(w.phase).toBe('room');
+    expect(w.boss?.def.id).toBe('prima_voce');
+    expect(w.cleared).toBe(false);
+    w.boss!.dead = true;
+    w.onBossDeath(w.boss!);
+    idle(w, 130);
+    expect(w.phase).toBe('victory');
+    expect(w.trueEnding).toBe(true);
+    const r = w.runResult('victory');
+    expect(r.trueEnding).toBe(true);
+    const res = applyRun(newProfile(), r);
+    expect(res.endings).toEqual(['primo', 'vero']);
+    expect(applyRun(res.profile, r).endings).toEqual([]);
+  });
+
+  it('epiloghi, frammenti e dialoghi del finale hanno i testi', () => {
+    const lines: Record<string, number> = { primo: 3, vero: 4, alto: 2 };
+    for (const lang of Object.values(TABLES)) {
+      for (const [id, n] of Object.entries(lines)) {
+        expect(lang[`epilogue.${id}.title`], id).toBeTruthy();
+        for (let i = 1; i <= n; i++) expect(lang[`epilogue.${id}.${i}`], `${id}.${i}`).toBeTruthy();
+      }
+      expect(lang['boss.prima_voce']).toBeTruthy();
+    }
+    expect(LORE.some((l) => l.when.bossKilled === 'prima_voce')).toBe(true);
+    expect(CONVERSATIONS.filter((c) => c.when?.bossKilled === 'prima_voce').length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('epilogo alto: vittoria con Contrappunto 32 o più', () => {
+    const heat = Object.fromEntries(HEAT_MODS.map((m) => [m.id, m.ranks]));
+    const w = new World('ALTO', { heat });
+    const res = applyRun(newProfile(), w.runResult('victory'));
+    expect(res.endings).toEqual(['primo', 'alto']);
   });
 });

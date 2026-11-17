@@ -236,6 +236,17 @@ export class Ui {
     });
   }
 
+  /** Epilogo: una pagina di testo per volta, al centro dello schermo. */
+  showEpilogue(title: string, text: string, onNext: () => void): void {
+    this.show(
+      `<h2>${px(title, { color: '#ffcf5c', scale: 3 })}</h2>
+       <p class="epilogue">${px(text, { color: '#f1e6c0', max: 300, align: 'center', scale: 2 })}</p>
+       <p class="small">${px(t('epilogue.hint'), { color: '#8c95bd' })}</p>`,
+      'summary',
+    );
+    this.overlay.querySelector('.epilogue')?.addEventListener('click', onNext);
+  }
+
   /** Testata comune delle schermate di menu. */
   private header(sub = true): string {
     return `<h1>${px('CANONE', { color: '#f1e6c0', scale: 6 })}</h1>${sub ? `<p>${px(`${t('title.subtitle')} · v${VERSION}`, { color: '#aab1cf', align: 'center' })}</p>` : ''}`;

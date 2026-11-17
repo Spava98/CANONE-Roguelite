@@ -401,6 +401,6 @@ describe('codex e frammenti di lore', () => {
       if (l.when.bossKilled) expect(BOSSES[l.when.bossKilled], l.id).toBeDefined();
       if (l.when.seenBiome) expect(BIOMES.some((b) => b.id === l.when.seenBiome), l.id).toBe(true);
     }
-    expect(LORE.length).toBe(12);
+    expect(LORE.length).toBe(14);
   });
 });
