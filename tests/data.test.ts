@@ -251,3 +251,15 @@ describe('sprite degli oggetti', () => {
     for (const cat of Object.keys(CATEGORY_MOTIF)) expect(buildCategoryData(cat as 'dono').rows.length).toBe(16);
   });
 });
+
+describe('font pixel delle schermate', () => {
+  it('ogni testo, in entrambe le lingue, si scrive con il font pixel', async () => {
+    const { missingGlyphs } = await import('../src/engine/pixelText');
+    for (const [lang, table] of Object.entries(TABLES)) {
+      for (const [k, v] of Object.entries(table)) {
+        const miss = missingGlyphs(v.replace(/\{\w+\}/g, '0'));
+        expect(miss, `${lang} ${k}`).toEqual([]);
+      }
+    }
+  });
+});

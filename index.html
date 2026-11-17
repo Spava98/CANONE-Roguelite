@@ -9,7 +9,7 @@
       body { display: flex; align-items: center; justify-content: center; font-family: Georgia, 'Times New Roman', serif; color: #d8dcef; }
       #stage { position: relative; }
       canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; cursor: crosshair; }
-      #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; text-align: center; gap: 12px; padding: 20px; box-sizing: border-box; overflow-y: auto; }
+      #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; text-align: center; gap: 7px; padding: 12px 20px; box-sizing: border-box; overflow-y: auto; }
       #overlay.dim { background: rgba(5, 6, 12, 0.82); }
       #overlay.hidden { display: none; }
       #overlay h1 { font-size: clamp(32px, 6vw, 76px); letter-spacing: 0.3em; margin: 0 0 0 0.3em; font-weight: normal; color: #f1e6c0; text-shadow: 0 0 24px #6fd6ff66; }
@@ -37,7 +37,7 @@
       .card .tag.warn { color: #ffab6b; }
       .card.off { opacity: 0.4; cursor: not-allowed; }
       .weapons { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; max-width: 980px; }
-      .wcard { position: relative; width: 220px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 10px 12px; background: #0d1020ee; color: #d8dcef; border: 1px solid #2a2f4d; border-top: 3px solid var(--c); border-radius: 6px; cursor: pointer; }
+      .wcard { position: relative; width: 150px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 10px 12px; background: #0d1020ee; color: #d8dcef; border: 1px solid #2a2f4d; border-top: 3px solid var(--c); border-radius: 6px; cursor: pointer; }
       .wcard.sel { border-color: var(--c); box-shadow: 0 0 16px color-mix(in srgb, var(--c) 40%, transparent); }
       .wcard .key { position: absolute; top: 8px; right: 10px; font: 11px ui-monospace, Consolas, monospace; color: #6b7299; }
       .wcard .name { font-size: 17px; color: var(--c); }
@@ -50,6 +50,12 @@
       .ico.big { width: 45px; height: 45px; float: none; display: block; margin: 0 auto 4px; }
       .card .ico.big { margin: 0 0 2px; }
       .lists li { overflow: hidden; }
+      .px { display: block; image-rendering: pixelated; image-rendering: crisp-edges; max-width: 100%; height: auto; }
+      #overlay h1 .px { filter: drop-shadow(0 0 10px #6fd6ff55); margin: 0 auto; }
+      #overlay h1.gold .px { filter: drop-shadow(0 0 10px #ffcf5c66); }
+      #overlay p .px, #overlay h2 .px, #overlay h3 .px, #toast .px { margin: 0 auto; }
+      .lists li .px { display: block; overflow: hidden; }
+      #start-btn .px, .card .px, .wcard .px { margin: 0; }
       #toast.show { opacity: 1; transform: translate(-50%, 0); }
       @keyframes pulse { 50% { opacity: 0.45; } }
       #tuning { position: fixed; top: 0; right: 0; bottom: 0; width: 300px; overflow-y: auto; background: #0b0d18ee; border-left: 1px solid #2a2f4d; padding: 10px 12px; font: 12px ui-monospace, Consolas, monospace; color: #c8cde6; display: none; z-index: 10; box-sizing: border-box; }
