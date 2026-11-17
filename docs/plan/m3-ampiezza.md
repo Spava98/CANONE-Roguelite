@@ -56,3 +56,5 @@ Da verificare a mano: leggibilità di anelli e zone di silenzio, durata reale de
   nel colore del Timbro), reliquia (reliquiario), Partitura (spartito arrotolato), Note (moneta), cura (cuore); si vedono
   su porte, piedistalli e oggetti non ancora scelti. Sprite anche in HUD, carte di scelta, pausa e notifiche.
 - Rimandato a M6 (richiesta esplicita): tutti i testi in font pixel, comprese carte, menu e descrizioni oggi in HTML.
+- Fatto: dalla schermata iniziale ogni run ha un seed casuale (niente campo seed, il seed non resta più nell'indirizzo).
+- Per M4 (richiesta esplicita): il menu principale avrà la voce "run con seed scelto", per inserire un seed specifico.

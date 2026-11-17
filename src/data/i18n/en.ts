@@ -5,10 +5,8 @@ export const en: Record<string, string> = {
   'title.controls': '<kbd>WASD</kbd> move · <kbd>Mouse</kbd> aim · <kbd>Left click</kbd> attack · <kbd>Right click</kbd>/<kbd>F</kbd> special · <kbd>Space</kbd> dash · <kbd>Q</kbd> Score · <kbd>E</kbd> interact · <kbd>Esc</kbd> pause',
   'title.pad': 'Gamepad: left stick move · right stick aim · <kbd>RT</kbd>/<kbd>X</kbd> attack · <kbd>B</kbd> special · <kbd>A</kbd>/<kbd>RB</kbd> dash · <kbd>LB</kbd> Score · <kbd>Y</kbd> interact · <kbd>Start</kbd> pause',
   'title.tools': '<kbd>F1</kbd> tuning · <kbd>F2</kbd> Voices · <kbd>F3</kbd> stress test · <kbd>F4</kbd> clear room · <kbd>F6</kbd> random relic · <kbd>F8</kbd> go to boss · <kbd>L</kbd> language · <kbd>M</kbd> mute',
-  'title.seed': 'Seed',
-  'title.seedPlaceholder': 'random',
   'title.start': 'Start',
-  'title.cta': 'Enter to start · empty seed = random',
+  'title.cta': 'Enter to start',
 
   'choice.title.ottoni': 'Gift of the Brass',
   'choice.title.organo': 'Gift of the Organ',

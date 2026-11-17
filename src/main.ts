@@ -29,7 +29,6 @@ const view = new GameView(renderer);
 /** Seed condivisibile: solo lettere e cifre, maiuscole. */
 const sanitize = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
 const params = new URLSearchParams(location.search);
-const urlSeed = sanitize(params.get('seed') ?? '');
 const isWeapon = (v: string | null): v is WeaponId => !!v && (WEAPON_IDS as string[]).includes(v);
 
 /** Lo Strumento scelto per ultimo è una comodità per chi gioca: se lo storage non c'è, si riparte dal Diapason. */
@@ -53,7 +52,8 @@ function saveWeapon(id: WeaponId): void {
   }
 }
 
-let seed = urlSeed || randomSeed();
+// Ogni run dal titolo ha un seed nuovo; il seed scelto a mano arriverà dal menu principale (M4).
+let seed = randomSeed();
 let weaponId: WeaponId = loadWeapon();
 let voiceCount = 1;
 let world = new World(seed, { voices: voiceCount, weapon: weaponId });
@@ -71,14 +71,9 @@ const panel = createTuningPanel(document.getElementById('tuning') as HTMLElement
   world.refreshStats();
 });
 
-function seedFieldValue(): string {
-  const el = document.getElementById('seed-input') as HTMLInputElement | null;
-  return el ? el.value : '';
-}
-
 function showTitle(): void {
   mode = 'title';
-  ui.showTitle(urlSeed, weaponId, startRun);
+  ui.showTitle(weaponId, (weapon) => startRun('', weapon));
 }
 
 function startRun(raw: string, weapon: WeaponId = weaponId): void {
@@ -89,7 +84,7 @@ function startRun(raw: string, weapon: WeaponId = weaponId): void {
   saveWeapon(weapon);
   world = new World(seed, { voices: voiceCount, weapon });
   fx = new Fx();
-  history.replaceState(null, '', `?seed=${seed}&arma=${weapon}`);
+  history.replaceState(null, '', `?arma=${weapon}`);
   input.clearEdges();
   acc = 0;
   mode = 'play';
@@ -167,7 +162,7 @@ window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 
   if (mode === 'title') {
-    if (e.code === 'Enter') startRun(seedFieldValue(), ui.weapon);
+    if (e.code === 'Enter') startRun('', ui.weapon);
     const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
     if (n >= 0) ui.selectWeapon(WEAPON_IDS[n]);
     return;
@@ -228,7 +223,7 @@ function handlePad(): void {
     const i = WEAPON_IDS.indexOf(ui.weapon);
     if (has(PAD.LEFT)) ui.selectWeapon(WEAPON_IDS[(i + 3) % 4]);
     if (has(PAD.RIGHT)) ui.selectWeapon(WEAPON_IDS[(i + 1) % 4]);
-    if (has(PAD.A) || has(PAD.START)) startRun(seedFieldValue(), ui.weapon);
+    if (has(PAD.A) || has(PAD.START)) startRun('', ui.weapon);
   } else if (mode === 'pause') {
     if (has(PAD.START) || has(PAD.B)) setPaused(false);
   } else if (mode === 'summary') {

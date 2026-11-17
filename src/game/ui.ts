@@ -57,7 +57,7 @@ export class Ui {
     this.view = view;
   }
 
-  showTitle(seed: string, weapon: WeaponId, onStart: (seed: string, weapon: WeaponId) => void): void {
+  showTitle(weapon: WeaponId, onStart: (weapon: WeaponId) => void): void {
     this.weapon = weapon;
     const cards = WEAPON_IDS.map((id, i) => {
       const d = WEAPONS[id];
@@ -72,22 +72,16 @@ export class Ui {
        <p class="small">${t('title.tools')}</p>
        <h3>${t('title.weapon')}</h3>
        <div class="weapons">${cards}</div>
-       <div class="row"><label>${t('title.seed')} <input id="seed-input" maxlength="16" spellcheck="false" autocomplete="off" placeholder="${t('title.seedPlaceholder')}" value="${esc(seed)}"></label>
-       <button id="start-btn">${t('title.start')}</button></div>
+       <div class="row"><button id="start-btn">${t('title.start')}</button></div>
        <p class="cta">${t('title.cta')}</p>`,
       'title',
     );
-    const input = this.overlay.querySelector('#seed-input') as HTMLInputElement;
-    const go = () => onStart(input.value, this.weapon);
+    const go = () => onStart(this.weapon);
     this.overlay.querySelectorAll<HTMLButtonElement>('.wcard').forEach((el) => {
       el.addEventListener('click', () => this.selectWeapon(el.dataset.w as WeaponId));
     });
     this.selectWeapon(weapon);
     (this.overlay.querySelector('#start-btn') as HTMLButtonElement).addEventListener('click', go);
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') go();
-      e.stopPropagation();
-    });
   }
 
   showChoice(w: World, onPick: (i: number) => void): void {
