@@ -4,11 +4,12 @@ import { ARRANGEMENTS, ARRANGEMENT_BY_ID, baseArrangement } from '../data/arrang
 import { WEAPON_IDS, type WeaponId } from '../data/weapons';
 import { UNLOCKS } from '../data/unlocks';
 import { HEAT_MODS, clampHeat, heatLevel, type Heat } from '../data/contrappunto';
+import { MUTATORS } from '../data/mutators';
 
 /**
  * Codici seed condivisibili: tutto ciò che decide una run (seed, personaggio, Strumento, Arrangiamento,
  * Contrappunto e sblocchi che cambiano il pool) in una stringa breve, con impronta contro gli errori di copia.
- * Formato: `C1-<SEED>-<personaggio><Strumento><Arrangiamento>-<16 gradi>-<pool base36>-<impronta>`.
+ * Formato: `C1-<SEED>-<personaggio><Strumento><Arrangiamento>-<16 gradi>-<pool base36>[-M<mutatore>]-<impronta>`.
  */
 export interface RunConfig {
   seed: string;
@@ -18,6 +19,8 @@ export interface RunConfig {
   heat: Heat;
   /** Sblocchi che cambiano il contenuto della run (reliquie, Duetti, Partiture, potere, Note iniziali). */
   pool: string[];
+  /** Mutatore della sfida settimanale. */
+  mutator?: string;
 }
 
 const VERSION = 'C1';
@@ -37,15 +40,16 @@ export function encodeRun(c: RunConfig): string {
   POOL_UNLOCKS.forEach((id, i) => {
     if (c.pool.includes(id)) bits |= 1 << i;
   });
-  const body = `${VERSION}-${c.seed}-${ci.toString(36)}${wi}${ai}-${heat}-${bits.toString(36).toUpperCase()}`;
+  const mi = c.mutator ? MUTATORS.findIndex((m) => m.id === c.mutator) : -1;
+  const body = `${VERSION}-${c.seed}-${ci.toString(36)}${wi}${ai}-${heat}-${bits.toString(36).toUpperCase()}${mi >= 0 ? `-M${mi.toString(36).toUpperCase()}` : ''}`;
   return `${body}-${check(body)}`;
 }
 
 /** Legge un codice; null se non è un codice valido (formato o impronta). */
 export function decodeRun(text: string): RunConfig | null {
   const s = text.trim().toUpperCase().replace(/\s+/g, '');
-  const m = /^(C1-([A-Z0-9]{1,16})-([0-9A-Z])(\d)(\d)-(\d{16})-([0-9A-Z]{1,4}))-([0-9A-Z]{2})$/.exec(s);
-  if (!m || check(m[1]) !== m[8]) return null;
+  const m = /^(C1-([A-Z0-9]{1,16})-([0-9A-Z])(\d)(\d)-(\d{16})-([0-9A-Z]{1,4})(?:-M([0-9A-Z]))?)-([0-9A-Z]{2})$/.exec(s);
+  if (!m || check(m[1]) !== m[9]) return null;
   const character = CHARACTERS[parseInt(m[3], 36)]?.id;
   const weapon = WEAPON_IDS[Number(m[4])];
   if (!character || !weapon) return null;
@@ -56,7 +60,13 @@ export function decodeRun(text: string): RunConfig | null {
   });
   const bits = parseInt(m[7], 36);
   const pool = POOL_UNLOCKS.filter((_, i) => (bits >> i) & 1);
-  return { seed: m[2], character, weapon, arrangement, heat: clampHeat(heat), pool };
+  const cfg: RunConfig = { seed: m[2], character, weapon, arrangement, heat: clampHeat(heat), pool };
+  if (m[8] !== undefined) {
+    const mut = MUTATORS[parseInt(m[8], 36)];
+    if (!mut) return null;
+    cfg.mutator = mut.id;
+  }
+  return cfg;
 }
 
 /** Sblocchi che servono per giocare questa configurazione. */

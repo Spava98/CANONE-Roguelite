@@ -33,6 +33,8 @@ import { makeCanvas } from './engine/renderer';
 import { categoryIcon, itemIconUrl } from './game/itemIcons';
 import { CODEX_COLS, boonText, type CodexEntry } from './game/ui';
 import { decodeRun, encodeRun, isRanked, poolOf, type RunConfig } from './meta/runcode';
+import { dailyChallenge, resultCode, weeklyChallenge, type Challenge } from './meta/challenges';
+import { MUTATOR_BY_ID, mutatorRules } from './data/mutators';
 import { HEAT_ECHI_PER_LEVEL, HEAT_MAX, HEAT_MODS, clampHeat, heatLevel } from './data/contrappunto';
 
 const STEP = 1 / 60;
@@ -87,7 +89,10 @@ let fx = new Fx();
 type Mode = 'title' | 'setup' | 'heat' | 'hub' | 'talk' | 'organ' | 'codex' | 'play' | 'pause' | 'summary';
 let mode: Mode = 'title';
 /** Schermata del menu aperta. */
-type Screen = 'main' | 'options' | 'save' | 'controls';
+type Screen = 'main' | 'options' | 'save' | 'controls' | 'challenges';
+/** Voci del menu principale, in ordine. */
+const MAIN_IDS = ['sagrato', 'newrun', 'seedrun', 'challenges', 'codex', 'options', 'save', 'controls'] as const;
+const mainAt = (id: (typeof MAIN_IDS)[number]): number => MAIN_IDS.indexOf(id);
 let screen: Screen = 'main';
 let menuMessage = '';
 let resetArmed = false;
@@ -277,7 +282,7 @@ function closeCodex(): void {
   } else {
     mode = 'title';
     screen = 'main';
-    showScreen(3);
+    showScreen(mainAt('codex'));
   }
 }
 
@@ -485,15 +490,20 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 function showScreen(select = 0): void {
   if (screen === 'main') {
     const info = t('menu.profile', { echi: profile.echi, runs: profile.runs, wins: profile.wins });
+    const labels: Record<(typeof MAIN_IDS)[number], string> = {
+      sagrato: t('menu.sagrato'), newrun: t('menu.newrun'), seedrun: t('menu.seedrun'), challenges: t('menu.challenges'),
+      codex: t('codex.title'), options: t('menu.options'), save: t('menu.save'), controls: t('menu.controls'),
+    };
+    ui.showMenu(MAIN_IDS.map((id) => ({ id, label: labels[id] })), onMenu, { info, message: menuMessage, select });
+  } else if (screen === 'challenges') {
+    const now = new Date();
+    const d = dailyChallenge(now);
+    const w = weeklyChallenge(now);
     ui.showMenu([
-      { id: 'sagrato', label: t('menu.sagrato') },
-      { id: 'newrun', label: t('menu.newrun') },
-      { id: 'seedrun', label: t('menu.seedrun') },
-      { id: 'codex', label: t('codex.title') },
-      { id: 'options', label: t('menu.options') },
-      { id: 'save', label: t('menu.save') },
-      { id: 'controls', label: t('menu.controls') },
-    ], onMenu, { info, message: menuMessage, select });
+      { id: 'daily', label: t('chal.daily', { date: `${d.id.slice(7, 9)}/${d.id.slice(5, 7)}` }), desc: challengeDesc(d) },
+      { id: 'weekly', label: t('chal.weekly', { week: w.id.slice(6) }), desc: challengeDesc(w) },
+      { id: 'back', label: t('menu.back') },
+    ], onMenu, { title: t('menu.challenges'), info: t('chal.info'), select });
   } else if (screen === 'controls') {
     ui.showMenu([{ id: 'back', label: t('menu.back') }], onMenu, {
       title: t('menu.controls'),
@@ -560,20 +570,29 @@ function onMenu(id: string): void {
       openSetup('menu', id === 'seedrun' ? '' : null);
       return;
     }
-    if (id === 'options' || id === 'save' || id === 'controls') {
+    if (id === 'options' || id === 'save' || id === 'controls' || id === 'challenges') {
       screen = id;
       resetArmed = false;
       showScreen();
       return;
     }
+  } else if (screen === 'challenges') {
+    if (id === 'daily' || id === 'weekly') {
+      const now = new Date();
+      launchChallenge(id === 'daily' ? dailyChallenge(now) : weeklyChallenge(now));
+      return;
+    }
+    screen = 'main';
+    showScreen(mainAt('challenges'));
+    return;
   } else if (screen === 'controls') {
     screen = 'main';
-    showScreen(6);
+    showScreen(mainAt('controls'));
     return;
   } else if (screen === 'options') {
     if (id === 'back') {
       screen = 'main';
-      showScreen(4);
+      showScreen(mainAt('options'));
       return;
     }
     adjustOption(id, 0);
@@ -582,7 +601,7 @@ function onMenu(id: string): void {
       screen = 'main';
       menuMessage = '';
       resetArmed = false;
-      showScreen(5);
+      showScreen(mainAt('save'));
       return;
     }
     if (id === 'export') {
@@ -641,7 +660,7 @@ function backFromSetup(): void {
   }
   mode = 'title';
   screen = 'main';
-  showScreen(typedSeed === null ? 1 : 2);
+  showScreen(mainAt(typedSeed === null ? 'newrun' : 'seedrun'));
 }
 
 /** Configurazione della run in corso (per rigiocarla e per il codice da condividere). */
@@ -666,18 +685,36 @@ function startRun(raw: string, weapon: WeaponId = weaponId): void {
 
 /** Stessa run, stessa configurazione. */
 function replayRun(): void {
-  if (runCfg) launch(runCfg, runRanked);
+  if (runCfg) launch(runCfg, runRanked, runChallenge);
   else startRun(world.seed, world.weapon.id);
 }
 
-function launch(cfg: RunConfig, ranked: boolean): void {
+/** Descrizione di una sfida nel menu: configurazione del giorno o della settimana e stato. */
+function challengeDesc(c: Challenge): string {
+  const cfg = c.cfg;
+  const rec = profile.challenges[c.kind][c.id];
+  const setup = t('chal.setup', { char: charName(cfg.character), weapon: t(WEAPONS[cfg.weapon].nameKey), arr: arrName(cfg.arrangement), heat: heatLevel(cfg.heat) });
+  if (c.kind === 'daily') return `${setup}<br>${rec ? t('chal.daily.done', { score: rec.score }) : t('chal.daily.new')}`;
+  const m = cfg.mutator ?? '';
+  return `<b style="color:${MUTATOR_BY_ID[m]?.color ?? '#fff'}">${t(`mutator.${m}.name`)}</b>: ${t(`mutator.${m}.desc`)}<br>${setup}<br>${t('chal.weekly.best', { best: rec ? rec.best : '—' })}`;
+}
+
+/** Sfida in corso (null: run normale o da codice). */
+let runChallenge: Challenge | null = null;
+
+function launchChallenge(c: Challenge): void {
+  launch(c.cfg, true, c);
+}
+
+function launch(cfg: RunConfig, ranked: boolean, challenge: Challenge | null = null): void {
   audio.init();
   audio.setVolume(T.masterVolume);
   runCfg = cfg;
   runRanked = ranked;
+  runChallenge = challenge;
   seed = cfg.seed;
   weaponId = cfg.weapon;
-  world = new World(cfg.seed, { weapon: cfg.weapon, unlocks: cfg.pool, character: cfg.character, arrangement: cfg.arrangement, heat: cfg.heat });
+  world = new World(cfg.seed, { weapon: cfg.weapon, unlocks: cfg.pool, character: cfg.character, arrangement: cfg.arrangement, heat: cfg.heat, rules: mutatorRules(cfg.mutator) });
   fx = new Fx();
   history.replaceState(null, '', `?arma=${cfg.weapon}`);
   input.clearEdges();
@@ -689,8 +726,11 @@ function launch(cfg: RunConfig, ranked: boolean): void {
 function endRun(o: 'victory' | 'dead' | 'abandon'): void {
   outcome = o;
   mode = 'summary';
-  const r = applyRun(profile, { ...world.runResult(o), ranked: runRanked });
+  const r = applyRun(profile, { ...world.runResult(o), ranked: runRanked, ...(runChallenge ? { challenge: { kind: runChallenge.kind, id: runChallenge.id } } : {}) });
   lastHeatRecord = r.heatRecord > 0;
+  lastChallenge = runChallenge && r.score !== undefined
+    ? { kind: runChallenge.kind, score: r.score, official: !!r.official, best: r.profile.challenges[runChallenge.kind][runChallenge.id], code: resultCode(runChallenge.id, r.score, o) }
+    : null;
   const d = runRanked ? grantDebut(r.profile) : { profile: r.profile, unlocked: null };
   const l = grantLore(d.profile);
   profile = l.profile;
@@ -701,13 +741,23 @@ function endRun(o: 'victory' | 'dead' | 'abandon'): void {
   showSummary();
 }
 let lastHeatRecord = false;
+let lastChallenge: { kind: 'daily' | 'weekly'; score: number; official: boolean; best: { score: number; best: number }; code: string } | null = null;
 
+/** Codice da condividere: il risultato per le sfide, il codice run per le altre. */
 function runCode(): string {
+  if (runChallenge && lastChallenge) return lastChallenge.code;
   return runCfg ? encodeRun(runCfg) : world.seed;
 }
 
+function challengeLine(): string {
+  const c = lastChallenge;
+  if (!c) return '';
+  if (c.kind === 'weekly') return t('summary.chal.weekly', { score: c.score, best: c.best.best });
+  return c.official ? t('summary.chal.official', { score: c.score }) : t('summary.chal.practice', { score: c.score, official: c.best.score });
+}
+
 function showSummary(): void {
-  ui.showSummary(world, outcome, lastEchi, profile.echi, lastUnlock, lastLore, lastHeatRecord, { code: runCode(), ranked: runRanked });
+  ui.showSummary(world, outcome, lastEchi, profile.echi, lastUnlock, lastLore, lastHeatRecord, { code: runCode(), ranked: runRanked, challenge: challengeLine() });
 }
 
 function setPaused(on: boolean): void {

@@ -8,6 +8,8 @@ import { TABLES } from '../src/data/i18n';
 import { HEAT_MAX, HEAT_MODS, MIN_WINDUP_TICKS, applyHeat, baseRules, clampHeat, heatLevel } from '../src/data/contrappunto';
 import { applyRun, migrate, newProfile } from '../src/meta/profile';
 import { AGGRESSIVE, botInput } from '../src/tools/bot';
+import { CHALLENGE_POOL, challengeScore, checkResultCode, dailyChallenge, dailyId, resultCode, weekId, weeklyChallenge } from '../src/meta/challenges';
+import { MUTATORS, mutatorRules } from '../src/data/mutators';
 import { POOL_UNLOCKS, decodeRun, encodeRun, isRanked, poolOf, type RunConfig } from '../src/meta/runcode';
 
 /** Contrappunto massimo: tutti i modificatori al grado più alto. */
@@ -183,5 +185,86 @@ describe('codici seed', () => {
     expect(r.echi).toBe(0);
     expect(r.heatRecord).toBe(0);
     expect(r.profile.heatBest).toEqual({});
+  });
+});
+
+describe('sfide giornaliere e settimanali', () => {
+  const makeWorld = (c: RunConfig) =>
+    new World(c.seed, { weapon: c.weapon, character: c.character, arrangement: c.arrangement, heat: c.heat, unlocks: c.pool, rules: mutatorRules(c.mutator) });
+
+  it('id dal calendario UTC e dalla settimana ISO', () => {
+    expect(dailyId(new Date(Date.UTC(2026, 10, 17, 23, 59)))).toBe('D20261117');
+    expect(weekId(new Date(Date.UTC(2026, 10, 17)))).toBe('W2026W47');
+    expect(weekId(new Date(Date.UTC(2026, 0, 1)))).toBe('W2026W01');
+    // Il 1° gennaio 2027 è venerdì: appartiene all'ultima settimana del 2026.
+    expect(weekId(new Date(Date.UTC(2027, 0, 1)))).toBe('W2026W53');
+    expect(weekId(new Date(Date.UTC(2026, 11, 28)))).toBe('W2026W53');
+  });
+
+  it('la giornaliera è identica per chiunque: dipende solo dalla data', () => {
+    const day = new Date(Date.UTC(2026, 10, 17, 8));
+    const evening = new Date(Date.UTC(2026, 10, 17, 22));
+    expect(dailyChallenge(day)).toEqual(dailyChallenge(evening));
+    expect(dailyChallenge(day).cfg).not.toEqual(dailyChallenge(new Date(Date.UTC(2026, 10, 18))).cfg);
+    const c = dailyChallenge(day).cfg;
+    expect(c.pool).toEqual(CHALLENGE_POOL);
+    expect(c.pool.some((u) => u.startsWith('power') || u === 'start_notes')).toBe(false);
+    expect(heatLevel(c.heat)).toBe(4);
+    // Due "browser": due mondi creati da zero, stesso registro delle offerte.
+    const a = makeWorld(c);
+    const b = makeWorld(dailyChallenge(evening).cfg);
+    play(a, 12000);
+    play(b, 12000);
+    expect(b.offerLog).toEqual(a.offerLog);
+  });
+
+  it('la settimanale ha un mutatore e il codice lo conserva', () => {
+    const w = weeklyChallenge(new Date(Date.UTC(2026, 10, 17)));
+    expect(w.cfg.mutator).toBeTruthy();
+    expect(decodeRun(encodeRun(w.cfg))).toEqual(w.cfg);
+    const world = makeWorld(w.cfg);
+    play(world, 600);
+    expect(world.tick).toBeGreaterThan(0);
+  });
+
+  it('ogni mutatore ha i testi e cambia le regole', () => {
+    expect(MUTATORS).toHaveLength(8);
+    for (const m of MUTATORS) {
+      for (const lang of Object.values(TABLES)) {
+        expect(lang[`mutator.${m.id}.name`], m.id).toBeTruthy();
+        expect(lang[`mutator.${m.id}.desc`], m.id).toBeTruthy();
+      }
+      expect(mutatorRules(m.id), m.id).not.toEqual(baseRules());
+    }
+    expect(new World('M', { rules: mutatorRules('coro_doppio') }).voices.length).toBe(new World('M').voices.length + 2);
+    expect(new World('M', { rules: mutatorRules('borsa_piena') }).notes).toBe(new World('M').notes + 150);
+  });
+
+  it('giornaliera: conta il primo tentativo; settimanale: il migliore', () => {
+    const d = dailyChallenge(new Date(Date.UTC(2026, 10, 17)));
+    const w = makeWorld(d.cfg);
+    const base = w.runResult('dead');
+    const first = applyRun(newProfile(), { ...base, roomsCleared: 5, challenge: { kind: 'daily', id: d.id } });
+    expect(first.official).toBe(true);
+    expect(first.score).toBe(challengeScore({ ...base, roomsCleared: 5 }));
+    const second = applyRun(first.profile, { ...base, roomsCleared: 9, challenge: { kind: 'daily', id: d.id } });
+    expect(second.official).toBe(false);
+    expect(second.profile.challenges.daily[d.id].score).toBe(first.score);
+    expect(second.profile.challenges.daily[d.id].best).toBe(second.score);
+    expect(second.profile.challenges.daily[d.id].attempts).toBe(2);
+    // Le sfide non toccano i record di Contrappunto.
+    expect(applyRun(newProfile(), { ...w.runResult('victory'), challenge: { kind: 'daily', id: d.id } }).profile.heatBest).toEqual({});
+    const wk = { kind: 'weekly' as const, id: 'W2026W47' };
+    const a = applyRun(newProfile(), { ...base, roomsCleared: 3, challenge: wk });
+    const b = applyRun(a.profile, { ...base, roomsCleared: 8, challenge: wk });
+    expect(b.best).toBe(true);
+    expect(b.profile.challenges.weekly[wk.id].score).toBe(b.score);
+  });
+
+  it('il codice-risultato si verifica', () => {
+    const code = resultCode('D20261117', 4520, 'victory');
+    expect(code).toMatch(/^D20261117-4520-V-[0-9A-Z]{2}$/);
+    expect(checkResultCode(code)).toBe(true);
+    expect(checkResultCode(code.replace('4520', '9520'))).toBe(false);
   });
 });

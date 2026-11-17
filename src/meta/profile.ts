@@ -1,5 +1,6 @@
 import { hashString } from '../engine/rng';
 import { HEAT_ECHI_PER_LEVEL, HEAT_RECORD_ECHI, clampHeat } from '../data/contrappunto';
+import { challengeScore } from './challenges';
 
 /**
  * Profilo del giocatore: tutto ciò che sopravvive tra una run e l'altra.
@@ -34,6 +35,14 @@ export interface Seen {
   events: string[];
   biomes: string[];
   lore: string[];
+}
+
+/** Esito di una sfida: il primo tentativo è quello ufficiale (giornaliera), il migliore conta (settimanale). */
+export interface ChallengeRecord {
+  score: number;
+  best: number;
+  outcome: 'victory' | 'dead' | 'abandon';
+  attempts: number;
 }
 
 export interface Settings {
@@ -72,6 +81,8 @@ export interface Profile {
   heat: Record<string, number>;
   /** Livello di Contrappunto più alto vinto con ogni Strumento. */
   heatBest: Record<string, number>;
+  /** Sfide giocate, per id (`D20261117`, `W2026W47`). */
+  challenges: { daily: Record<string, ChallengeRecord>; weekly: Record<string, ChallengeRecord> };
 }
 
 const emptySeen = (): Seen => ({ enemies: [], bosses: [], relics: [], boons: [], events: [], biomes: [], lore: [] });
@@ -82,6 +93,7 @@ export function newProfile(now = 0): Profile {
     unlocks: [], debut: 0, seen: emptySeen(), killedBy: {}, bossKills: {}, weaponRuns: {}, characterRuns: {},
     dialogue: { seen: [], flags: [] }, settings: { lang: 'it', volume: 0.7, muted: false, shake: 1 },
     last: { character: 'corifea', weapon: 'diapason', arrangement: '' }, history: [], heat: {}, heatBest: {},
+    challenges: { daily: {}, weekly: {} },
   };
 }
 
@@ -132,6 +144,8 @@ export function migrate(raw: unknown): Profile {
   if (!Array.isArray(out.unlocks)) out.unlocks = [];
   out.heat = clampHeat(out.heat && typeof out.heat === 'object' ? out.heat : {});
   if (!out.heatBest || typeof out.heatBest !== 'object') out.heatBest = {};
+  const ch = (p.challenges ?? {}) as Partial<Profile['challenges']>;
+  out.challenges = { daily: { ...(ch.daily ?? {}) }, weekly: { ...(ch.weekly ?? {}) } };
   out.version = PROFILE_VERSION;
   return out;
 }
@@ -158,6 +172,8 @@ export interface RunResult {
   heat?: number;
   /** false: run da un codice con contenuti non tuoi; conta per il codex ma non dà Echi né record. */
   ranked?: boolean;
+  /** Sfida giocata (giornaliera o settimanale). */
+  challenge?: { kind: 'daily' | 'weekly'; id: string };
 }
 
 /** Echi Perduti guadagnati: stanze, mini-boss, boss, biomi raggiunti e vittoria. Abbandonare dimezza. */
@@ -176,14 +192,24 @@ const addAll = (list: string[], items: Iterable<string>): string[] => {
 };
 
 /** Applica l'esito di una run al profilo (nuovo oggetto; il vecchio resta intatto). */
-export function applyRun(p: Profile, r: RunResult): { profile: Profile; echi: number; heatRecord: number } {
+export interface ApplyResult {
+  profile: Profile;
+  echi: number;
+  heatRecord: number;
+  /** Sfida: punteggio della run, se è il tentativo ufficiale (giornaliera) o un nuovo record (settimanale). */
+  score?: number;
+  official?: boolean;
+  best?: boolean;
+}
+
+export function applyRun(p: Profile, r: RunResult): ApplyResult {
   const ranked = r.ranked !== false;
   let echi = ranked ? echiFor(r) : 0;
   const q: Profile = structuredClone(p);
   q.runs++;
   // Nuova soglia di Contrappunto battuta con questo Strumento: premio per ogni grado in più.
   let heatRecord = 0;
-  if (r.outcome === 'victory' && ranked) {
+  if (r.outcome === 'victory' && ranked && !r.challenge) {
     const heat = r.heat ?? 0;
     const prev = q.heatBest[r.weapon];
     if (prev === undefined || heat > prev) {
@@ -217,7 +243,19 @@ export function applyRun(p: Profile, r: RunResult): { profile: Profile; echi: nu
     { seed: r.seed, weapon: r.weapon, character: r.character, outcome: r.outcome, biome: r.biomeIndex, rooms: r.roomsCleared, ticks: r.ticks, echi, killedBy: r.killedBy, heat: r.heat ?? 0 },
     ...q.history,
   ].slice(0, 20);
-  return { profile: q, echi, heatRecord };
+  const res: ApplyResult = { profile: q, echi, heatRecord };
+  if (r.challenge) {
+    const score = challengeScore(r);
+    const book = q.challenges[r.challenge.kind];
+    const prev = book[r.challenge.id];
+    res.score = score;
+    res.official = !prev;
+    res.best = !prev || score > prev.best;
+    book[r.challenge.id] = prev
+      ? { ...prev, attempts: prev.attempts + 1, best: Math.max(prev.best, score), ...(r.challenge.kind === 'weekly' && score > prev.best ? { score, outcome: r.outcome } : {}) }
+      : { score, best: score, outcome: r.outcome, attempts: 1 };
+  }
+  return res;
 }
 
 // ---------------- Esportazione ----------------

@@ -211,14 +211,13 @@ export class World {
     this.heat = clampHeat(opts.heat ?? {});
     this.heatLevel = heatLevel(this.heat);
     this.rules = sanitizeRules(applyHeat(opts.rules ?? baseRules(), this.heat));
-    this.extraVoices = this.rules.extraVoices;
     this.biomeIndex = Math.max(0, Math.min(BIOMES.length - 1, opts.biome ?? 0));
     this.map = generateMap(seed, BIOMES[this.biomeIndex]);
-    this.baseVoices = opts.voices ?? this.charDef.voices;
+    this.baseVoices = (opts.voices ?? this.charDef.voices) + this.rules.extraVoices;
     this.stats = computeStats([], this.baseVoices);
     this.player.maxHp = this.player.hp = this.stats.maxHp;
     this.setVoiceCount(this.stats.voices);
-    if (this.baseMods.length > 0 || this.baseFlags.length > 0 || this.rules.maxHp !== 1 || this.extraVoices !== 0) {
+    if (this.baseMods.length > 0 || this.baseFlags.length > 0 || this.rules.maxHp !== 1) {
       rebuildSources(this);
       this.player.hp = this.player.maxHp;
     }

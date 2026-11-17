@@ -423,7 +423,7 @@ export class Ui {
     this.show(`<h2>${px(t('pause.title'), { color: '#f1e6c0', scale: 3 })}</h2>${this.buildList(w)}<p class="small">${px(t('pause.keys'), { color: '#aab1cf' })}</p>`, 'pause');
   }
 
-  showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon', echi = 0, totalEchi = 0, unlocked: string | null = null, lore: string[] = [], heatRecord = false, run: { code: string; ranked: boolean } = { code: w.seed, ranked: true }): void {
+  showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon', echi = 0, totalEchi = 0, unlocked: string | null = null, lore: string[] = [], heatRecord = false, run: { code: string; ranked: boolean; challenge?: string } = { code: w.seed, ranked: true }): void {
     const title = outcome === 'victory' ? t('summary.victory') : outcome === 'dead' ? t('summary.dead') : t('summary.abandon');
     const stats = t('summary.stats', {
       room: w.node.layer + 1, rooms: w.totalRooms, time: formatTime(w.tick), kills: w.kills, chords: w.chords, notes: w.notes,
@@ -436,7 +436,8 @@ export class Ui {
        ${unlocked ? `<p>${px(t('summary.unlocked', { name: t(`unlock.${unlocked}.name`) }), { color: '#ffcf5c' })}</p>` : ''}
        ${lore.map((id) => `<p>${px(t('summary.lore', { name: t(`lore.${id}.title`) }), { color: '#9be7ff' })}</p>`).join('')}
        ${run.ranked ? '' : `<p>${px(t('code.unranked'), { color: '#ff8a8a', max: 360, align: 'center' })}</p>`}
-       <p>${px(t('summary.seed', { seed: esc(run.code) }), { color: '#aab1cf' })}</p>
+       ${run.challenge ? `<p>${px(run.challenge, { color: '#ffcf5c', max: 360, align: 'center' })}</p>` : ''}
+       <p>${px(t(run.challenge ? 'summary.result' : 'summary.seed', { seed: esc(run.code) }), { color: '#aab1cf' })}</p>
        ${this.buildList(w)}
        <p class="cta">${px(t('summary.keys'), { color: '#f1e6c0' })}</p>`,
       'summary',
