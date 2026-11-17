@@ -17,6 +17,10 @@ import { buyUnlock, grantDebut, metaConfig, shopList } from '../src/meta/unlocks
 import { Rng } from '../src/engine/rng';
 import { pickRelic } from '../src/game/run/inventory';
 import { CHARACTERS } from '../src/data/characters';
+import { CONVERSATION_BY_ID } from '../src/data/dialogue';
+import { BOSSES } from '../src/data/bosses';
+import { BIOMES } from '../src/data/biomes';
+import { WEAPON_IDS } from '../src/data/weapons';
 import { ARRANGEMENTS, arrangedWeapon } from '../src/data/arrangements';
 import { AGGRESSIVE, botInput } from '../src/tools/bot';
 import type { DiapasonDef, CampaneDef } from '../src/data/weapons';
@@ -322,3 +326,50 @@ describe('personaggi e Arrangiamenti', () => {
     });
   }
 });
+
+describe('dialoghi reattivi', () => {
+  it('almeno 200 battute per lingua', () => {
+    const total = CONVERSATIONS.reduce((n, c) => n + c.lines, 0);
+    expect(total).toBeGreaterThanOrEqual(200);
+    for (const lang of Object.values(TABLES)) expect(Object.keys(lang).filter((k) => k.startsWith('dlg.')).length).toBe(total);
+  });
+
+  it('ogni condizione punta a dati veri', () => {
+    const who = (id: string) => !!ENEMIES[id] || !!BOSSES[id];
+    for (const c of CONVERSATIONS) {
+      const w = c.when;
+      if (!w) continue;
+      if (w.killedBy) expect(who(w.killedBy), `${c.id} killedBy`).toBe(true);
+      if (w.lastKilledBy) expect(who(w.lastKilledBy), `${c.id} lastKilledBy`).toBe(true);
+      if (w.bossKilled) expect(BOSSES[w.bossKilled], `${c.id} bossKilled`).toBeDefined();
+      if (w.seenBiome) expect(BIOMES.some((b) => b.id === w.seenBiome), `${c.id} seenBiome`).toBe(true);
+      if (w.unlock) expect(UNLOCK_BY_ID[w.unlock], `${c.id} unlock`).toBeDefined();
+      if (w.weaponUsed) expect((WEAPON_IDS as string[]).includes(w.weaponUsed), `${c.id} weapon`).toBe(true);
+      if (w.after) expect(CONVERSATION_BY_ID[w.after], `${c.id} after`).toBeDefined();
+    }
+  });
+
+  it("dopo una morte contro l'Organaro il Maestro ne parla per primo", () => {
+    let p = applyRun(newProfile(), { ...quickResult(), outcome: 'dead', killedBy: 'organaro' }).profile;
+    p = markHeard(p, 'maestro_intro');
+    p = markHeard(p, 'maestro_first_death');
+    expect(pickConversation('maestro', p)!.id).toBe('maestro_killed_organaro');
+  });
+
+  it("la trama dell'Eco si svela in ordine", () => {
+    let p = { ...newProfile(), runs: 30, wins: 5, seen: { ...newProfile().seen, biomes: ['navata', 'canneto', 'biblioteca', 'campanile', 'silenzio'] } };
+    const order: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const c = pickConversation('eco', p)!;
+      if (!c.once) break;
+      order.push(c.id);
+      p = markHeard(p, c.id);
+    }
+    const chain = ['eco_intro', 'eco_2', 'eco_3', 'eco_4', 'eco_5', 'eco_6', 'eco_7', 'eco_8', 'eco_9'];
+    expect(order.filter((id) => chain.includes(id))).toEqual(chain);
+  });
+});
+
+function quickResult() {
+  return new World('DIALOGO', { unlocks: [] }).runResult('dead');
+}
