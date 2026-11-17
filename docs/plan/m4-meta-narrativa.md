@@ -33,3 +33,13 @@ Riferimento: piano generale §4.2 (meta), §5 (narrativa reattiva), §7 (riga M4
 5. Personaggi (6) e Arrangiamenti (12).
 6. Dialoghi reattivi e codex con frammenti di lore.
 7. Simulazione di 10 run da profilo nuovo (ognuna sblocca qualcosa), bilanciamento, verifica nel browser.
+
+## Esito (17/11/2026)
+- **Salvataggi:** profilo v2 con migrazione dal v1 (`canone.arma`), export/import come stringa con controllo d'integrità, sopravvive alla ricarica (test).
+- **Menu e Sagrato:** menu principale in font pixel (Sagrato, run rapida, run con seed, codex, opzioni, salvataggio, comandi); hub giocabile con 6 personaggi e 4 stazioni.
+- **Sblocchi:** 29 voci all'Organo, scala di 10 debutti; test "10 run da profilo nuovo sbloccano qualcosa ogni volta" verde.
+- **Personaggi e Arrangiamenti:** 6 personaggi (Corifea, Solista, Gemella, Organista, Campanaro, Muta), 12 Arrangiamenti.
+- **Narrativa:** 97 conversazioni, 203 battute per lingua; codex in 6 categorie con 12 frammenti di lore.
+- **Bilanciamento:** 300 run del bot, 29,3% di vittorie (M3: 29%), 0 bloccate, 0 crash, vittorie in 13,7 min di gioco del bot.
+- **Test:** 187 verdi; typecheck pulito.
+- **Rimandato a M5/M6:** battute fino a ~400, frammenti di lore da oggetti e stanze segrete, commenti dei boss alle run precedenti.
