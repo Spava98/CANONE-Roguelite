@@ -1,4 +1,5 @@
-import { HUB_NPCS, HUB_PORTAL } from '../data/hub';
+import { HUB_NPCS, HUB_PORTAL, HUB_SPAWN } from '../data/hub';
+import { npcFrame } from './npcArt';
 import { categoryIcon, itemIcon } from './itemIcons';
 import type { ItemCategory } from '../data/itemArt';
 import { ap } from './sim/boss';
@@ -695,16 +696,50 @@ export class GameView {
   }
 
   /** Personaggio del Sagrato: sprite, nome e tasto per parlare quando sei vicino. */
+  /** Posizioni recenti della Corifea nel Sagrato: l'Eco le ripete due battute dopo. */
+  private hubTrail: { x: number; y: number; face: number }[] = [];
+
   private drawNpc(c: CanvasRenderingContext2D, w: World, id: string): void {
     const n = HUB_NPCS.find((x) => x.id === id);
     if (!n) return;
-    const sp = this.sprites[n.sprite];
-    const bob = Math.round(Math.sin(w.tick * 0.05 + n.x) * 0.6);
-    if (id === 'eco') c.globalAlpha = 0.55 + 0.2 * Math.sin(w.tick * 0.07);
-    if (sp) this.blit(c, sp.img, n.x, n.y + 5 + bob, w.player.x >= n.x ? 1 : -1, 1, 1);
+    const face = w.player.x >= n.x ? 1 : -1;
+    if (id === 'eco') {
+      this.drawEco(c, w, n.x, n.y);
+    } else {
+      // Il Maestro dirige un gesto per battito; gli altri hanno un'animazione d'attesa più rapida.
+      const f = id === 'maestro' ? Math.floor(w.tick / T.beatTicks) : Math.floor(w.tick / 12);
+      const img = npcFrame(n.sprite, f);
+      const sp = this.sprites[n.sprite];
+      if (img) this.blit(c, img, n.x, n.y + 6, face, 1, 1);
+      else if (sp) this.blit(c, sp.img, n.x, n.y + 5, face, 1, 1);
+    }
+    drawTextShadow(c, t(`hud.npc.${id}`), n.x, n.y - 30, n.color, 1, 1);
+    if (w.nearNpc() === id) this.drawPrompt(c, 'E', n.x, n.y - 38);
+  }
+
+  /**
+   * L'Eco: copia traslucida della Corifea che ripete i tuoi movimenti due battute dopo, in piccolo,
+   * attorno al suo posto, con una scia di fantasmi.
+   */
+  private drawEco(c: CanvasRenderingContext2D, w: World, x: number, y: number): void {
+    const p = w.player;
+    this.hubTrail.push({ x: p.x, y: p.y, face: p.face });
+    const delay = T.beatTicks * 2;
+    if (this.hubTrail.length > delay + 12) this.hubTrail.shift();
+    const sp = this.sprites.corifea ?? this.sprites.npc_eco;
+    if (!sp) return;
+    const echo = (back: number, alpha: number) => {
+      const s = this.hubTrail[Math.max(0, this.hubTrail.length - 1 - delay - back)];
+      if (!s) return;
+      const ox = clamp((s.x - HUB_SPAWN.x) * 0.12, -10, 10);
+      const oy = clamp((s.y - HUB_SPAWN.y) * 0.08, -5, 5);
+      c.globalAlpha = alpha;
+      this.blit(c, tinted(sp, '#bfe8ff'), x + ox, y + 5 + oy, s.face, 1, 1);
+    };
+    echo(10, 0.12);
+    echo(5, 0.22);
+    echo(0, 0.5 + 0.15 * Math.sin(w.tick * 0.07));
     c.globalAlpha = 1;
-    drawTextShadow(c, t(`hud.npc.${id}`), n.x, n.y - 22, n.color, 1, 1);
-    if (w.nearNpc() === id) this.drawPrompt(c, 'E', n.x, n.y - 30 + bob);
   }
 
   /** Il Portale del Sagrato: un arco di luce che pulsa a tempo. */

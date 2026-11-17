@@ -129,7 +129,7 @@ function startTalk(npc: string): void {
 function showTalkLine(): void {
   if (!talk) return;
   const n = HUB_NPCS.find((x) => x.id === talk!.npc)!;
-  ui.showDialogue(n.id, n.color, n.sprite, t(`dlg.${talk.conv}.${talk.line}`), nextTalkLine);
+  ui.showDialogue(n.id, n.color, n.sprite, t(`dlg.${talk.conv}.${talk.line}`), nextTalkLine, talk.line);
 }
 
 /** Battuta successiva; alla fine la conversazione è ascoltata e, se il personaggio ha una stazione, la si apre. */

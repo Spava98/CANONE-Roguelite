@@ -10,15 +10,17 @@ import { renderPixelText } from '../engine/pixelText';
 import { buildSprite } from '../engine/sprites';
 import { SPRITES } from '../data/sprites';
 import { pickSpatial } from './spatial';
+import { npcFrame } from './npcArt';
 
 const portraitCache = new Map<string, string>();
 
 /** Sprite di un personaggio come immagine (ritratto del dialogo). */
-function portraitUrl(id: string): string {
-  let u = portraitCache.get(id);
+function portraitUrl(id: string, frame = 0): string {
+  const key = `${id}:${frame}`;
+  let u = portraitCache.get(key);
   if (!u) {
-    u = SPRITES[id] ? buildSprite(SPRITES[id]).img.toDataURL() : '';
-    portraitCache.set(id, u);
+    u = npcFrame(id, frame)?.toDataURL() ?? (SPRITES[id] ? buildSprite(SPRITES[id]).img.toDataURL() : '');
+    portraitCache.set(key, u);
   }
   return u;
 }
@@ -174,10 +176,11 @@ export class Ui {
   }
 
   /** Finestra di dialogo in basso: ritratto, nome e battuta. */
-  showDialogue(npc: string, color: string, sprite: string, text: string, onNext: () => void): void {
+  /** `line`: numero della battuta; il ritratto cambia gesto a ogni battuta. */
+  showDialogue(npc: string, color: string, sprite: string, text: string, onNext: () => void, line = 0): void {
     this.show(
       `<div class="dialogue">
-         <img class="portrait" src="${portraitUrl(sprite)}" alt="">
+         <img class="portrait" src="${portraitUrl(sprite, line)}" alt="">
          <div class="dtext">
            ${px(t(`npc.${npc}`), { color, scale: 3 })}
            ${px(text, { color: '#e8e4d8', max: 250 })}

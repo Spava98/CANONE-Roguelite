@@ -125,3 +125,11 @@ describe('navigazione spaziale dei menu', () => {
     expect(pickSpatial(cards, 2, 1, 0)).toBe(0);
   });
 });
+
+describe('personaggi del Sagrato', () => {
+  it('ogni personaggio (tranne l Eco, che copia la Corifea) ha un disegno animato proprio', async () => {
+    const { HUB_NPCS } = await import('../src/data/hub');
+    const { hasNpcArt } = await import('../src/game/npcArt');
+    for (const n of HUB_NPCS) if (n.id !== 'eco') expect(hasNpcArt(n.sprite), n.id).toBe(true);
+  });
+});
