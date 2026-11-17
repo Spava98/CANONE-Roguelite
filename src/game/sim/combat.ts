@@ -75,8 +75,8 @@ export function addShot(w: World, o: ShotOpts): Projectile {
   };
   // I proiettili nemici risentono di Sordina di gomma e Stonatura.
   if (!pr.friendly && !pr.bounce) {
-    pr.vx *= w.stats.enemyProjSpeed;
-    pr.vy *= w.stats.enemyProjSpeed;
+    pr.vx *= w.stats.enemyProjSpeed * w.rules.projSpeed;
+    pr.vy *= w.stats.enemyProjSpeed * w.rules.projSpeed;
   }
   w.projectiles.push(pr);
   return pr;
@@ -135,7 +135,7 @@ export function hitEnemy(w: World, e: Enemy, o: HitOpts): void {
     // Sanguinamento: ogni colpo diretto infligge danno extra per cumulo.
     if (e.status.bleed.stacks > 0) dmg += e.status.bleed.stacks * (STATUSES.bleed.bonusOnHit ?? 0) * st.bleedDamage;
     dmg *= st.damage;
-    if (o.src >= 0) dmg *= st.echoDamage;
+    if (o.src >= 0) dmg *= st.echoDamage * w.rules.voiceDamage;
     // Gesto muto e simili riducono il tuo danno a favore delle Voci; ma se nessuna Voce può suonare
     // (rubata o nel silenzio) o la stanza è in stallo, torni a colpire tu: nessuna stanza resta senza via d'uscita.
     else if (st.playerDamage >= 1 || !(w.roomTired || w.voices.every((v) => v.stolenBy || v.muted))) dmg *= st.playerDamage;
@@ -336,11 +336,11 @@ export function hurtPlayer(w: World, amount: number, dx: number, dy: number, att
     fire(w, 'parry', { x: p.x, y: p.y, target: attacker, src: -1, depth: 0 });
     return 2;
   }
-  const dmg = Math.max(1, Math.round(amount * w.stats.damageTaken) - w.stats.damageFlat);
+  const dmg = Math.max(1, Math.round(amount * w.rules.enemyDamage * w.stats.damageTaken) - w.stats.damageFlat);
   p.hp -= dmg;
   w.lastDamageBy = attacker ? attacker.def.id : w.boss && !w.boss.dead ? w.boss.def.id : w.lastDamageBy;
-  p.invuln = T.hurtInvulnTicks;
-  p.blink = T.hurtInvulnTicks;
+  p.invuln = Math.max(6, Math.round(T.hurtInvulnTicks * w.rules.invuln));
+  p.blink = p.invuln;
   if (!w.flags.has('immovable')) {
     p.vx += dx * 230;
     p.vy += dy * 230;
@@ -361,7 +361,7 @@ export function healPlayer(w: World, amount: number): void {
   if (w.flags.has('noHeal')) return;
   const p = w.player;
   const before = p.hp;
-  p.hp = Math.min(p.maxHp, p.hp + Math.round(amount));
+  p.hp = Math.min(p.maxHp, p.hp + Math.round(amount * w.rules.heal));
   if (p.hp > before) w.emit({ type: 'heal', x: p.x, y: p.y, amount: p.hp - before });
 }
 

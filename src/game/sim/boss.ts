@@ -364,7 +364,7 @@ export function updateBoss(w: World, e: Enemy, out: { x: number; y: number }): v
   }
   if (done) {
     b.attack = null;
-    b.next = phase.idle;
+    b.next = Math.round(phase.idle * w.rules.bossIdle);
     e.state = 'idle';
   }
 }

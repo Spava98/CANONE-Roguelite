@@ -32,6 +32,7 @@ import { buildSprite } from './engine/sprites';
 import { makeCanvas } from './engine/renderer';
 import { categoryIcon, itemIconUrl } from './game/itemIcons';
 import { CODEX_COLS, boonText, type CodexEntry } from './game/ui';
+import { HEAT_ECHI_PER_LEVEL, HEAT_MAX, HEAT_MODS, clampHeat, heatLevel } from './data/contrappunto';
 
 const STEP = 1 / 60;
 const MAX_STEPS_PER_FRAME = 5;
@@ -82,7 +83,7 @@ let world = new World(seed, { voices: voiceCount, weapon: weaponId });
 let fx = new Fx();
 
 /** `title`: menu principale e sue schermate; `setup`: scelta dello Strumento (ed eventuale seed) prima della run. */
-type Mode = 'title' | 'setup' | 'hub' | 'talk' | 'organ' | 'codex' | 'play' | 'pause' | 'summary';
+type Mode = 'title' | 'setup' | 'heat' | 'hub' | 'talk' | 'organ' | 'codex' | 'play' | 'pause' | 'summary';
 let mode: Mode = 'title';
 /** Schermata del menu aperta. */
 type Screen = 'main' | 'options' | 'save' | 'controls';
@@ -355,11 +356,20 @@ function showSetup(): void {
   const arrs = ARRANGEMENTS.filter((a) => a.weapon === weaponId).map((a) => ({ id: a.id, name: arrName(a.id), color: wcol, locked: !arrUnlocked(a.id) }));
   const desc = setupRow === 0 ? charDesc(setupChar) : setupRow === 1 ? t(WEAPONS[weaponId].descKey) : arrDesc(setupArr);
   const descColor = setupRow === 0 ? CHARACTERS.find((c) => c.id === setupChar)?.tint ?? '#f1e6c0' : wcol;
+  const lvl = heatLevel(profile.heat);
+  const best = profile.heatBest[weaponId];
+  const heatDesc = !heatOpen()
+    ? t('setup.heat.locked')
+    : t('setup.heat.desc', { n: lvl, max: HEAT_MAX, bonus: Math.round(lvl * HEAT_ECHI_PER_LEVEL * 100), best: best === undefined ? t('setup.heat.nobest') : best });
   ui.showSetup(
-    { row: setupRow, seed: typedSeed, characters: chars, character: setupChar, weapons, weapon: weaponId, arrangements: arrs, arrangement: setupArr, desc, descColor },
+    {
+      row: setupRow, seed: typedSeed, characters: chars, character: setupChar, weapons, weapon: weaponId, arrangements: arrs, arrangement: setupArr,
+      desc: setupRow === 3 ? heatDesc : desc, descColor: setupRow === 3 ? '#ff8a3d' : descColor, heat: { level: heatOpen() ? lvl : 0, locked: !heatOpen() },
+    },
     (row, id) => {
       setupRow = row;
-      pickSetup(row, id);
+      if (row === 3) openHeat();
+      else pickSetup(row, id);
     },
     () => startRun(typedSeed ?? '', weaponId),
   );
@@ -375,8 +385,63 @@ function pickSetup(row: number, id: string): void {
   showSetup();
 }
 
+/** Il Contrappunto si apre con la prima vittoria. */
+const heatOpen = (): boolean => profile.wins > 0;
+let heatSel = 0;
+
+function openHeat(): void {
+  if (!heatOpen()) {
+    showSetup();
+    return;
+  }
+  mode = 'heat';
+  showHeat();
+}
+
+function showHeat(): void {
+  const lvl = heatLevel(profile.heat);
+  const best = profile.heatBest[weaponId];
+  const m = HEAT_MODS[heatSel];
+  const rank = profile.heat[m.id] ?? 0;
+  const shown = Math.max(1, rank);
+  ui.showHeat(
+    {
+      rows: HEAT_MODS.map((h) => ({ id: h.id, name: t(`heat.${h.id}.name`), color: h.color, rank: profile.heat[h.id] ?? 0, ranks: h.ranks })),
+      sel: heatSel,
+      title: t('heat.title', { n: lvl, max: HEAT_MAX }),
+      info: t('heat.info', { bonus: Math.round(lvl * HEAT_ECHI_PER_LEVEL * 100), weapon: t(WEAPONS[weaponId].nameKey), best: best === undefined ? t('setup.heat.nobest') : best }),
+      desc: `<b style="color:${m.color}">${t(`heat.${m.id}.name`)}</b> · ${t('heat.rank', { r: rank, max: m.ranks })}<br>${t(`heat.${m.id}.desc`, { n: m.show(shown) })}`,
+    },
+    (i, dir) => {
+      heatSel = i;
+      changeHeat(i, dir);
+    },
+  );
+}
+
+/** Cambia il grado di un modificatore (gira da capo oltre il massimo, col click). */
+function changeHeat(i: number, dir: number, wrap = true): void {
+  const m = HEAT_MODS[i];
+  const cur = profile.heat[m.id] ?? 0;
+  let next = cur + dir;
+  if (wrap) next = (next + m.ranks + 1) % (m.ranks + 1);
+  profile.heat = clampHeat({ ...profile.heat, [m.id]: next });
+  saveProfile(profile);
+  showHeat();
+}
+
+function closeHeat(): void {
+  mode = 'setup';
+  input.clearEdges();
+  showSetup();
+}
+
 /** Sposta la scelta della riga attiva, saltando le voci bloccate. */
 function stepSetup(dir: number): void {
+  if (setupRow === 3) {
+    openHeat();
+    return;
+  }
   const list: string[] = setupRow === 0
     ? CHARACTERS.filter((c) => charUnlocked(c.id)).map((c) => c.id)
     : setupRow === 1 ? [...WEAPON_IDS] : ARRANGEMENTS.filter((a) => a.weapon === weaponId && arrUnlocked(a.id)).map((a) => a.id);
@@ -569,7 +634,7 @@ function startRun(raw: string, weapon: WeaponId = weaponId): void {
   profile.last.character = setupChar;
   profile.last.arrangement = setupArr;
   saveWeapon(weapon);
-  world = new World(seed, { weapon, unlocks: profile.unlocks, character: setupChar, arrangement: setupArr });
+  world = new World(seed, { weapon, unlocks: profile.unlocks, character: setupChar, arrangement: setupArr, heat: heatOpen() ? profile.heat : {} });
   fx = new Fx();
   history.replaceState(null, '', `?arma=${weapon}`);
   input.clearEdges();
@@ -582,6 +647,7 @@ function endRun(o: 'victory' | 'dead' | 'abandon'): void {
   outcome = o;
   mode = 'summary';
   const r = applyRun(profile, world.runResult(o));
+  lastHeatRecord = r.heatRecord > 0;
   const d = grantDebut(r.profile);
   const l = grantLore(d.profile);
   profile = l.profile;
@@ -589,8 +655,9 @@ function endRun(o: 'victory' | 'dead' | 'abandon'): void {
   lastEchi = r.echi;
   lastUnlock = d.unlocked;
   saveProfile(profile);
-  ui.showSummary(world, o, lastEchi, profile.echi, lastUnlock, lastLore);
+  ui.showSummary(world, o, lastEchi, profile.echi, lastUnlock, lastLore, lastHeatRecord);
 }
+let lastHeatRecord = false;
 
 function setPaused(on: boolean): void {
   if (on && mode === 'play' && world.phase !== 'choice' && world.phase !== 'event') {
@@ -613,7 +680,8 @@ function refreshOverlay(): void {
   else if (mode === 'talk') showTalkLine();
   else if (mode === 'setup') showSetup();
   else if (mode === 'pause') ui.showPause(world);
-  else if (mode === 'summary') ui.showSummary(world, outcome, lastEchi, profile.echi, lastUnlock, lastLore);
+  else if (mode === 'summary') ui.showSummary(world, outcome, lastEchi, profile.echi, lastUnlock, lastLore, lastHeatRecord);
+  else if (mode === 'heat') showHeat();
   else if (mode === 'codex') showCodex();
   else if (mode === 'organ') showOrgan(ui.selected);
   else if (ui.view === 'choice') ui.showChoice(world, pick);
@@ -684,6 +752,26 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
+  if (mode === 'heat') {
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+      heatSel = (heatSel + HEAT_MODS.length - 1) % HEAT_MODS.length;
+      showHeat();
+    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      heatSel = (heatSel + 1) % HEAT_MODS.length;
+      showHeat();
+    } else if (e.code === 'KeyQ' || e.code === 'KeyE' || e.code === 'Tab') {
+      heatSel = (heatSel + 8) % HEAT_MODS.length;
+      showHeat();
+    } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') changeHeat(heatSel, -1, false);
+    else if (e.code === 'ArrowRight' || e.code === 'KeyD') changeHeat(heatSel, 1, false);
+    else if (e.code === 'KeyR') {
+      profile.heat = {};
+      saveProfile(profile);
+      showHeat();
+    } else if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space') closeHeat();
+    e.preventDefault();
+    return;
+  }
   if (mode === 'codex') {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') moveCodex(-1, 0);
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') moveCodex(1, 0);
@@ -727,10 +815,10 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'ArrowLeft') stepSetup(-1);
     else if (e.code === 'ArrowRight') stepSetup(1);
     else if (e.code === 'ArrowUp') {
-      setupRow = (setupRow + 2) % 3;
+      setupRow = (setupRow + 3) % 4;
       showSetup();
     } else if (e.code === 'ArrowDown') {
-      setupRow = (setupRow + 1) % 3;
+      setupRow = (setupRow + 1) % 4;
       showSetup();
     } else if (typedSeed === null) {
       const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
@@ -806,6 +894,18 @@ function handlePad(): void {
     }
     if (has(PAD.A) || has(PAD.START)) onMenu(ui.menuIds[ui.selected]);
     if (has(PAD.B) && screen !== 'main') onMenu('back');
+  } else if (mode === 'heat') {
+    if (has(PAD.UP) || has(PAD.DOWN)) {
+      heatSel = (heatSel + (has(PAD.UP) ? HEAT_MODS.length - 1 : 1)) % HEAT_MODS.length;
+      showHeat();
+    }
+    if (has(PAD.LEFT)) changeHeat(heatSel, -1, false);
+    if (has(PAD.RIGHT)) changeHeat(heatSel, 1, false);
+    if (has(PAD.LB) || has(PAD.RB)) {
+      heatSel = (heatSel + 8) % HEAT_MODS.length;
+      showHeat();
+    }
+    if (has(PAD.B) || has(PAD.A)) closeHeat();
   } else if (mode === 'codex') {
     if (has(PAD.LEFT)) moveCodex(-1, 0);
     if (has(PAD.RIGHT)) moveCodex(1, 0);
@@ -828,7 +928,7 @@ function handlePad(): void {
     if (has(PAD.LEFT)) stepSetup(-1);
     if (has(PAD.RIGHT)) stepSetup(1);
     if (has(PAD.UP) || has(PAD.DOWN)) {
-      setupRow = (setupRow + (has(PAD.UP) ? 2 : 1)) % 3;
+      setupRow = (setupRow + (has(PAD.UP) ? 3 : 1)) % 4;
       showSetup();
     }
     if (has(PAD.A) || has(PAD.START)) startRun(typedSeed ?? '', weaponId);

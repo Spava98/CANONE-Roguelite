@@ -11,6 +11,7 @@ import { BOSSES } from '../../data/bosses';
 import { BIOMES, DEPTH_PER_BIOME, type BiomeDef } from '../../data/biomes';
 import { ECONOMY } from '../../data/economy';
 import { DIFFICULTY } from '../../data/difficulty';
+import { applyHeat, baseRules, clampHeat, heatLevel, sanitizeRules, type Heat, type RunRules } from '../../data/contrappunto';
 import { RELIC_BY_ID, UNIQUE_RELICS } from '../../data/relics';
 import { TIMBRO_IDS, type BoonRarity, type TimbroId } from '../../data/boons';
 import { T } from '../tuning';
@@ -58,6 +59,10 @@ export interface WorldOptions {
   unlocks?: readonly string[];
   /** Arrangiamento dello Strumento (senza: versione di base). */
   arrangement?: string;
+  /** Gradi del Contrappunto. */
+  heat?: Heat;
+  /** Regole di partenza (mutatori); il Contrappunto si somma sopra. */
+  rules?: RunRules;
 }
 
 /**
@@ -185,6 +190,10 @@ export class World {
   lastDamageBy: string | null = null;
   /** Registro delle offerte (stanze, ricompense, negozi, doni): serve ai test di riproducibilità. */
   offerLog: string[] = [];
+  /** Contrappunto scelto, suo livello e regole risultanti (lette da nemici, danno, prezzi, cure). */
+  heat: Heat = {};
+  heatLevel = 0;
+  rules: RunRules = baseRules();
 
   constructor(seed: string, opts: WorldOptions = {}) {
     this.seed = seed;
@@ -199,17 +208,21 @@ export class World {
     this.baseMods = [...this.meta.mods, ...(this.charDef.mods ?? [])];
     this.baseFlags = [...(ARRANGEMENT_BY_ID[this.arrangement]?.flags ?? []), ...(this.charDef.flags ?? [])];
     this.voicesAim = !!this.charDef.voicesAim;
+    this.heat = clampHeat(opts.heat ?? {});
+    this.heatLevel = heatLevel(this.heat);
+    this.rules = sanitizeRules(applyHeat(opts.rules ?? baseRules(), this.heat));
+    this.extraVoices = this.rules.extraVoices;
     this.biomeIndex = Math.max(0, Math.min(BIOMES.length - 1, opts.biome ?? 0));
     this.map = generateMap(seed, BIOMES[this.biomeIndex]);
     this.baseVoices = opts.voices ?? this.charDef.voices;
     this.stats = computeStats([], this.baseVoices);
     this.player.maxHp = this.player.hp = this.stats.maxHp;
     this.setVoiceCount(this.stats.voices);
-    if (this.baseMods.length > 0 || this.baseFlags.length > 0) {
+    if (this.baseMods.length > 0 || this.baseFlags.length > 0 || this.rules.maxHp !== 1 || this.extraVoices !== 0) {
       rebuildSources(this);
       this.player.hp = this.player.maxHp;
     }
-    this.notes += this.meta.startNotes;
+    this.notes += this.meta.startNotes + this.rules.startNotes;
     this.node = this.map.layers[0][0];
     this.roomRng = new Rng(this.node.seed);
     this.lootRng = new Rng((this.node.seed ^ 0x5bd1e995) >>> 0);
@@ -275,6 +288,7 @@ export class World {
       bosses: this.bossesKilled.slice(), minibosses: this.minibossesKilled.slice(),
       killedBy: outcome === 'dead' ? this.lastDamageBy : null,
       enemies: [...this.seenEnemies], relics: this.relics.slice(), boons: [...this.boonsTaken], events: [...this.seenEvents],
+      heat: this.heatLevel,
     };
   }
 
@@ -312,7 +326,7 @@ export class World {
   /** Ricalcola le statistiche (dopo un cambio di inventario o del pannello di tuning). */
   refreshStats(): void {
     this.stats = computeStats(this.sources, this.baseVoices, this.timbri);
-    this.stats.maxHp = Math.max(10, this.stats.maxHp + this.maxHpBonus);
+    this.stats.maxHp = Math.max(10, Math.round((this.stats.maxHp + this.maxHpBonus) * this.rules.maxHp));
     const p = this.player;
     const delta = this.stats.maxHp - p.maxHp;
     p.maxHp = this.stats.maxHp;
@@ -570,7 +584,12 @@ export class World {
       case 'combat':
         if (this.layoutCrumble > 0) schedulePits(this, this.layoutCrumble, 240, 200);
         if (this.layoutCountdown > 0 && node.kind === 'combat') this.countdown = this.countdownMax = this.layoutCountdown * 60;
-        this.roomWaves = planEnemyWaves(this.depth, this.roomRng, node.elite, this.biome.enemies);
+        if (this.rules.countdown > 0 && node.kind === 'combat') {
+          const s = this.rules.countdown * 60;
+          this.countdown = this.countdownMax = this.countdown > 0 ? Math.min(this.countdown, s) : s;
+        }
+        if (this.rules.silences > 0 && node.kind === 'combat') this.addRuleSilences(node.seed);
+        this.roomWaves = planEnemyWaves(this.depth, this.roomRng, node.elite, this.biome.enemies, this.rules);
         if (node.secretId >= 0) {
           const side = this.roomRng.chance(0.5) ? -1 : 1;
           this.crack = { x: side < 0 ? ARENA.x0 : ARENA.x1, y: this.roomRng.range(70, 210), side, open: false };
@@ -618,6 +637,15 @@ export class World {
       }
     }
     fire(this, 'roomEnter', { x: p.x, y: p.y, target: null, src: -1, depth: 0 });
+  }
+
+  /** Silenzio crescente: zone intermittenti sparse nella stanza (da uno stream proprio, non sposta le ondate). */
+  private addRuleSilences(seed: number): void {
+    const rng = new Rng((seed ^ 0x51e7c0de) >>> 0);
+    for (let i = 0; i < this.rules.silences; i++) {
+      const pt = this.randomSpawnPoint(rng);
+      this.silences.push({ x: pt.x, y: pt.y, r: 38, period: 3, offset: i * 3, from: this.tick + 120, until: Infinity });
+    }
   }
 
   private spawnBoss(id: string): void {
@@ -718,6 +746,7 @@ export class World {
   }
 
   private addPickup(kind: Pickup['kind'], value: number, relic: string | null = null, timbro: TimbroId | null = null): void {
+    if (kind === 'pile') value = Math.max(1, Math.round(value * this.rules.notes));
     this.pickups.push({ kind, x: this.rewardPos.x, y: this.rewardPos.y, vx: 0, vy: 0, value, relic, timbro, t: 0, dead: false });
   }
 
@@ -796,7 +825,7 @@ export class World {
 
   /** Prezzo scontato (Moneta forata, Cassa vuota). */
   private price(base: number): number {
-    return Math.max(1, Math.round(base * this.stats.shopPrice));
+    return Math.max(1, Math.round(base * this.stats.shopPrice * this.rules.prices));
   }
 
   private logShop(): void {

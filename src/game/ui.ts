@@ -94,6 +94,25 @@ export interface SetupView {
   arrangement: string;
   desc: string;
   descColor: string;
+  /** Contrappunto: livello scelto, se è ancora chiuso. */
+  heat: { level: number; locked: boolean };
+}
+
+/** Una riga della schermata del Contrappunto. */
+export interface HeatRow {
+  id: string;
+  name: string;
+  color: string;
+  rank: number;
+  ranks: number;
+}
+
+export interface HeatView {
+  rows: HeatRow[];
+  sel: number;
+  title: string;
+  info: string;
+  desc: string;
 }
 
 /** Voce di un menu verticale. */
@@ -190,6 +209,31 @@ export class Ui {
     this.overlay.querySelector('.centry.sel')?.scrollIntoView({ block: 'nearest' });
   }
 
+  /** Contrappunto: i 16 modificatori con i loro gradi. Click: un grado in più; click destro: uno in meno. */
+  showHeat(v: HeatView, onPick: (i: number, dir: number) => void): void {
+    const rows = v.rows
+      .map((r, i) => {
+        const pips = Array.from({ length: r.ranks }, (_, k) => `<span class="pip${k < r.rank ? ' on' : ''}"></span>`).join('');
+        return `<button class="hrow${i === v.sel ? ' sel' : ''}${r.rank > 0 ? ' lit' : ''}" data-i="${i}" style="--c:${r.color}">${px(r.name, { color: r.rank > 0 ? r.color : '#8c95bd' })}<span class="pips">${pips}</span></button>`;
+      })
+      .join('');
+    this.show(
+      `<h2>${px(v.title, { color: '#ff8a3d', scale: 3 })}</h2>
+       <p>${px(v.info, { color: '#c4a6ff', align: 'center', max: 360 })}</p>
+       <div class="hlist">${rows}</div>
+       <div class="cdetail">${px(v.desc, { color: '#c4cae6', max: 330, align: 'center' })}</div>
+       <p class="small">${px(t('heat.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
+      'menu',
+    );
+    this.overlay.querySelectorAll<HTMLButtonElement>('.hrow').forEach((el) => {
+      el.addEventListener('click', () => onPick(Number(el.dataset.i), 1));
+      el.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        onPick(Number(el.dataset.i), -1);
+      });
+    });
+  }
+
   /** Testata comune delle schermate di menu. */
   private header(sub = true): string {
     return `<h1>${px('CANONE', { color: '#f1e6c0', scale: 6 })}</h1>${sub ? `<p>${px(`${t('title.subtitle')} · v${VERSION}`, { color: '#aab1cf', align: 'center' })}</p>` : ''}`;
@@ -243,11 +287,12 @@ export class Ui {
         .map((c) => `<button class="wcard${c.id === current ? ' sel' : ''}${c.locked ? ' off' : ''}" data-row="${row}" data-id="${c.id}" ${c.locked ? 'disabled' : ''} style="--c:${c.locked ? '#2a2f4d' : c.color}">${px(c.locked ? t('setup.locked') : c.name, { color: c.locked ? '#4a5280' : c.color })}</button>`)
         .join('');
     this.show(
-      `${this.header(v.seed === null)}
+      `${this.header(false)}
        ${v.seed !== null ? `<p>${px(t('seed.prompt'), { color: '#c4cae6', align: 'center' })}</p><div class="seedfield">${px(v.seed ? `${v.seed}_` : `<b style="color:#4a5280">${t('seed.empty')}</b>_`, { color: '#ffcf5c', scale: 3 })}</div>` : ''}
        <div class="setuprow${v.row === 0 ? ' active' : ''}">${label(0, 'setup.character')}<div class="weapons">${cards(0, v.characters, v.character)}</div></div>
        <div class="setuprow${v.row === 1 ? ' active' : ''}">${label(1, 'setup.weapon')}<div class="weapons">${cards(1, v.weapons, v.weapon)}</div></div>
        <div class="setuprow${v.row === 2 ? ' active' : ''}">${label(2, 'setup.arrangement')}<div class="weapons">${cards(2, v.arrangements, v.arrangement)}</div></div>
+       <div class="setuprow${v.row === 3 ? ' active' : ''}">${label(3, 'setup.heat')}<div class="weapons">${cards(3, [{ id: 'heat', name: t('setup.heat.card', { n: v.heat.level }), color: v.heat.level > 0 ? '#ff8a3d' : '#c4cae6', locked: v.heat.locked }], v.row === 3 ? 'heat' : '')}</div></div>
        <p>${px(v.desc, { color: v.descColor, max: 360, align: 'center' })}</p>
        <div class="row"><button id="start-btn" class="cta">${px(t('title.start'), { color: '#f1e6c0' })}</button></div>
        <p class="small">${px(t('setup.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
@@ -376,7 +421,7 @@ export class Ui {
     this.show(`<h2>${px(t('pause.title'), { color: '#f1e6c0', scale: 3 })}</h2>${this.buildList(w)}<p class="small">${px(t('pause.keys'), { color: '#aab1cf' })}</p>`, 'pause');
   }
 
-  showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon', echi = 0, totalEchi = 0, unlocked: string | null = null, lore: string[] = []): void {
+  showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon', echi = 0, totalEchi = 0, unlocked: string | null = null, lore: string[] = [], heatRecord = false): void {
     const title = outcome === 'victory' ? t('summary.victory') : outcome === 'dead' ? t('summary.dead') : t('summary.abandon');
     const stats = t('summary.stats', {
       room: w.node.layer + 1, rooms: w.totalRooms, time: formatTime(w.tick), kills: w.kills, chords: w.chords, notes: w.notes,
@@ -385,6 +430,7 @@ export class Ui {
       `<h1 class="${outcome === 'victory' ? 'gold' : ''}">${px(title, { color: outcome === 'victory' ? '#ffcf5c' : '#f1e6c0', scale: 4 })}</h1>
        <p>${px(stats, { color: '#c4cae6', max: 360, align: 'center' })}</p>
        <p>${px(t('summary.echi', { n: echi, total: totalEchi }), { color: '#c4a6ff' })}</p>
+       ${w.heatLevel > 0 ? `<p>${px(t(heatRecord ? 'summary.heatRecord' : 'summary.heat', { n: w.heatLevel, weapon: t(w.weapon.nameKey) }), { color: '#ff8a3d' })}</p>` : ''}
        ${unlocked ? `<p>${px(t('summary.unlocked', { name: t(`unlock.${unlocked}.name`) }), { color: '#ffcf5c' })}</p>` : ''}
        ${lore.map((id) => `<p>${px(t('summary.lore', { name: t(`lore.${id}.title`) }), { color: '#9be7ff' })}</p>`).join('')}
        <p>${px(t('summary.seed', { seed: esc(w.seed) }), { color: '#aab1cf' })}</p>

@@ -4,6 +4,7 @@ import type { Enemy, EnemyState } from './types';
 import { MAX_VOICES, PLAYER_R } from './types';
 import { ENEMIES, type EnemyDef } from '../../data/enemies';
 import { DIFFICULTY } from '../../data/difficulty';
+import { MIN_WINDUP_TICKS } from '../../data/contrappunto';
 import { ELITE_BASE_HP, ELITE_BY_ID } from '../../data/elites';
 import { addHazard, currentAt } from './environment';
 import { addShot, collideArena, hitEnemy, hurtPlayer } from './combat';
@@ -18,7 +19,9 @@ const NEVER = -99999;
 export function createEnemy(w: World, def: EnemyDef, x: number, y: number, depth = 0, parentId = 0, eliteId: string | null = null, hpMul = 1): Enemy {
   const elite = eliteId ? ELITE_BY_ID[eliteId] ?? null : null;
   const eliteMul = elite ? ELITE_BASE_HP * elite.hpMul : 1;
-  const hp = Math.max(1, Math.round(def.hp * (1 + DIFFICULTY.hpPerLayer * depth) * eliteMul * hpMul));
+  const ruleHp = def.ai === 'boss' ? w.rules.bossHp : w.rules.enemyHp;
+  const hp = Math.max(1, Math.round(def.hp * (1 + DIFFICULTY.hpPerLayer * depth) * eliteMul * hpMul * ruleHp));
+  def = ruledDef(w, def);
   if (def.ai !== 'boss') w.seenEnemies.add(def.id);
   return {
     id: w.nextId++, def, x, y, px: x, py: y, vx: 0, vy: 0,
@@ -29,6 +32,27 @@ export function createEnemy(w: World, def: EnemyDef, x: number, y: number, depth
     status: createStatusMap(), under: false, bounces: 0, children: 0,
     parentId, summoned: parentId !== 0, boss: null, stuck: 0, lastReaction: NEVER, elite, eliteT: 0, dead: false,
   };
+}
+
+const ruled = new WeakMap<object, Map<EnemyDef, EnemyDef>>();
+
+/** Il nemico secondo le regole della run: più veloce, telegrafi più brevi (mai sotto i 350 ms). */
+function ruledDef(w: World, def: EnemyDef): EnemyDef {
+  const r = w.rules;
+  if (def.ai === 'boss' || (r.enemySpeed === 1 && r.windup === 1)) return def;
+  let cache = ruled.get(r);
+  if (!cache) ruled.set(r, (cache = new Map()));
+  let d = cache.get(def);
+  if (!d) {
+    const windup = def.onBeat ? def.windup : Math.max(Math.min(def.windup, MIN_WINDUP_TICKS), Math.round(def.windup * r.windup));
+    d = {
+      ...def, speed: def.speed * r.enemySpeed, windup,
+      ...(def.lungeSpeed ? { lungeSpeed: def.lungeSpeed * r.enemySpeed } : {}),
+      ...(def.diveSpeed ? { diveSpeed: def.diveSpeed * r.enemySpeed } : {}),
+    };
+    cache.set(def, d);
+  }
+  return d;
 }
 
 function setState(e: Enemy, s: EnemyState): void {

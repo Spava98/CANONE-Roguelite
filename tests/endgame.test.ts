@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+import { World } from '../src/game/sim/world';
+import { createEnemy } from '../src/game/sim/enemies';
+import { healPlayer } from '../src/game/sim/combat';
+import { ENEMIES, ENEMY_LIST } from '../src/data/enemies';
+import { BOSSES } from '../src/data/bosses';
+import { TABLES } from '../src/data/i18n';
+import { HEAT_MAX, HEAT_MODS, MIN_WINDUP_TICKS, applyHeat, baseRules, clampHeat, heatLevel } from '../src/data/contrappunto';
+import { applyRun, migrate, newProfile } from '../src/meta/profile';
+import { AGGRESSIVE, botInput } from '../src/tools/bot';
+
+/** Contrappunto massimo: tutti i modificatori al grado più alto. */
+const MAX_HEAT = Object.fromEntries(HEAT_MODS.map((m) => [m.id, m.ranks]));
+
+function play(w: World, ticks: number): void {
+  for (let i = 0; i < ticks && w.phase !== 'dead' && w.phase !== 'victory'; i++) {
+    w.step(botInput(w, AGGRESSIVE));
+    w.events.length = 0;
+  }
+}
+
+describe('Contrappunto', () => {
+  it('16 modificatori, 64 gradi, testi in entrambe le lingue', () => {
+    expect(HEAT_MODS).toHaveLength(16);
+    expect(HEAT_MAX).toBe(64);
+    expect(new Set(HEAT_MODS.map((m) => m.id)).size).toBe(16);
+    for (const lang of Object.values(TABLES)) {
+      for (const m of HEAT_MODS) {
+        expect(lang[`heat.${m.id}.name`], m.id).toBeTruthy();
+        expect(lang[`heat.${m.id}.desc`], m.id).toContain('{n}');
+      }
+    }
+  });
+
+  it('i gradi si sommano, si tagliano al massimo e ignorano gli id sconosciuti', () => {
+    expect(clampHeat({ corazza: 9, ignoto: 3, ferocia: -1, fretta: 2.7 })).toEqual({ corazza: 5, fretta: 2 });
+    expect(heatLevel(MAX_HEAT)).toBe(64);
+    const r = applyHeat(baseRules(), { corazza: 2, cronometro: 3 });
+    expect(r.enemyHp).toBeCloseTo(1.3);
+    expect(r.countdown).toBe(60);
+  });
+
+  it('grado 0 non cambia la run: stesso registro delle offerte di una run senza Contrappunto', () => {
+    const a = new World('GRADOZERO', { weapon: 'arco' });
+    const b = new World('GRADOZERO', { weapon: 'arco', heat: {} });
+    play(a, 9000);
+    play(b, 9000);
+    expect(b.offerLog).toEqual(a.offerLog);
+    expect(b.player.hp).toBe(a.player.hp);
+  });
+
+  it('una run con Contrappunto è riproducibile', () => {
+    const heat = { corazza: 3, folla: 2, cronometro: 2, silenzio: 1, usura: 2 };
+    const a = new World('CALDO', { weapon: 'campane', heat });
+    const b = new World('CALDO', { weapon: 'campane', heat });
+    play(a, 12000);
+    play(b, 12000);
+    expect(b.offerLog).toEqual(a.offerLog);
+    expect(b.tick).toBe(a.tick);
+  });
+
+  it('vita, danno, velocità, cure e prezzi seguono i gradi', () => {
+    const base = new World('REGOLE', { mode: 'sandbox' });
+    const hot = new World('REGOLE', { mode: 'sandbox', heat: { corazza: 5, fretta: 4, fragilita: 5, digiuno: 4, boss: 3 } });
+    const def = ENEMIES[ENEMY_LIST[0].id];
+    const e0 = createEnemy(base, def, 100, 100, 0);
+    const e1 = createEnemy(hot, def, 100, 100, 0);
+    expect(e1.maxHp).toBe(Math.round(def.hp * 1.75));
+    expect(e1.def.speed).toBeCloseTo(e0.def.speed * 1.32);
+    expect(e1.def).not.toBe(def);
+    const boss = BOSSES.organaro.enemy;
+    expect(createEnemy(hot, boss, 100, 100, 0).maxHp).toBe(Math.round(createEnemy(base, boss, 100, 100, 0).maxHp * 1.6));
+    expect(hot.player.maxHp).toBe(Math.round(base.player.maxHp * 0.6));
+    hot.player.hp = 10;
+    base.player.hp = 10;
+    hot.player.maxHp = base.player.maxHp = 200;
+    // Cura ridotta del 60%.
+    healPlayer(hot, 50);
+    healPlayer(base, 50);
+    expect(hot.player.hp - 10).toBe(20);
+    expect(base.player.hp - 10).toBe(50);
+  });
+
+  it('i telegrafi non scendono mai sotto i 350 ms e gli attacchi a tempo restano sul battito', () => {
+    const w = new World('TELEGRAFI', { mode: 'sandbox', heat: { telegrafi: 4 } });
+    for (const def of ENEMY_LIST) {
+      const e = createEnemy(w, def, 100, 100, 0);
+      if (def.onBeat) expect(e.def.windup, def.id).toBe(def.windup);
+      else expect(e.def.windup, def.id).toBeGreaterThanOrEqual(Math.min(def.windup, MIN_WINDUP_TICKS));
+      if (!def.onBeat && def.windup >= 40) expect(e.def.windup, def.id).toBeLessThan(def.windup);
+    }
+  });
+
+  it('Cronometro e Silenzio crescente arrivano nelle stanze di combattimento', () => {
+    const w = new World('CRONO', { heat: { cronometro: 4, silenzio: 2 } });
+    let seen = false;
+    for (let i = 0; i < 20000 && !seen && w.phase !== 'dead'; i++) {
+      w.step(botInput(w, AGGRESSIVE));
+      w.events.length = 0;
+      if (w.node.kind === 'combat' && !w.cleared) {
+        expect(w.countdownMax).toBeLessThanOrEqual(45 * 60);
+        expect(w.countdownMax).toBeGreaterThan(0);
+        expect(w.silences.filter((s) => s.r === 38).length).toBe(2);
+        seen = true;
+      }
+    }
+    expect(seen).toBe(true);
+  });
+
+  it('il profilo registra il record per Strumento e premia le nuove soglie', () => {
+    let p = newProfile();
+    const w = new World('RECORD', { weapon: 'arco', heat: { corazza: 2, ferocia: 2 } });
+    const won = w.runResult('victory');
+    expect(won.heat).toBe(4);
+    const first = applyRun(p, won);
+    expect(first.heatRecord).toBe(4);
+    expect(first.profile.heatBest.arco).toBe(4);
+    p = first.profile;
+    const again = applyRun(p, won);
+    expect(again.heatRecord).toBe(0);
+    expect(first.echi).toBeGreaterThan(again.echi);
+    // Più Contrappunto, più Echi a parità di run.
+    const cold = new World('RECORD', { weapon: 'arco' }).runResult('dead');
+    const hot = new World('RECORD', { weapon: 'arco', heat: MAX_HEAT }).runResult('dead');
+    expect(applyRun(newProfile(), { ...hot, roomsCleared: 20 }).echi).toBe(Math.round(40 * (1 + 0.03 * 64)));
+    expect(applyRun(newProfile(), { ...cold, roomsCleared: 20 }).echi).toBe(40);
+  });
+
+  it('migra un profilo v2: le vittorie già fatte valgono come record di grado 0', () => {
+    const v2 = {
+      version: 2, runs: 3, wins: 1,
+      history: [{ seed: 'A', weapon: 'metronomo', character: 'corifea', outcome: 'victory', biome: 4, rooms: 30, ticks: 1, echi: 100, killedBy: null }],
+    };
+    const p = migrate(v2);
+    expect(p.version).toBe(3);
+    expect(p.heat).toEqual({});
+    expect(p.heatBest).toEqual({ metronomo: 0 });
+  });
+});

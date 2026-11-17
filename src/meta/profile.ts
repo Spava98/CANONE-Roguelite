@@ -1,4 +1,5 @@
 import { hashString } from '../engine/rng';
+import { HEAT_ECHI_PER_LEVEL, HEAT_RECORD_ECHI, clampHeat } from '../data/contrappunto';
 
 /**
  * Profilo del giocatore: tutto ciò che sopravvive tra una run e l'altra.
@@ -6,7 +7,7 @@ import { hashString } from '../engine/rng';
  * quindi un profilo vecchio si carica sempre. Puro (niente DOM) salvo `loadProfile`/`saveProfile`.
  */
 
-export const PROFILE_VERSION = 2;
+export const PROFILE_VERSION = 3;
 const STORAGE_KEY = 'canone.profile';
 const LEGACY_WEAPON_KEY = 'canone.arma';
 const EXPORT_PREFIX = 'CANONE';
@@ -21,6 +22,8 @@ export interface RunRecord {
   ticks: number;
   echi: number;
   killedBy: string | null;
+  /** Livello del Contrappunto (assente nelle run prima di M5). */
+  heat?: number;
 }
 
 export interface Seen {
@@ -65,6 +68,10 @@ export interface Profile {
   settings: Settings;
   last: { character: string; weapon: string; arrangement: string };
   history: RunRecord[];
+  /** Contrappunto scelto al Leggio (gradi per modificatore). */
+  heat: Record<string, number>;
+  /** Livello di Contrappunto più alto vinto con ogni Strumento. */
+  heatBest: Record<string, number>;
 }
 
 const emptySeen = (): Seen => ({ enemies: [], bosses: [], relics: [], boons: [], events: [], biomes: [], lore: [] });
@@ -74,7 +81,7 @@ export function newProfile(now = 0): Profile {
     version: PROFILE_VERSION, created: now, echi: 0, echiTotal: 0, runs: 0, wins: 0, deaths: 0, bestBiome: 0, bestWinTicks: null,
     unlocks: [], debut: 0, seen: emptySeen(), killedBy: {}, bossKills: {}, weaponRuns: {}, characterRuns: {},
     dialogue: { seen: [], flags: [] }, settings: { lang: 'it', volume: 0.7, muted: false, shake: 1 },
-    last: { character: 'corifea', weapon: 'diapason', arrangement: '' }, history: [],
+    last: { character: 'corifea', weapon: 'diapason', arrangement: '' }, history: [], heat: {}, heatBest: {},
   };
 }
 
@@ -84,6 +91,7 @@ type Raw = Record<string, unknown>;
  * Migrazioni: la i-esima porta un profilo dalla versione i alla i+1.
  * v0 → v1: il "profilo" era solo lo Strumento salvato a parte (M3).
  * v1 → v2: aggiunti storia delle run, uccisori e boss sconfitti.
+ * v2 → v3: Contrappunto (gradi scelti e record per Strumento); le vittorie già fatte valgono come grado 0.
  */
 const MIGRATIONS: ((p: Raw) => Raw)[] = [
   (p) => {
@@ -96,6 +104,11 @@ const MIGRATIONS: ((p: Raw) => Raw)[] = [
     return v1;
   },
   (p) => ({ ...p, version: 2, history: Array.isArray(p.history) ? p.history : [], killedBy: p.killedBy ?? {}, bossKills: p.bossKills ?? {} }),
+  (p) => {
+    const heatBest: Record<string, number> = {};
+    for (const h of Array.isArray(p.history) ? (p.history as RunRecord[]) : []) if (h?.outcome === 'victory' && typeof h.weapon === 'string') heatBest[h.weapon] = 0;
+    return { ...p, version: 3, heat: {}, heatBest };
+  },
 ];
 
 /** Porta un oggetto qualsiasi alla versione corrente e completa i campi mancanti. */
@@ -117,6 +130,8 @@ export function migrate(raw: unknown): Profile {
     if (typeof out[k] !== 'number' || !Number.isFinite(out[k]) || out[k] < 0) out[k] = 0;
   }
   if (!Array.isArray(out.unlocks)) out.unlocks = [];
+  out.heat = clampHeat(out.heat && typeof out.heat === 'object' ? out.heat : {});
+  if (!out.heatBest || typeof out.heatBest !== 'object') out.heatBest = {};
   out.version = PROFILE_VERSION;
   return out;
 }
@@ -139,6 +154,8 @@ export interface RunResult {
   relics: string[];
   boons: string[];
   events: string[];
+  /** Livello del Contrappunto della run. */
+  heat?: number;
 }
 
 /** Echi Perduti guadagnati: stanze, mini-boss, boss, biomi raggiunti e vittoria. Abbandonare dimezza. */
@@ -146,6 +163,7 @@ export function echiFor(r: RunResult): number {
   let e = r.roomsCleared * 2 + r.minibosses.length * 6 + r.bosses.length * 15 + r.biomeIndex * 5;
   if (r.outcome === 'victory') e += 50;
   if (r.outcome === 'abandon') e = Math.floor(e / 2);
+  e = Math.round(e * (1 + HEAT_ECHI_PER_LEVEL * (r.heat ?? 0)));
   return Math.max(1, e);
 }
 
@@ -156,10 +174,21 @@ const addAll = (list: string[], items: Iterable<string>): string[] => {
 };
 
 /** Applica l'esito di una run al profilo (nuovo oggetto; il vecchio resta intatto). */
-export function applyRun(p: Profile, r: RunResult): { profile: Profile; echi: number } {
-  const echi = echiFor(r);
+export function applyRun(p: Profile, r: RunResult): { profile: Profile; echi: number; heatRecord: number } {
+  let echi = echiFor(r);
   const q: Profile = structuredClone(p);
   q.runs++;
+  // Nuova soglia di Contrappunto battuta con questo Strumento: premio per ogni grado in più.
+  let heatRecord = 0;
+  if (r.outcome === 'victory') {
+    const heat = r.heat ?? 0;
+    const prev = q.heatBest[r.weapon];
+    if (prev === undefined || heat > prev) {
+      heatRecord = heat;
+      echi += HEAT_RECORD_ECHI * (heat - (prev ?? 0));
+      q.heatBest[r.weapon] = heat;
+    }
+  }
   if (r.outcome === 'victory') {
     q.wins++;
     q.bestWinTicks = q.bestWinTicks === null ? r.ticks : Math.min(q.bestWinTicks, r.ticks);
@@ -182,10 +211,10 @@ export function applyRun(p: Profile, r: RunResult): { profile: Profile; echi: nu
   q.last.weapon = r.weapon;
   q.last.character = r.character;
   q.history = [
-    { seed: r.seed, weapon: r.weapon, character: r.character, outcome: r.outcome, biome: r.biomeIndex, rooms: r.roomsCleared, ticks: r.ticks, echi, killedBy: r.killedBy },
+    { seed: r.seed, weapon: r.weapon, character: r.character, outcome: r.outcome, biome: r.biomeIndex, rooms: r.roomsCleared, ticks: r.ticks, echi, killedBy: r.killedBy, heat: r.heat ?? 0 },
     ...q.history,
   ].slice(0, 20);
-  return { profile: q, echi };
+  return { profile: q, echi, heatRecord };
 }
 
 // ---------------- Esportazione ----------------
