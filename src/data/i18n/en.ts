@@ -42,6 +42,7 @@ export const en: Record<string, string> = {
   'rarity.rare': 'Rare',
   'rarity.epic': 'Epic',
   'rarity.legendary': 'Legendary',
+  'rarity.unique': 'Unique',
   'timbro.ottoni': 'Brass',
   'timbro.organo': 'Organ',
 

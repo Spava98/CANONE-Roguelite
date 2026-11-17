@@ -131,12 +131,12 @@ function handleUiEvents(): void {
   for (const ev of world.events) {
     if (ev.type === 'pickup' && ev.kind === 'relic' && ev.relic) {
       const r = relicText(ev.relic);
-      ui.toast(r.name, r.desc, r.color);
+      ui.toast(r.name, r.desc, r.color, ['relic', ev.relic]);
     } else if (ev.type === 'pickup' && ev.kind === 'score' && ev.relic) {
-      ui.toast(t(`partitura.${ev.relic}.name`), t(`partitura.${ev.relic}.desc`), '#9be7ff');
+      ui.toast(t(`partitura.${ev.relic}.name`), t(`partitura.${ev.relic}.desc`), '#9be7ff', ['partitura', ev.relic]);
     } else if (ev.type === 'fusion') {
       const r = relicText(ev.into);
-      ui.toast(r.name, r.desc, r.color);
+      ui.toast(r.name, r.desc, r.color, ['relic', ev.into]);
     }
   }
 }

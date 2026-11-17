@@ -204,3 +204,38 @@ describe('musica', () => {
     expect(new Set(BIOMES.map((b) => MUSIC[b.id].progression[0].root)).size).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe('rarità', () => {
+  it('ogni rarità di reliquia ha un nome in entrambe le lingue', () => {
+    for (const lang of Object.values(TABLES)) for (const r of new Set(ALL_RELICS.map((x) => x.rarity))) expect(lang[`rarity.${r}`], r).toBeTruthy();
+  });
+});
+
+describe('icone degli oggetti', () => {
+  it('ogni oggetto raccoglibile ha un’icona unica, stabile e completa', async () => {
+    const { buildIconData, GLYPHS } = await import('../src/game/itemIcons');
+    const { BOONS } = await import('../src/data/boons');
+    const { PARTITURE } = await import('../src/data/partiture');
+    const keys: [string, string][] = [
+      ...ALL_RELICS.map((r) => ['relic', r.id] as [string, string]),
+      ...BOONS.map((b) => ['boon', b.id] as [string, string]),
+      ...PARTITURE.map((p) => ['partitura', p.id] as [string, string]),
+      ...TIMBRO_IDS.map((t) => ['timbro', t] as [string, string]),
+    ];
+    const seen = new Map<string, string>();
+    for (const [kind, id] of keys) {
+      const d = buildIconData(kind as 'relic', id);
+      expect(d.rows.length).toBe(13);
+      for (const r of d.rows) {
+        expect(r.length).toBe(13);
+        for (const ch of r) if (ch !== '.') expect(d.palette[ch], `${kind}:${id}:${ch}`).toBeDefined();
+      }
+      const sig = d.rows.join('/') + JSON.stringify(d.palette);
+      expect(seen.get(sig), `${kind}:${id} uguale a ${seen.get(sig)}`).toBeUndefined();
+      seen.set(sig, `${kind}:${id}`);
+      expect(JSON.stringify(buildIconData(kind as 'relic', id))).toBe(JSON.stringify(d));
+    }
+    expect(seen.size).toBeGreaterThan(230);
+    for (const t of TIMBRO_IDS) expect(GLYPHS[t], t).toBeDefined();
+  });
+});

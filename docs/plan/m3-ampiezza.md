@@ -48,3 +48,10 @@ che con il rapporto bot/persona osservato in M1 (~1:3) stima 35–45 minuti per 
 Curva: profondità globale = strato + 4 per bioma; vita nemici +10% per strato; budget +3,5 per strato fino a 10, poi +1,5.
 
 Da verificare a mano: leggibilità di anelli e zone di silenzio, durata reale della run, musica dei biomi.
+
+## Dopo il playtest di M3
+- Fatto: ogni oggetto raccoglibile ha un'icona unica generata dai dati (`src/game/itemIcons.ts`): simbolo = effetto principale,
+  cornice = tipo e rarità (quadrata per le reliquie, tonda per i doni, pergamena per le Partiture, frastagliata per le Dissonanze,
+  doppia per le Fusioni, a stella per le uniche), dettagli dello sfondo dall'id. Doni a terra e sulle porte con l'emblema del Timbro,
+  Note come monete. Icone anche nell'HUD, nelle carte di scelta, in pausa e nelle notifiche.
+- Rimandato a M6 (richiesta esplicita): tutti i testi in font pixel, comprese carte, menu e descrizioni oggi in HTML.

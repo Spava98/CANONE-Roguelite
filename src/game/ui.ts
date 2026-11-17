@@ -5,6 +5,10 @@ import type { World } from './sim/world';
 import { WEAPONS, WEAPON_IDS, type WeaponId } from '../data/weapons';
 import { eventOptionValid } from './run/events';
 import { VERSION } from '../version';
+import { itemIconUrl, type IconKind } from './itemIcons';
+
+/** Icona pixel di un oggetto per l'HTML. */
+const ico = (kind: IconKind, id: string, cls = 'ico'): string => `<img class="${cls}" src="${itemIconUrl(kind, id)}" alt="">`;
 
 export type UiView = 'none' | 'title' | 'choice' | 'event' | 'pause' | 'summary';
 
@@ -103,6 +107,7 @@ export class Ui {
         const slot = t(d.slot ? `slot.${d.slot}` : 'slot.passive');
         return `<button class="card" data-i="${i}" style="--c:${BOON_RARITY_COLOR[o.rarity]};--t:${TIMBRO_COLOR[c.timbro]}">
           <span class="key">${i + 1}</span>
+          ${ico('boon', o.id, 'ico big')}
           <span class="meta">${t(`rarity.${o.rarity}`)} · ${slot}</span>
           <span class="name">${esc(txt.name)}</span>
           <span class="desc">${esc(txt.desc)}</span>
@@ -174,7 +179,7 @@ export class Ui {
       ? `<div><h3>${t('pause.dissonances')}</h3><ul>${curses
           .map((id) => {
             const r = relicText(id);
-            return `<li><b style="color:${r.color}">${esc(r.name)}</b><br>${esc(r.desc)}</li>`;
+            return `<li>${ico('relic', id)}<b style="color:${r.color}">${esc(r.name)}</b><br>${esc(r.desc)}</li>`;
           })
           .join('')}</ul></div>`
       : '';
@@ -182,7 +187,7 @@ export class Ui {
       ? own
           .map((id) => {
             const r = relicText(id);
-            return `<li><b style="color:${r.color}">${esc(r.name)}</b> <span class="dim">${esc(r.rarity)}</span><br>${esc(r.desc)}</li>`;
+            return `<li>${ico('relic', id)}<b style="color:${r.color}">${esc(r.name)}</b> <span class="dim">${esc(r.rarity)}</span><br>${esc(r.desc)}</li>`;
           })
           .join('')
       : `<li class="dim">${t('pause.none')}</li>`;
@@ -191,12 +196,12 @@ export class Ui {
           .map((b) => {
             const d = BOON_BY_ID[b.id];
             const txt = boonText(b.id, b.rarity, b.level);
-            return `<li><b style="color:${TIMBRO_COLOR[d.timbro]}">${esc(txt.name)}</b> <span class="dim">${t(`rarity.${b.rarity}`)} · ${t('choice.level', { n: b.level })}</span><br>${esc(txt.desc)}</li>`;
+            return `<li>${ico('boon', b.id)}<b style="color:${TIMBRO_COLOR[d.timbro]}">${esc(txt.name)}</b> <span class="dim">${t(`rarity.${b.rarity}`)} · ${t('choice.level', { n: b.level })}</span><br>${esc(txt.desc)}</li>`;
           })
           .join('')
       : `<li class="dim">${t('pause.none')}</li>`;
     const part = w.partitura
-      ? `<div><h3>${t('pause.partitura')}</h3><ul><li><b style="color:#9be7ff">${esc(t(`partitura.${w.partitura}.name`))}</b><br>${esc(t(`partitura.${w.partitura}.desc`))}</li></ul></div>`
+      ? `<div><h3>${t('pause.partitura')}</h3><ul><li>${ico('partitura', w.partitura)}<b style="color:#9be7ff">${esc(t(`partitura.${w.partitura}.name`))}</b><br>${esc(t(`partitura.${w.partitura}.desc`))}</li></ul></div>`
       : '';
     return `<div class="lists">${part}<div><h3>${t('pause.boons')}</h3><ul>${boons}</ul></div><div><h3>${t('pause.relics')}</h3><ul>${relics}</ul></div>${cursesHtml}</div>`;
   }
@@ -220,8 +225,8 @@ export class Ui {
     );
   }
 
-  toast(title: string, body: string, color: string): void {
-    this.toastEl.innerHTML = `<b style="color:${color}">${esc(title)}</b><br>${esc(body)}`;
+  toast(title: string, body: string, color: string, icon?: [IconKind, string]): void {
+    this.toastEl.innerHTML = `${icon ? ico(icon[0], icon[1], 'ico big') : ''}<b style="color:${color}">${esc(title)}</b><br>${esc(body)}`;
     this.toastEl.classList.add('show');
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 3200);
