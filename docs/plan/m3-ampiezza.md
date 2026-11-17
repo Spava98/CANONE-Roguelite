@@ -50,8 +50,9 @@ Curva: profondità globale = strato + 4 per bioma; vita nemici +10% per strato; 
 Da verificare a mano: leggibilità di anelli e zone di silenzio, durata reale della run, musica dei biomi.
 
 ## Dopo il playtest di M3
-- Fatto: ogni oggetto raccoglibile ha un'icona unica generata dai dati (`src/game/itemIcons.ts`): simbolo = effetto principale,
-  cornice = tipo e rarità (quadrata per le reliquie, tonda per i doni, pergamena per le Partiture, frastagliata per le Dissonanze,
-  doppia per le Fusioni, a stella per le uniche), dettagli dello sfondo dall'id. Doni a terra e sulle porte con l'emblema del Timbro,
-  Note come monete. Icone anche nell'HUD, nelle carte di scelta, in pausa e nelle notifiche.
+- Fatto: ogni oggetto raccoglibile ha uno sprite unico che rappresenta cosa è (candela, campana, corda, ancia, corona…):
+  121 disegni in pixel art e 49 materiali in `src/data/itemArt.ts`, ogni oggetto ha disegno + materiale principale + accento,
+  contorno del colore di rarità (reliquie) o Timbro (doni). Le categorie hanno un disegno proprio: dono (pacco con nastro,
+  nel colore del Timbro), reliquia (reliquiario), Partitura (spartito arrotolato), Note (moneta), cura (cuore); si vedono
+  su porte, piedistalli e oggetti non ancora scelti. Sprite anche in HUD, carte di scelta, pausa e notifiche.
 - Rimandato a M6 (richiesta esplicita): tutti i testi in font pixel, comprese carte, menu e descrizioni oggi in HTML.

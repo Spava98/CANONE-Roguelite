@@ -1,4 +1,5 @@
-import { GLYPHS, itemGlyph, itemIcon } from './itemIcons';
+import { categoryIcon, itemIcon } from './itemIcons';
+import type { ItemCategory } from '../data/itemArt';
 import { ap } from './sim/boss';
 import { PIT_WARN, chimeWarn, organWarn } from './sim/environment';
 import { Renderer, VIEW_H, VIEW_W, makeCanvas } from '../engine/renderer';
@@ -8,8 +9,7 @@ import { Rng, hashString } from '../engine/rng';
 import { TAU, clamp, lerp } from '../engine/math';
 import { SPRITES } from '../data/sprites';
 import { WEAPONS, type SwingDef } from '../data/weapons';
-import { RELIC_BY_ID, RELIC_RARITY_COLOR } from '../data/relics';
-import { BOON_BY_ID, TIMBRO_COLOR } from '../data/boons';
+import { TIMBRO_COLOR } from '../data/boons';
 import { BOSSES } from '../data/bosses';
 import { STATUSES, STATUS_IDS } from '../data/statuses';
 import { PARTITURA_BY_ID } from '../data/partiture';
@@ -237,6 +237,19 @@ function swingAngle(base: number, phase: number, t: number, s: SwingDef, idx: nu
   return base;
 }
 
+/** Categoria della ricompensa di una stanza, disegnata sulla porta (null: icona di servizio). */
+function nodeCategory(n: MapNode): ItemCategory | null {
+  if (n.kind !== 'combat' && n.kind !== 'start') return null;
+  switch (n.reward) {
+    case 'relic': return 'reliquia';
+    case 'boon': return 'dono';
+    case 'notes': return 'note';
+    case 'heal': return 'cura';
+    case 'partitura': return 'partitura';
+    default: return null;
+  }
+}
+
 function nodeIcon(n: MapNode): { icon: string; color: string } {
   if (n.kind === 'shop') return { icon: 'shop', color: '#ffd27a' };
   if (n.kind === 'fountain') return { icon: 'fountain', color: '#6fd6ff' };
@@ -245,10 +258,10 @@ function nodeIcon(n: MapNode): { icon: string; color: string } {
   if (n.kind === 'event') return { icon: 'event', color: '#c8d0ff' };
   switch (n.reward) {
     case 'relic': return { icon: 'relic', color: '#ffcf5c' };
-    case 'boon': return { icon: n.timbro ?? 'boon', color: TIMBRO_COLOR[n.timbro ?? 'ottoni'] };
-    case 'notes': return { icon: 'coin', color: '#ffd27a' };
+    case 'boon': return { icon: 'boon', color: TIMBRO_COLOR[n.timbro ?? 'ottoni'] };
+    case 'notes': return { icon: 'notes', color: '#ffd27a' };
     case 'heal': return { icon: 'heal', color: '#ff6b81' };
-    case 'partitura': return { icon: 'scroll', color: '#9be7ff' };
+    case 'partitura': return { icon: 'score', color: '#9be7ff' };
     default: return { icon: 'relic', color: '#8c95bd' };
   }
 }
@@ -282,7 +295,7 @@ export class GameView {
     const key = `${name}|${color}`;
     let c = this.iconCache.get(key);
     if (c) return c;
-    const rows = ICONS[name] ?? GLYPHS[name] ?? ICONS.relic;
+    const rows = ICONS[name] ?? ICONS.relic;
     const w = rows[0].length;
     const h = rows.length;
     c = makeCanvas(w + 1, h + 1);
@@ -458,7 +471,9 @@ export class GameView {
         c.fillRect(x + 10, 9, 2, ARENA.y0 - 9);
       }
       c.globalAlpha = open ? 1 : 0.45;
-      this.drawIcon(c, icon, color, x, 4);
+      const cat = nodeCategory(n);
+      if (cat) this.drawItem(c, categoryIcon(cat, cat === 'dono' ? n.timbro ?? undefined : undefined), x, 8);
+      else this.drawIcon(c, icon, color, x, 4);
       if (n.cursed) this.drawIcon(c, 'boss', '#b05cff', x + 10, 4);
       if (n.elite) this.drawIcon(c, 'boss', '#ff5a5a', x - 10, 4);
       c.globalAlpha = 1;
@@ -946,7 +961,7 @@ export class GameView {
           this.drawIcon(c, 'note', '#ffd27a', x, y);
           break;
         case 'pile':
-          for (let i = 0; i < 3; i++) this.drawIcon(c, 'coin', '#ffd27a', x - 5 + i * 5, y + bob - (i % 2) * 3);
+          this.drawItem(c, categoryIcon('note'), x, y + bob);
           break;
         case 'relic': {
           c.globalCompositeOperation = 'lighter';
@@ -961,7 +976,7 @@ export class GameView {
           c.drawImage(this.glowSoft, x - 20, y - 20 + bob);
           c.globalAlpha = 1;
           c.globalCompositeOperation = 'source-over';
-          this.drawItem(c, itemIcon('timbro', pk.timbro ?? 'ottoni'), x, y + bob);
+          this.drawItem(c, categoryIcon('dono', pk.timbro ?? 'ottoni'), x, y + bob);
           break;
         }
         case 'heal':
@@ -997,7 +1012,7 @@ export class GameView {
     if (ped.kind === 'relic') {
       item = itemIcon('relic', ped.relic ?? '');
     } else if (ped.kind === 'boon') {
-      item = itemIcon('timbro', ped.timbro ?? 'ottoni');
+      item = categoryIcon('dono', ped.timbro ?? 'ottoni');
     } else if (ped.kind === 'reroll') {
       icon = 'reroll';
       color = '#c8d0ff';
@@ -1480,28 +1495,23 @@ export class GameView {
     }
     this.drawIcon(c, 'note', '#ffd27a', 9, 23);
     drawTextShadow(c, String(w.notes), 14, 21, '#ffd27a');
-    // Inventario: il simbolo di ogni dono e reliquia, con un trattino del colore di Timbro o rarità.
-    const PER_ROW = 14;
+    // Inventario: lo sprite di ogni dono (con i livelli) e di ogni reliquia.
+    const PER_ROW = 12;
+    const STEP = 14;
     const boonRows = Math.ceil(w.boons.length / PER_ROW);
     w.boons.forEach((b, i) => {
-      const gx = 10 + (i % PER_ROW) * 9;
-      const gy = 31 + Math.floor(i / PER_ROW) * 10;
-      const gl = itemGlyph('boon', b.id);
-      this.drawIcon(c, gl.glyph, gl.color, gx, gy);
-      c.fillStyle = TIMBRO_COLOR[BOON_BY_ID[b.id].timbro];
-      c.fillRect(gx - 3, gy + 4, 7, 1);
+      const gx = 4 + (i % PER_ROW) * STEP;
+      const gy = 27 + Math.floor(i / PER_ROW) * STEP;
+      c.drawImage(itemIcon('boon', b.id), gx, gy);
       for (let l = 1; l < b.level; l++) {
         c.fillStyle = '#ffffff';
-        c.fillRect(gx - 3 + l * 2, gy + 5, 1, 1);
+        c.fillRect(gx + 12, gy + 13 - l * 2, 2, 1);
       }
     });
     w.relics.forEach((id, i) => {
-      const gx = 10 + (i % PER_ROW) * 9;
-      const gy = 31 + (boonRows + Math.floor(i / PER_ROW)) * 10;
-      const gl = itemGlyph('relic', id);
-      this.drawIcon(c, gl.glyph, gl.color, gx, gy);
-      c.fillStyle = RELIC_RARITY_COLOR[RELIC_BY_ID[id].rarity];
-      c.fillRect(gx - 3, gy + 4, 7, 1);
+      const gx = 4 + (i % PER_ROW) * STEP;
+      const gy = 27 + (boonRows + Math.floor(i / PER_ROW)) * STEP;
+      c.drawImage(itemIcon('relic', id), gx, gy);
     });
 
     // Statistiche.
