@@ -55,6 +55,18 @@ export interface Settings {
   muted: boolean;
   /** Intensità dello scuotimento dello schermo (0–1). */
   shake: number;
+  /** Intensità dei lampi a tutto schermo (0–1). */
+  flash: number;
+  /** Correzione dei colori per il daltonismo. */
+  palette: 'normal' | 'protan' | 'deutan' | 'tritan';
+  /** Velocità del gioco (1 = normale; più bassa = più tempo per reagire). */
+  speed: number;
+  /** Telegrafi marcati: aree d'attacco più visibili. */
+  bold: boolean;
+  /** Assistenza alla mira del gamepad (gradi del cono). */
+  aim: number;
+  /** Suggerimenti del tutorial durante le run. */
+  hints: boolean;
 }
 
 export interface Profile {
@@ -89,6 +101,8 @@ export interface Profile {
   bestLoop: number;
   /** Finali visti: `primo` (prima vittoria), `vero` (la Prima Voce), `alto` (vittoria con Contrappunto ≥ 32). */
   endings: string[];
+  /** Suggerimenti del tutorial già visti. */
+  tutorial: string[];
   /** Sfide giocate, per id (`D20261117`, `W2026W47`). */
   challenges: { daily: Record<string, ChallengeRecord>; weekly: Record<string, ChallengeRecord> };
 }
@@ -99,9 +113,9 @@ export function newProfile(now = 0): Profile {
   return {
     version: PROFILE_VERSION, created: now, echi: 0, echiTotal: 0, runs: 0, wins: 0, deaths: 0, bestBiome: 0, bestWinTicks: null,
     unlocks: [], debut: 0, seen: emptySeen(), killedBy: {}, bossKills: {}, weaponRuns: {}, characterRuns: {},
-    dialogue: { seen: [], flags: [] }, settings: { lang: 'it', volume: 0.7, muted: false, shake: 1 },
+    dialogue: { seen: [], flags: [] }, settings: { lang: 'it', volume: 0.7, muted: false, shake: 1, flash: 1, palette: 'normal', speed: 1, bold: false, aim: 28, hints: true },
     last: { character: 'corifea', weapon: 'diapason', arrangement: '' }, history: [], heat: {}, heatBest: {},
-    challenges: { daily: {}, weekly: {} }, bestLoop: 0, endings: [],
+    challenges: { daily: {}, weekly: {} }, bestLoop: 0, endings: [], tutorial: [],
   };
 }
 
@@ -150,7 +164,9 @@ export function migrate(raw: unknown): Profile {
     if (typeof out[k] !== 'number' || !Number.isFinite(out[k]) || out[k] < 0) out[k] = 0;
   }
   if (!Array.isArray(out.unlocks)) out.unlocks = [];
-  if (!Array.isArray(out.endings)) out.endings = out.wins > 0 ? ['primo'] : [];
+  if (!Array.isArray(p.endings)) out.endings = out.wins > 0 ? ['primo'] : [];
+  // Chi ha già giocato prima del tutorial non lo riceve da capo: solo i profili nuovi lo vedono.
+  if (!Array.isArray(p.tutorial)) out.tutorial = out.runs > 0 ? ['move', 'attack', 'voice', 'dash', 'chord', 'pickup', 'doors', 'fiato', 'shop', 'event', 'boss'] : [];
   out.heat = clampHeat(out.heat && typeof out.heat === 'object' ? out.heat : {});
   if (!out.heatBest || typeof out.heatBest !== 'object') out.heatBest = {};
   const ch = (p.challenges ?? {}) as Partial<Profile['challenges']>;

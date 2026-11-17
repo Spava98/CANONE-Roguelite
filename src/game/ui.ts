@@ -456,6 +456,18 @@ export class Ui {
     );
   }
 
+  /** Suggerimento del tutorial in alto, sopra il gioco (non lo ferma). */
+  showHint(text: string | null): void {
+    const el = document.getElementById('hint');
+    if (!el) return;
+    if (!text) {
+      el.classList.remove('show');
+      return;
+    }
+    el.innerHTML = px(`<b style="color:#ffcf5c">${t('tut.title')}</b> · ${text}`, { color: '#e8e4d8', max: 220, align: 'center' });
+    el.classList.add('show');
+  }
+
   toast(title: string, body: string, color: string, icon?: [IconKind, string]): void {
     this.toastEl.innerHTML = `${icon ? ico(icon[0], icon[1], 'ico big') : ''}${px(`<b style="color:${color}">${title}</b>${body ? `<br>${body}` : ''}`, { max: 190, align: 'center' })}`;
     this.toastEl.classList.add('show');

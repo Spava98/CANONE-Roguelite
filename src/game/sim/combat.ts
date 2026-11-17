@@ -357,8 +357,9 @@ export function hurtPlayer(w: World, amount: number, dx: number, dy: number, att
   return 1;
 }
 
-export function healPlayer(w: World, amount: number): void {
-  if (w.flags.has('noHeal')) return;
+/** Cura. `rest`: riposo (fontana, cambio di bioma, Da capo), che arriva anche a chi non può curarsi in combattimento. */
+export function healPlayer(w: World, amount: number, rest = false): void {
+  if (w.flags.has('noHeal') && !rest) return;
   const p = w.player;
   const before = p.hp;
   p.hp = Math.min(p.maxHp, p.hp + Math.round(amount * w.rules.heal));

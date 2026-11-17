@@ -21,6 +21,12 @@ import type { World } from './sim/world';
 import type { MapNode } from './run/map';
 import { VOICE_COLORS, type Fx } from './fx';
 
+/** Tetti di disegno per lo scenario peggiore (endless profondo): proiettili con alone, fulmini per frame. */
+const GLOW_BUDGET = 350;
+const BOLT_BUDGET = 18;
+const BOLT_FULL = [['#fff27a', 2], ['#ffffff', 1]] as const;
+const BOLT_FAST = [['#fff27a', 2]] as const;
+
 export interface HudInfo {
   fps: number;
   pad: boolean;
@@ -283,6 +289,8 @@ export class GameView {
   private organ = buildOrgan();
   /** Intensità dello scuotimento scelta nelle opzioni (0–1). */
   shakeScale = 1;
+  /** Telegrafi marcati (accessibilità): aree d'attacco più piene e bordi doppi. */
+  boldTelegraphs = false;
   private chime = buildChime();
   private vignette = buildVignette();
   private glowWarm = makeGlow(120, 'rgba(255,220,150,0.22)');
@@ -516,6 +524,19 @@ export class GameView {
       const col = h.kind === 'emerge' ? '127,214,176' : h.kind === 'pipe' ? '201,179,122' : '255,170,60';
       if (h.t < h.warn) {
         const k = clamp(h.t / h.warn, 0, 1);
+        if (this.boldTelegraphs) {
+          // Bordo esterno scuro e pieno più denso: si legge su qualunque pavimento.
+          c.strokeStyle = 'rgba(0,0,0,0.85)';
+          c.lineWidth = 3;
+          c.beginPath();
+          c.arc(h.x, h.y, h.r + 1, 0, TAU);
+          c.stroke();
+          c.lineWidth = 1;
+          c.fillStyle = `rgba(${col},0.18)`;
+          c.beginPath();
+          c.arc(h.x, h.y, h.r, 0, TAU);
+          c.fill();
+        }
         c.fillStyle = `rgba(${col},${0.08 + 0.14 * k})`;
         c.beginPath();
         c.arc(h.x, h.y, h.r, 0, TAU);
@@ -1370,18 +1391,44 @@ export class GameView {
 
   private drawProjectiles(c: CanvasRenderingContext2D, w: World, alpha: number): void {
     c.globalCompositeOperation = 'lighter';
-    for (const pr of w.projectiles) {
+    // Alone luminoso: al massimo GLOW_BUDGET proiettili per frame (oltre, a schermo pieno, non si nota e costa caro).
+    const every = Math.max(1, Math.ceil(w.projectiles.length / GLOW_BUDGET));
+    for (let i = 0; i < w.projectiles.length; i += every) {
+      const pr = w.projectiles[i];
       c.drawImage(pr.friendly ? this.glowGold : this.glowShot, Math.round(lerp(pr.px, pr.x, alpha) - 8), Math.round(lerp(pr.py, pr.y, alpha) - 8));
     }
     c.globalCompositeOperation = 'source-over';
-    for (const pr of w.projectiles) {
-      const x = Math.round(lerp(pr.px, pr.x, alpha));
-      const y = Math.round(lerp(pr.py, pr.y, alpha));
-      c.fillStyle = pr.friendly ? '#ffcf5c' : '#ff5a7a';
-      c.fillRect(x - 2, y - 1, 4, 2);
-      c.fillRect(x - 1, y - 2, 2, 4);
-      c.fillStyle = '#ffffff';
-      c.fillRect(x - 1, y - 1, 2, 2);
+    // Raggruppati per colore: tre cambi di stato in tutto invece di tre per proiettile (endless con mille colpi).
+    for (const friendly of [true, false]) {
+      c.fillStyle = friendly ? '#ffcf5c' : '#ff5a7a';
+      for (const pr of w.projectiles) {
+        if (pr.friendly !== friendly) continue;
+        const x = Math.round(lerp(pr.px, pr.x, alpha));
+        const y = Math.round(lerp(pr.py, pr.y, alpha));
+        c.fillRect(x - 2, y - 1, 4, 2);
+        c.fillRect(x - 1, y - 2, 2, 4);
+      }
+    }
+    c.fillStyle = '#ffffff';
+    for (const pr of w.projectiles) c.fillRect(Math.round(lerp(pr.px, pr.x, alpha)) - 1, Math.round(lerp(pr.py, pr.y, alpha)) - 1, 2, 2);
+  }
+
+  /** Particelle di un tipo (additive o no): trasparenza a 8 livelli, stato del canvas cambiato solo quando serve. */
+  private drawParts(c: CanvasRenderingContext2D, fx: Fx, add: boolean): void {
+    let a = -1;
+    let col = '';
+    for (const p of fx.parts) {
+      if (p.add !== add) continue;
+      const q = Math.ceil((p.life / p.max) * 8) / 8;
+      if (q !== a) {
+        a = q;
+        c.globalAlpha = q;
+      }
+      if (p.color !== col) {
+        col = p.color;
+        c.fillStyle = col;
+      }
+      c.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
     }
   }
 
@@ -1427,12 +1474,7 @@ export class GameView {
       c.closePath();
       c.fill();
     }
-    for (const p of fx.parts) {
-      if (!p.add) continue;
-      c.globalAlpha = p.life / p.max;
-      c.fillStyle = p.color;
-      c.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
-    }
+    this.drawParts(c, fx, true);
     for (const b of fx.beams) {
       c.globalAlpha = b.life / b.max;
       c.strokeStyle = b.color;
@@ -1452,10 +1494,12 @@ export class GameView {
       c.stroke();
     }
     c.lineWidth = 1;
-    // Fulmini: spezzate che tremolano a ogni frame.
-    for (const b of fx.bolts) {
+    // Fulmini: spezzate che tremolano a ogni frame. Con molte catene insieme si disegnano le più recenti, in una passata.
+    const many = fx.bolts.length > BOLT_BUDGET;
+    for (let bi = Math.max(0, fx.bolts.length - BOLT_BUDGET); bi < fx.bolts.length; bi++) {
+      const b = fx.bolts[bi];
       c.globalAlpha = b.life / b.max;
-      for (const [col, wdt] of [['#fff27a', 2], ['#ffffff', 1]] as const) {
+      for (const [col, wdt] of many ? BOLT_FAST : BOLT_FULL) {
         c.strokeStyle = col;
         c.lineWidth = wdt;
         c.beginPath();
@@ -1476,12 +1520,7 @@ export class GameView {
     }
     c.lineWidth = 1;
     c.globalCompositeOperation = 'source-over';
-    for (const p of fx.parts) {
-      if (p.add) continue;
-      c.globalAlpha = p.life / p.max;
-      c.fillStyle = p.color;
-      c.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
-    }
+    this.drawParts(c, fx, false);
     for (const n of fx.numbers) {
       c.globalAlpha = Math.min(1, (n.life / n.max) * 2.5);
       drawTextShadow(c, n.text, n.x, n.y, n.color, n.scale, 1);

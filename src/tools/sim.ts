@@ -11,11 +11,13 @@ import { BIOMES } from '../data/biomes';
 import { AGGRESSIVE, CAREFUL, botInput } from './bot';
 import { HEAT_MODS, type Heat } from '../data/contrappunto';
 import { RELIC_BY_ID } from '../data/relics';
+import { BOONS } from '../data/boons';
 import { Rng, hashString } from '../engine/rng';
 import { rebuildSources } from '../game/run/inventory';
 
 /** Gira con Node (vite-node): il tsconfig del browser non conosce `process`. */
 declare const process: { argv: string[]; exitCode?: number };
+declare function require(id: string): { writeFileSync(path: string, data: string): void };
 
 const args = process.argv.slice(2).filter((a: string) => a !== '--');
 const runs = Number(args.find((a: string) => /^\d+$/.test(a)) ?? 200);
@@ -69,6 +71,9 @@ interface Result {
   legendary: number;
   damage: number;
   loops: number;
+  /** Bioma in cui è stato preso ogni oggetto (telemetria: il win-rate atteso dipende da dove lo prendi). */
+  relicAt: Record<string, number>;
+  boonAt: Record<string, number>;
 }
 
 function playOne(seed: string, weapon: WeaponId): Result {
@@ -86,11 +91,23 @@ function playOne(seed: string, weapon: WeaponId): Result {
   let lastNode = w.node.id;
   let roomTicks = 0;
   let bossReached = false;
+  const relicAt: Record<string, number> = {};
+  const boonAt: Record<string, number> = {};
+  let nRelics = -1;
+  let nBoons = -1;
   let outcome: Result['outcome'] = 'timeout';
   try {
     for (let i = 0; i < MAX_TICKS; i++) {
       w.step(botInput(w, policy));
       w.events.length = 0;
+      if (w.relics.length !== nRelics) {
+        nRelics = w.relics.length;
+        for (const id of w.relics) if (relicAt[id] === undefined) relicAt[id] = w.biomeIndex;
+      }
+      if (w.boons.length !== nBoons || i % 60 === 0) {
+        nBoons = w.boons.length;
+        for (const b of w.boons) if (boonAt[b.id] === undefined) boonAt[b.id] = w.biomeIndex;
+      }
       if (w.node.kind === 'boss') bossReached = true;
       if (w.phase === 'victory' && endless && w.loop < MAX_LOOPS) {
         w.startLoop();
@@ -116,7 +133,7 @@ function playOne(seed: string, weapon: WeaponId): Result {
   }
   return {
     seed, weapon, outcome, ticks: w.tick, layer: w.node.layer, biome: w.biomeIndex, rooms: w.roomsCleared, relics: w.relics.slice(),
-    boons: w.boons.length, kills: w.kills, chords: w.chords, bossReached, loops: w.loop,
+    boons: w.boons.length, kills: w.kills, chords: w.chords, bossReached, loops: w.loop, relicAt, boonAt,
     legendary: w.relics.filter((id) => RELIC_BY_ID[id]?.rarity === 'legendary' || RELIC_BY_ID[id]?.rarity === 'unique').length, damage: w.stats.damage,
     where: `${w.node.kind}/${w.node.template} nemici=${w.enemies.length} pulita=${w.cleared} pos=${w.player.x.toFixed(0)},${w.player.y.toFixed(0)}`,
   };
@@ -182,5 +199,67 @@ for (const r of results) {
 console.log('\nreliquie (prese / vittorie con la reliquia):');
 const rows = RELICS.map((rel) => [rel.id, taken.get(rel.id) ?? 0, won.get(rel.id) ?? 0] as const).sort((a, b) => b[1] - a[1]);
 for (const [id, n, v] of rows) console.log(`  ${id.padEnd(22)} ${String(n).padStart(4)}  ${n ? `${((100 * v) / n).toFixed(0)}%` : '-'}`);
+
+// ---------------- Telemetria (`telemetria`, facoltativo `out=file.md`) ----------------
+if (args.includes('telemetria')) {
+  // Win-rate di chi ha raggiunto ciascun bioma: è l'atteso per un oggetto preso lì.
+  const reachOf = (rs: Result[]) => BIOMES.map((b) => {
+    const reached = rs.filter((r) => r.biome >= b.index);
+    return reached.filter((r) => r.outcome === 'victory').length / Math.max(1, reached.length);
+  });
+  const reachWin = reachOf(results);
+  // Le reliquie di uno Strumento si confrontano con le run di quello Strumento (altrimenti misurano lo Strumento).
+  const reachByWeapon = Object.fromEntries(WEAPON_IDS.map((wid) => [wid, reachOf(results.filter((r) => r.weapon === wid))]));
+  const reachFor = (id: string, b: number) => {
+    const wid = RELIC_BY_ID[id]?.weapon;
+    return wid ? reachByWeapon[wid][b] : reachWin[b];
+  };
+  const MIN_N = 30;
+  const LIMIT = 0.12;
+  type Row = { id: string; kind: string; n: number; runs: number; actual: number; expected: number; delta: number; flag: string };
+  const table = (kind: string, ids: string[], at: (r: Result) => Record<string, number>): Row[] =>
+    ids.map((id) => {
+      const rs = results.filter((r) => at(r)[id] !== undefined);
+      const actual = rs.filter((r) => r.outcome === 'victory').length / Math.max(1, rs.length);
+      const expected = rs.reduce((a, r) => a + reachFor(id, at(r)[id]), 0) / Math.max(1, rs.length);
+      const delta = actual - expected;
+      const flag = rs.length === 0 ? 'mai vista' : rs.length < MIN_N ? '' : delta > LIMIT ? 'FORTE' : delta < -LIMIT ? 'DEBOLE' : '';
+      return { id, kind, n: rs.length, runs: results.length, actual, expected, delta, flag };
+    });
+  const calibrate = (rows: Row[]): Row[] => {
+    const big = rows.filter((r) => r.n >= MIN_N);
+    const bias = big.reduce((a, r) => a + r.delta * r.n, 0) / Math.max(1, big.reduce((a, r) => a + r.n, 0));
+    return rows.map((r) => {
+      const delta = r.delta - bias;
+      const flag = r.n === 0 ? 'mai vista' : r.n < MIN_N ? '' : delta > LIMIT ? 'FORTE' : delta < -LIMIT ? 'DEBOLE' : '';
+      return { ...r, expected: r.expected + bias, delta, flag };
+    });
+  };
+  const relicRows = calibrate(table('reliquia', RELICS.map((r) => r.id), (r) => r.relicAt));
+  const boonRows = calibrate(table('dono', BOONS.map((b) => b.id), (r) => r.boonAt));
+  const pctS = (x: number) => `${(x * 100).toFixed(0)}%`;
+  const fmt = (r: Row) => `| ${r.id} | ${r.kind} | ${r.n} (${pctS(r.n / r.runs)}) | ${pctS(r.actual)} | ${pctS(r.expected)} | ${r.delta >= 0 ? '+' : ''}${(r.delta * 100).toFixed(0)} | ${r.flag} |`;
+  const flagged = [...relicRows, ...boonRows].filter((r) => r.flag).sort((a, b) => b.delta - a.delta);
+  const lines = [
+    `# Telemetria — ${results.length} run, bot ${policy === CAREFUL ? 'prudente' : 'aggressivo'}, Contrappunto ${manual ?? grade}`,
+    '',
+    `Vittorie ${pctS(count('victory') / results.length)}. Win-rate di chi raggiunge il bioma: ${BIOMES.map((b, i) => `${b.id} ${pctS(reachWin[i])}`).join(', ')}.`,
+    `Soglia: almeno ${MIN_N} run con l'oggetto e scarto dall'atteso oltre ±${LIMIT * 100} punti. L'atteso è il win-rate di chi raggiunge il bioma in cui l'oggetto è stato preso, più lo scarto medio di tutti gli oggetti dello stesso tipo (chi raccoglie è già sopravvissuto un po' di più).`,
+    '',
+    '| Oggetto | Tipo | Run con l\'oggetto | Vittorie | Attese | Scarto | Esito |',
+    '|---|---|---|---|---|---|---|',
+    ...flagged.map(fmt),
+    '',
+    '## Tutti gli oggetti',
+    '',
+    '| Oggetto | Tipo | Run con l\'oggetto | Vittorie | Attese | Scarto | Esito |',
+    '|---|---|---|---|---|---|---|',
+    ...[...relicRows, ...boonRows].sort((a, b) => b.delta - a.delta).map(fmt),
+  ];
+  console.log(`\ntelemetria: ${flagged.length} oggetti fuori soglia o mai visti`);
+  for (const r of flagged) console.log(`  ${r.flag.padEnd(9)} ${r.kind.padEnd(9)} ${r.id.padEnd(24)} n=${r.n} vittorie ${pctS(r.actual)} attese ${pctS(r.expected)}`);
+  const out = args.find((a: string) => a.startsWith('out='))?.slice(4);
+  if (out) require('fs').writeFileSync(out, lines.join('\n') + '\n');
+}
 
 if (count('crash') > 0 || count('stuck') > 0) process.exitCode = 1;

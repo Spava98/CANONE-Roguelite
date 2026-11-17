@@ -98,7 +98,7 @@ export const BOONS: BoonDef[] = [
   { id: 'perc_battente', timbro: 'percussioni', slot: null, show: { p: 30 }, mods: [{ stat: 'damage', mul: 1.3, when: { targetStatus: 'stun' } }] },
   { id: 'perc_rintocco', timbro: 'percussioni', slot: null, show: { d: 6 }, reactions: [{ on: 'beat', every: 2, effects: [{ do: 'explode', radius: 32, damage: 6, at: 'self' }] }] },
   { id: 'perc_ostinato', timbro: 'percussioni', slot: null, show: { p: 60 }, mods: [{ stat: 'stunDuration', mul: 1.6 }] },
-  { id: 'perc_cassa', timbro: 'percussioni', slot: null, show: { n: 25 }, mods: [{ stat: 'maxHp', add: 25 }] },
+  { id: 'perc_cassa', timbro: 'percussioni', slot: null, show: { n: 20 }, mods: [{ stat: 'maxHp', add: 20 }] },
 
   // ── Coro: Segno e Voci ─────────────────────────────────────────────────
   { id: 'coro_canto', timbro: 'coro', slot: 'attack', reactions: [{ on: 'hit', source: 'player', cond: W, effects: [{ do: 'status', status: 'mark', stacks: 1 }] }] },

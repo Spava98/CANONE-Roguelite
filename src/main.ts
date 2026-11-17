@@ -35,6 +35,7 @@ import { CODEX_COLS, boonText, type CodexEntry } from './game/ui';
 import { decodeRun, encodeRun, isRanked, poolOf, type RunConfig } from './meta/runcode';
 import { dailyChallenge, resultCode, weeklyChallenge, type Challenge } from './meta/challenges';
 import { MUTATOR_BY_ID, mutatorRules } from './data/mutators';
+import { HINTS, HINT_SECONDS } from './game/tutorial';
 import { HEAT_ECHI_PER_LEVEL, HEAT_MAX, HEAT_MODS, clampHeat, heatLevel } from './data/contrappunto';
 
 const STEP = 1 / 60;
@@ -60,6 +61,7 @@ setLang(profile.settings.lang);
 audio.setMuted(profile.settings.muted);
 T.masterVolume = profile.settings.volume;
 view.shakeScale = profile.settings.shake;
+applyAccessibility();
 
 function loadWeapon(): WeaponId {
   const fromUrl = params.get('arma');
@@ -516,9 +518,15 @@ function showScreen(select = 0): void {
       { id: 'lang', label: `${t('options.lang')}: ${t(`options.lang.${s.lang}`)}` },
       { id: 'volume', label: `${t('options.volume')}: ${pct(s.volume)}` },
       { id: 'muted', label: `${t('options.audio')}: ${t(s.muted ? 'options.off' : 'options.on')}` },
-      { id: 'shake', label: `${t('options.shake')}: ${pct(s.shake)}` },
+      { id: 'shake', label: `${t('options.shake')}: ${pct(s.shake)}`, desc: t('options.shake.desc') },
+      { id: 'flash', label: `${t('options.flash')}: ${pct(s.flash)}`, desc: t('options.flash.desc') },
+      { id: 'palette', label: `${t('options.palette')}: ${t(`options.palette.${s.palette}`)}`, desc: t('options.palette.desc') },
+      { id: 'speed', label: `${t('options.speed')}: ${pct(s.speed)}`, desc: t('options.speed.desc') },
+      { id: 'bold', label: `${t('options.bold')}: ${t(s.bold ? 'options.on' : 'options.off')}`, desc: t('options.bold.desc') },
+      { id: 'aim', label: `${t('options.aim')}: ${s.aim}°`, desc: t('options.aim.desc') },
+      { id: 'hints', label: `${t('options.hints')}: ${t(s.hints ? 'options.on' : 'options.off')}`, desc: t('options.hints.desc') },
       { id: 'back', label: t('menu.back') },
-    ], onMenu, { title: t('menu.options'), hint: t('options.hint'), select });
+    ], onMenu, { title: t('menu.options'), hint: t('options.hint'), select, compact: true });
   } else {
     ui.showMenu([
       { id: 'export', label: t('save.export') },
@@ -535,7 +543,22 @@ function persistSettings(): void {
   audio.setVolume(T.masterVolume);
   audio.setMuted(profile.settings.muted);
   view.shakeScale = profile.settings.shake;
+  applyAccessibility();
 }
+
+/** Opzioni di accessibilità: lampi, palette, telegrafi, mira (la velocità entra nel ciclo di gioco). */
+function applyAccessibility(): void {
+  const s = profile.settings;
+  T.flashScale = s.flash;
+  T.aimAssistDeg = s.aim;
+  view.boldTelegraphs = s.bold;
+  document.body.classList.remove('cb-protan', 'cb-deutan', 'cb-tritan');
+  if (s.palette !== 'normal') document.body.classList.add(`cb-${s.palette}`);
+}
+const PALETTES = ['normal', 'protan', 'deutan', 'tritan'] as const;
+const SPEEDS = [0.6, 0.7, 0.8, 0.9, 1];
+const AIMS = [0, 14, 28, 45, 60];
+const cycle = <T,>(list: readonly T[], cur: T, dir: number): T => list[(list.indexOf(cur) + (dir === 0 ? 1 : dir) + list.length * 2) % list.length];
 
 /** Cambia un'opzione: `dir` +1/−1 con le frecce, 0 per Invio (avanza). */
 function adjustOption(id: string, dir: number): void {
@@ -550,6 +573,21 @@ function adjustOption(id: string, dir: number): void {
     s.muted = !s.muted;
   } else if (id === 'shake') {
     s.shake = Math.round(Math.min(1, Math.max(0, dir === 0 ? (s.shake >= 1 ? 0 : s.shake + 0.25) : s.shake + 0.25 * step)) * 100) / 100;
+  } else if (id === 'flash') {
+    s.flash = Math.round(Math.min(1, Math.max(0, dir === 0 ? (s.flash >= 1 ? 0 : s.flash + 0.25) : s.flash + 0.25 * step)) * 100) / 100;
+  } else if (id === 'palette') {
+    s.palette = cycle(PALETTES, s.palette, dir);
+  } else if (id === 'speed') {
+    s.speed = cycle(SPEEDS, s.speed, dir);
+  } else if (id === 'bold') {
+    s.bold = !s.bold;
+  } else if (id === 'aim') {
+    s.aim = cycle(AIMS, s.aim, dir);
+  } else if (id === 'hints') {
+    s.hints = !s.hints;
+    // Riaccenderli significa rivederli tutti dalla prossima run.
+    if (s.hints) profile.tutorial = [];
+    else clearHints();
   }
   persistSettings();
 }
@@ -775,6 +813,7 @@ function onEncore(id: string): void {
 }
 
 function endRun(o: 'victory' | 'dead' | 'abandon'): void {
+  clearHints();
   // Nell'endless il Silenzio è già battuto: il riepilogo è quello di una vittoria.
   if (world.loop > 0) o = 'victory';
   outcome = o;
@@ -867,9 +906,43 @@ function handleUiEvents(): void {
   }
 }
 
+/** Tutorial: suggerimenti in coda (una condizione può avverarsi mentre un altro è a schermo) e quello visibile. */
+let hintQueue: string[] = [];
+let hintUntil = 0;
+
+function updateHints(): void {
+  if (!profile.settings.hints || world.mode !== 'run') return;
+  if (world.phase === 'room') {
+    for (const h of HINTS) {
+      if (profile.tutorial.includes(h.id) || hintQueue.includes(h.id)) continue;
+      if (h.when(world, world.events)) hintQueue.push(h.id);
+    }
+  }
+  const now = performance.now();
+  if (hintUntil > 0 && now > hintUntil) {
+    hintUntil = 0;
+    ui.showHint(null);
+  }
+  if (hintUntil === 0 && hintQueue.length > 0 && world.phase === 'room') {
+    const id = hintQueue.shift()!;
+    const def = HINTS.find((h) => h.id === id);
+    ui.showHint(t(def?.pad && input.usingPad ? `tut.${id}.pad` : `tut.${id}`));
+    hintUntil = now + HINT_SECONDS * 1000;
+    profile.tutorial = [...profile.tutorial, id];
+    saveProfile(profile);
+  }
+}
+
+function clearHints(): void {
+  hintQueue = [];
+  hintUntil = 0;
+  ui.showHint(null);
+}
+
 function simulate(frame: ReturnType<Input['sample']>): void {
   world.step(frame);
   handleUiEvents();
+  if (mode === 'play') updateHints();
   fx.consume(world, audio, music);
   world.events.length = 0;
 }
@@ -1149,7 +1222,7 @@ function frame(now: number): void {
     if (world.phase === 'choice' && ui.view !== 'choice') ui.showChoice(world, pick);
     else if (world.phase === 'event' && ui.view !== 'event') ui.showEvent(world, pick);
     else if (world.phase !== 'choice' && world.phase !== 'event' && (ui.view === 'choice' || ui.view === 'event')) ui.hide();
-    acc += dt * (fx.slowmo > 0 ? T.slowmoScale : 1);
+    acc += dt * (fx.slowmo > 0 ? T.slowmoScale : 1) * profile.settings.speed;
     let steps = 0;
     while (acc >= STEP && steps < MAX_STEPS_PER_FRAME) {
       simulate(input.sample(world.player.x, world.player.y, world.enemies));
@@ -1179,6 +1252,13 @@ requestAnimationFrame(frame);
   },
   get ui() {
     return ui.view;
+  },
+  /** Renderer (misure di prestazioni). */
+  get view() {
+    return view;
+  },
+  get fx() {
+    return fx;
   },
   get fps() {
     return fps;

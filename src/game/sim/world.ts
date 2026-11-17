@@ -32,7 +32,7 @@ import { createWeaponState } from '../weapons';
 import { createEnemy, updateEnemies } from './enemies';
 import { createPlayer, updatePlayer } from './player';
 import { applyStatus, tickStatuses } from './status';
-import { clearHazards, clearWaves, currentAt, organEnemyDamage, primeOrgans, primeChimes, updateChimes, updatePits, schedulePits, addToll, tollDamage, updateDelayed, updateHazards, updateOrgans, updateWaves } from './environment';
+import { pushOutOfPits, clearHazards, clearWaves, currentAt, organEnemyDamage, primeOrgans, primeChimes, updateChimes, updatePits, schedulePits, addToll, tollDamage, updateDelayed, updateHazards, updateOrgans, updateWaves } from './environment';
 import { createBossState } from './boss';
 import {
   ARENA, CENTER, ENTRY, MAX_VOICES, PLAYER_R, type Organ, type Silence, type Chime, type Toll, type Pit,
@@ -340,7 +340,7 @@ export class World {
     this.biomeIndex = 0;
     this.map = generateMap(this.mapSeed, this.biome);
     this.offerLog.push(`loop:${this.loop}`);
-    healPlayer(this, Math.round(this.player.maxHp * 0.5));
+    healPlayer(this, Math.round(this.player.maxHp * 0.5), true);
     this.enterNode(this.map.layers[0][0]);
     this.emit({ type: 'biome', biome: this.biome.id });
   }
@@ -352,7 +352,7 @@ export class World {
     this.map = generateMap(this.mapSeed, this.biome);
     this.offerLog.push(`biome:${this.biome.id}`);
     // Un respiro tra un bioma e l'altro.
-    healPlayer(this, Math.round(this.player.maxHp * 0.4));
+    healPlayer(this, Math.round(this.player.maxHp * 0.4), true);
     this.enterNode(this.map.layers[0][0]);
     this.emit({ type: 'biome', biome: this.biome.id });
   }
@@ -968,7 +968,7 @@ export class World {
     if (f && !f.used && Math.hypot(p.x - f.x, p.y - f.y) < 22) {
       f.used = true;
       this.emit({ type: 'fountain', x: f.x, y: f.y });
-      healPlayer(this, p.maxHp * ECONOMY.fountainHealFraction);
+      healPlayer(this, p.maxHp * ECONOMY.fountainHealFraction, true);
     }
   }
 
@@ -1021,6 +1021,8 @@ export class World {
     for (const pk of this.pickups) {
       if (pk.dead) continue;
       pk.t++;
+      // Un oggetto caduto in una buca aperta torna sul bordo: niente premi irraggiungibili.
+      if (this.pits.length > 0) pushOutOfPits(this, pk, 6);
       const dx = p.x - pk.x;
       const dy = p.y - pk.y;
       const d = Math.hypot(dx, dy) || 1;

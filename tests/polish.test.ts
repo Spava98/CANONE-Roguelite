@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { World } from '../src/game/sim/world';
+import { NO_INPUT } from '../src/game/sim/types';
+import { healPlayer } from '../src/game/sim/combat';
+import { rebuildSources } from '../src/game/run/inventory';
+import { Fx } from '../src/game/fx';
+import { HINTS, nextHint } from '../src/game/tutorial';
+import { TABLES } from '../src/data/i18n';
+import { migrate, newProfile } from '../src/meta/profile';
+import { botInput } from '../src/tools/bot';
+
+describe('accessibilità', () => {
+  it('le opzioni nuove hanno valori neutri e arrivano anche ai profili vecchi', () => {
+    const s = newProfile().settings;
+    expect(s).toMatchObject({ flash: 1, palette: 'normal', speed: 1, bold: false, aim: 28, hints: true });
+    const old = migrate({ version: 3, settings: { lang: 'en', volume: 0.3, muted: false, shake: 0.5 } });
+    expect(old.settings).toMatchObject({ lang: 'en', volume: 0.3, shake: 0.5, flash: 1, palette: 'normal', speed: 1, hints: true });
+  });
+
+  it('ogni opzione ha nome e descrizione nelle due lingue', () => {
+    for (const lang of Object.values(TABLES)) {
+      for (const k of ['flash', 'palette', 'speed', 'bold', 'aim', 'hints', 'shake']) expect(lang[`options.${k}.desc`], k).toBeTruthy();
+      for (const p of ['normal', 'protan', 'deutan', 'tritan']) expect(lang[`options.palette.${p}`], p).toBeTruthy();
+    }
+  });
+});
+
+describe('tutorial integrato', () => {
+  it('ogni suggerimento ha il testo, e la variante gamepad dove serve', () => {
+    for (const lang of Object.values(TABLES)) {
+      expect(lang['tut.title']).toBeTruthy();
+      for (const h of HINTS) {
+        expect(lang[`tut.${h.id}`], h.id).toBeTruthy();
+        if (h.pad) expect(lang[`tut.${h.id}.pad`], h.id).toBeTruthy();
+      }
+    }
+  });
+
+  it('il primo suggerimento arriva subito, quelli visti non tornano, nel Sagrato niente', () => {
+    const w = new World('TUT', { weapon: 'diapason' });
+    for (let i = 0; i < 25; i++) w.step(NO_INPUT);
+    expect(nextHint(w, [], [])?.id).toBe('move');
+    expect(nextHint(w, [], ['move'])?.id).not.toBe('move');
+    const hub = new World('TUT', { mode: 'hub' });
+    for (let i = 0; i < 25; i++) hub.step(NO_INPUT);
+    expect(nextHint(hub, [], [])).toBeNull();
+  });
+
+  it('i giocatori che avevano già giocato non ricevono il tutorial da capo', () => {
+    expect(migrate({ version: 3, runs: 5 }).tutorial.length).toBe(HINTS.length);
+    expect(migrate({ version: 3, runs: 0 }).tutorial).toEqual([]);
+  });
+});
+
+describe('bilanciamento', () => {
+  it('chi non può curarsi riposa comunque alle fontane e tra i biomi', () => {
+    const w = new World('RIPOSO');
+    w.relics.push('tritono');
+    rebuildSources(w);
+    w.player.hp = 10;
+    healPlayer(w, 30);
+    expect(w.player.hp).toBe(10);
+    healPlayer(w, 30, true);
+    expect(w.player.hp).toBe(40);
+  });
+
+  it('il bot sceglie il dono di rarità più alta (i Duetti per primi)', () => {
+    const w = new World('SCELTA');
+    w.phase = 'choice';
+    w.choice = { timbro: 'ottoni', options: [
+      { id: 'a', rarity: 'common', level: 1, replaces: null },
+      { id: 'b', rarity: 'epic', level: 1, replaces: null },
+      { id: 'c', rarity: 'duo', level: 1, replaces: null },
+    ] } as unknown as World['choice'];
+    expect(botInput(w).choose).toBe(2);
+  });
+});
+
+describe('prestazioni', () => {
+  it('numeri del danno e anelli hanno un tetto (endless con build enormi)', () => {
+    const fx = new Fx();
+    const w = new World('TETTO', { mode: 'sandbox' });
+    for (let i = 0; i < 400; i++) {
+      (fx as unknown as { numbers: unknown[] }).numbers.push({ x: 0, y: 0, life: 1, max: 1, text: '1', color: '#fff', scale: 1 });
+      (fx as unknown as { rings: unknown[] }).rings.push({ x: 0, y: 0, r0: 1, r1: 2, life: 1, max: 1, color: '#fff' });
+    }
+    fx.update(1 / 60, w);
+    expect(fx.numbers.length).toBeLessThanOrEqual(48);
+    expect(fx.rings.length).toBeLessThanOrEqual(60);
+  });
+
+  it('un tick nello scenario peggiore (stress: 300 nemici, 1000 proiettili) resta sotto i 4 ms', () => {
+    const w = new World('STRESS', { weapon: 'campane' });
+    w.setStress(true);
+    for (let i = 0; i < 30; i++) w.step(NO_INPUT);
+    const t0 = performance.now();
+    for (let i = 0; i < 120; i++) {
+      w.player.invuln = 99;
+      w.step(NO_INPUT);
+      w.events.length = 0;
+    }
+    expect((performance.now() - t0) / 120).toBeLessThan(4);
+  });
+});

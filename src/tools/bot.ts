@@ -339,7 +339,13 @@ function navigate(w: World, pol: BotPolicy, out: InputFrame): void {
 export function botInput(w: World, pol: BotPolicy = AGGRESSIVE): InputFrame {
   const out: InputFrame = { ...NO_INPUT };
   if (w.phase === 'choice') {
-    out.choose = 0;
+    const rank: Record<string, number> = { duo: 4, epic: 3, rare: 2, common: 1 };
+    const opts = w.choice?.options ?? [];
+    let best = 0;
+    opts.forEach((o, i) => {
+      if ((rank[o.rarity] ?? 0) > (rank[opts[best].rarity] ?? 0)) best = i;
+    });
+    out.choose = best;
     return out;
   }
   if (w.phase === 'event' && w.event) {

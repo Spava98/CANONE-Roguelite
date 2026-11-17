@@ -35,6 +35,8 @@ export const T = {
   // Feel
   hitstopScale: 1,
   shakeScale: 1,
+  /** Intensità dei lampi (opzione di accessibilità). */
+  flashScale: 1,
   flashTicks: 5,
   knockbackScale: 1,
   slowmoScale: 0.3,
@@ -67,6 +69,7 @@ export const TUNING_META: Record<TuningKey, [group: string, min: number, max: nu
   chordRadius: ['Voci', 0, 100, 1],
   hitstopScale: ['Feel', 0, 3, 0.1],
   shakeScale: ['Feel', 0, 3, 0.1],
+  flashScale: ['Feel', 0, 1, 0.05],
   flashTicks: ['Feel', 0, 15, 1],
   knockbackScale: ['Feel', 0, 3, 0.1],
   slowmoScale: ['Feel', 0.05, 1, 0.05],

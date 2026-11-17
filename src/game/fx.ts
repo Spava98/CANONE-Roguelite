@@ -12,6 +12,8 @@ import type { Music } from './music';
 export const VOICE_COLORS = ['#6fd6ff', '#ff9de0', '#9dff9a', '#ffd27a', '#c4a6ff'];
 const PLAYER_SPARK = '#fff3c4';
 const MAX_PARTICLES = 2500;
+const MAX_NUMBERS = 48;
+const MAX_RINGS = 60;
 
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string; add: boolean; drag: number }
 export interface DamageNumber { x: number; y: number; life: number; max: number; text: string; color: string; scale: number }
@@ -61,7 +63,7 @@ export class Fx {
 
   private flash(color: string, a: number): void {
     this.flashColor = color;
-    this.flashA = Math.max(this.flashA, a);
+    this.flashA = Math.max(this.flashA, a * T.flashScale);
   }
 
   private spawn(x: number, y: number, vx: number, vy: number, life: number, size: number, color: string, add: boolean, drag: number): void {
@@ -497,7 +499,10 @@ export class Fx {
       n.y -= 26 * dt * (n.life / n.max);
     }
     decay(this.numbers, 0);
+    // Scenario peggiore (build enormi nell'endless): si tengono i numeri e gli anelli più recenti.
+    if (this.numbers.length > MAX_NUMBERS) this.numbers.splice(0, this.numbers.length - MAX_NUMBERS);
     decay(this.rings, dt);
+    if (this.rings.length > MAX_RINGS) this.rings.splice(0, this.rings.length - MAX_RINGS);
     decay(this.arcs, dt);
     decay(this.beams, dt);
     decay(this.ghosts, dt);

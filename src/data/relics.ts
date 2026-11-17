@@ -53,12 +53,12 @@ export const RELICS: RelicDef[] = [
   { id: 'spugna', rarity: 'common', rule: true, mods: [{ stat: 'damage', mul: 1.2, when: { targetStatus: 'wet' } }] },
   { id: 'astuccio', rarity: 'common', reactions: [{ on: 'kill', effects: [{ do: 'notes', amount: 1 }] }] },
   { id: 'corda_di_riserva', rarity: 'common', rule: true, reactions: [{ on: 'damageTaken', effects: [{ do: 'empower', mult: 1.5 }] }] },
-  { id: 'feltro', rarity: 'common', mods: [{ stat: 'damageFlat', add: 3 }] },
+  { id: 'feltro', rarity: 'common', mods: [{ stat: 'damageFlat', add: 2 }] },
   { id: 'chiave_di_violino', rarity: 'common', mods: [{ stat: 'fiatoGain', mul: 1.3 }] },
   { id: 'chiave_di_basso', rarity: 'common', mods: [{ stat: 'partituraCost', mul: 0.85 }] },
   { id: 'sordina_di_gomma', rarity: 'common', mods: [{ stat: 'enemyProjSpeed', mul: 0.85 }] },
   { id: 'risonatore', rarity: 'common', mods: [{ stat: 'weaponRange', mul: 1.15 }] },
-  { id: 'faretra', rarity: 'common', weapon: 'arco', mods: [{ stat: 'chargeSpeed', mul: 1.25 }] },
+  { id: 'faretra', rarity: 'common', weapon: 'arco', mods: [{ stat: 'chargeSpeed', mul: 1.15 }] },
   { id: 'pendolino', rarity: 'common', weapon: 'metronomo', mods: [{ stat: 'beamRange', mul: 1.3 }] },
   { id: 'diapason_d_argento', rarity: 'common', weapon: 'diapason', mods: [{ stat: 'parryWindow', add: 4 }] },
   { id: 'batacchio', rarity: 'common', weapon: 'campane', mods: [{ stat: 'bellRadius', mul: 1.25 }] },
@@ -99,7 +99,7 @@ export const RELICS: RelicDef[] = [
   { id: 'filo_spinato', rarity: 'rare', rule: true, reactions: [{ on: 'damageTaken', effects: [{ do: 'status', status: 'bleed', stacks: 4 }] }] },
   { id: 'diapason_gemello', rarity: 'rare', rule: true, weapon: 'diapason', reactions: [{ on: 'hit', source: 'player', cond: { heavy: true, kinds: W }, effects: [{ do: 'shot', count: 3, damage: 10, speed: 260, spread: 0.25 }] }] },
   { id: 'arco_composito', rarity: 'rare', rule: true, weapon: 'arco', flags: ['arrowSplit'] },
-  { id: 'campana_maggiore', rarity: 'rare', rule: true, weapon: 'campane', mods: [{ stat: 'bellMax', add: -1 }, { stat: 'bellDamage', mul: 2 }] },
+  { id: 'campana_maggiore', rarity: 'rare', rule: true, weapon: 'campane', mods: [{ stat: 'bellMax', add: -1 }, { stat: 'bellDamage', mul: 2.5 }] },
   { id: 'metronomo_d_oro', rarity: 'rare', rule: true, weapon: 'metronomo', flags: ['streakKeep'] },
   { id: 'sale_da_bagno', rarity: 'rare', rule: true, flags: ['poolHeal'] },
   { id: 'mano_sinistra', rarity: 'rare', rule: true, reactions: [{ on: 'chord', every: 3, effects: [{ do: 'explode', radius: 40, damage: 22 }] }] },
@@ -172,7 +172,7 @@ export const RELICS: RelicDef[] = [
   { id: 'forchetta_d_argento', rarity: 'rare', mods: [{ stat: 'chordDamage', mul: 1.6 }, { stat: 'chordRadius', mul: 1.2 }] },
   { id: 'vetrata', rarity: 'rare', rule: true, reactions: [{ on: 'kill', chance: 0.35, effects: [{ do: 'spread', status: 'burn', radius: 46 }] }] },
   { id: 'campana_di_bronzo', rarity: 'rare', rule: true, reactions: [{ on: 'dashEnd', source: 'player', effects: [{ do: 'explode', radius: 34, damage: 16, at: 'self' }] }] },
-  { id: 'rilegatura', rarity: 'rare', mods: [{ stat: 'maxHp', add: 40 }, { stat: 'damageTaken', mul: 0.92 }] },
+  { id: 'rilegatura', rarity: 'rare', mods: [{ stat: 'maxHp', add: 30 }, { stat: 'damageTaken', mul: 0.92 }] },
   { id: 'pentagramma', rarity: 'rare', rule: true, mods: [{ stat: 'damage', add: 0, perRoomChord: 0.03, cap: 0.3 }] },
   { id: 'corista_muto', rarity: 'rare', rule: true, reactions: [{ on: 'echoAct', every: 4, effects: [{ do: 'shot', count: 3, damage: 10, speed: 200, spread: 0.3 }] }] },
   { id: 'eco_di_pietra', rarity: 'rare', rule: true, mods: [{ stat: 'statusStacks', add: 1 }] },
@@ -191,8 +191,8 @@ export const RELICS: RelicDef[] = [
 
 /** Dissonanze: maledizioni con contropartita. Arrivano dalle porte maledette e dagli eventi. */
 export const DISSONANCES: RelicDef[] = [
-  { id: 'monodia', rarity: 'dissonance', rule: true, mods: [{ stat: 'voices', add: -5 }, { stat: 'damage', mul: 2 }] },
-  { id: 'fortissimo', rarity: 'dissonance', mods: [{ stat: 'damageTaken', mul: 1.5 }, { stat: 'chordDamage', mul: 2 }] },
+  { id: 'monodia', rarity: 'dissonance', rule: true, mods: [{ stat: 'voices', add: -5 }, { stat: 'damage', mul: 2.4 }] },
+  { id: 'fortissimo', rarity: 'dissonance', mods: [{ stat: 'damageTaken', mul: 1.35 }, { stat: 'chordDamage', mul: 2.2 }] },
   { id: 'pianissimo', rarity: 'dissonance', mods: [{ stat: 'damage', mul: 0.75 }, { stat: 'critChance', add: 0.25 }] },
   { id: 'accelerando', rarity: 'dissonance', mods: [{ stat: 'enemySpeed', mul: 1.2 }, { stat: 'notesGain', mul: 1.3 }] },
   { id: 'rubato', rarity: 'dissonance', flags: ['dashEmpower'], mods: [{ stat: 'dashCooldown', mul: 1.4 }, { stat: 'damage', mul: 1.15 }] },
@@ -247,7 +247,7 @@ export const FUSIONS: { into: string; from: [string, string] }[] = [
 /** Reliquie uniche: le lasciano i boss dei biomi e, a volte, le stanze segrete. Non si comprano. */
 export const UNIQUE_RELICS: RelicDef[] = [
   { id: 'lacrima_d_organo', rarity: 'unique', rule: true, reactions: [{ on: 'roomEnter', effects: [{ do: 'zone', radius: 70, damage: 6, beats: 16, status: 'wet', stacks: 1 }] }] },
-  { id: 'cuore_di_bronzo', rarity: 'unique', rule: true, mods: [{ stat: 'maxHp', add: 50 }], reactions: [{ on: 'damageTaken', effects: [{ do: 'nova', count: 12, damage: 16, speed: 140, at: 'self' }] }] },
+  { id: 'cuore_di_bronzo', rarity: 'unique', rule: true, mods: [{ stat: 'maxHp', add: 35 }], reactions: [{ on: 'damageTaken', effects: [{ do: 'nova', count: 12, damage: 16, speed: 140, at: 'self' }] }] },
   { id: 'ancia_d_oro', rarity: 'unique', rule: true, flags: ['dashEmpower'], mods: [{ stat: 'dashCooldown', mul: 0.7 }] },
   { id: 'voce_rubata', rarity: 'unique', rule: true, mods: [{ stat: 'voices', add: 1 }, { stat: 'chordDamage', mul: 1.5 }] },
   { id: 'indice_proibito', rarity: 'unique', rule: true, mods: [{ stat: 'damage', mul: 1.6, when: { targetStatus: 'mark' } }], reactions: [{ on: 'hit', chance: 0.2, effects: [{ do: 'status', status: 'mark', stacks: 1 }] }] },
