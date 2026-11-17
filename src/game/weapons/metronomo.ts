@@ -1,11 +1,15 @@
 import type { World } from '../sim/world';
 import type { ActionStart, Actor, InputFrame, Player } from '../sim/types';
-import { WEAPONS } from '../../data/weapons';
+import { WEAPONS, type MetronomoDef } from '../../data/weapons';
 import { T } from '../tuning';
 import { hitEnemy } from '../sim/combat';
 import { maybeBurst, sign, takeEmpower, type WeaponImpl } from './common';
 
-const def = WEAPONS.metronomo;
+let def: MetronomoDef = WEAPONS.metronomo;
+/** Parametri dell'arma della run (Arrangiamento compreso): si aggiornano a ogni chiamata. */
+const use = (w: World): void => {
+  def = w.weapon as MetronomoDef;
+};
 
 /** Colpisce tutti i nemici lungo il raggio. Ritorna quanti ne ha colpiti. */
 function rayHits(w: World, a: Actor, range: number, amount: number, opts: { knock: number; hitstop: number; heavy: boolean; noChord: boolean }): number {
@@ -28,7 +32,8 @@ function rayHits(w: World, a: Actor, range: number, amount: number, opts: { knoc
 
 /** Metronomo: raggio tenuto che a ogni battito emette un impulso, più forte per ogni battito consecutivo. */
 export const metronomo: WeaponImpl = {
-  control(_w: World, p: Player, inp: InputFrame): ActionStart | null {
+  control(w: World, p: Player, inp: InputFrame): ActionStart | null {
+    use(w);
     const ws = p.ws;
     p.bufAttack = 0;
     if (p.bufSpecial > 0 && ws.cd <= 0) {
@@ -41,6 +46,7 @@ export const metronomo: WeaponImpl = {
   },
 
   start(w: World, a: Actor, s: ActionStart): void {
+    use(w);
     const ws = a.ws;
     if (s.kind === 'beamOn') {
       takeEmpower(w, a);
@@ -75,6 +81,7 @@ export const metronomo: WeaponImpl = {
   },
 
   tick(w: World, a: Actor): void {
+    use(w);
     const ws = a.ws;
     if (ws.cd > 0) ws.cd--;
     if (!ws.beam) return;
@@ -97,11 +104,13 @@ export const metronomo: WeaponImpl = {
     }
   },
 
-  moveMult(_w: World, a: Actor): number {
+  moveMult(w: World, a: Actor): number {
+    use(w);
     return a.ws.beam ? def.moveMult : 1;
   },
 
   cancel(w: World, a: Actor): void {
+    use(w);
     if (a.ws.beam) w.emit({ type: 'beam', x: a.x, y: a.y, voice: a.src, on: false });
     a.ws.beam = false;
     a.ws.phase = 0;

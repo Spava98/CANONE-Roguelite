@@ -16,6 +16,10 @@ import { RELICS } from '../src/data/relics';
 import { buyUnlock, grantDebut, metaConfig, shopList } from '../src/meta/unlocks';
 import { Rng } from '../src/engine/rng';
 import { pickRelic } from '../src/game/run/inventory';
+import { CHARACTERS } from '../src/data/characters';
+import { ARRANGEMENTS, arrangedWeapon } from '../src/data/arrangements';
+import { AGGRESSIVE, botInput } from '../src/tools/bot';
+import type { DiapasonDef, CampaneDef } from '../src/data/weapons';
 
 function memoryStorage(): StorageLike & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -238,4 +242,83 @@ describe('sblocchi', () => {
     for (const id of DEBUT_LADDER) expect(UNLOCK_BY_ID[id], id).toBeDefined();
     for (const [, b] of Object.values(RELIC_PACKS)) expect(b).toBeLessThanOrEqual(RELICS.length);
   });
+});
+
+describe('personaggi e Arrangiamenti', () => {
+  it('ogni personaggio e Arrangiamento punta a uno sblocco vero; ogni Arrangiamento resta del suo Strumento', () => {
+    for (const c of CHARACTERS) if (c.unlock) expect(UNLOCK_BY_ID[c.unlock], c.id).toBeDefined();
+    for (const a of ARRANGEMENTS) {
+      if (a.unlock) expect(UNLOCK_BY_ID[a.unlock], a.id).toBeDefined();
+      expect(arrangedWeapon(a.weapon, a.id).id).toBe(a.weapon);
+    }
+    expect(CHARACTERS.length).toBe(6);
+    expect(ARRANGEMENTS.length).toBe(12);
+  });
+
+  it('il Solista non ha Voci e fa danno doppio; la Gemella ne ha due e meno vita', () => {
+    const base = new World('PG', { unlocks: [] });
+    const solo = new World('PG', { character: 'solista', unlocks: [] });
+    const twin = new World('PG', { character: 'gemella', unlocks: [] });
+    expect(solo.voices.length).toBe(0);
+    expect(solo.stats.damage).toBeCloseTo(base.stats.damage * 2);
+    expect(twin.voices.length).toBe(2);
+    expect(twin.player.maxHp).toBe(base.player.maxHp - 30);
+  });
+
+  it("l'Organista parte con un dono dell'Organo e una Partitura", () => {
+    const w = new World('ORGANISTA', { character: 'organista' });
+    expect(w.boons.length).toBe(1);
+    expect(w.boons[0].id.startsWith('organo_')).toBe(true);
+    expect(w.partitura).toBeTruthy();
+  });
+
+  it('il rintocco del Campanaro ferisce i nemici, non lui', () => {
+    const w = new World('CAMPANARO', { character: 'campanaro' });
+    expect(w.tolls.length).toBe(1);
+    const e = createEnemy(w, ENEMIES.tomo, w.player.x + 40, w.player.y);
+    w.enemies.push(e);
+    const hp0 = w.player.hp;
+    for (let i = 0; i < 40; i++) {
+      w.step(NO_INPUT);
+      e.x = w.player.x + 40;
+      e.y = w.player.y;
+    }
+    expect(e.hp).toBeLessThan(e.maxHp);
+    expect(w.player.hp).toBe(hp0);
+  });
+
+  it('le Voci della Muta mirano da sole al nemico più vicino', () => {
+    const w = new World('MUTA', { mode: 'sandbox', character: 'muta' });
+    w.player.invuln = 1e9;
+    const e = createEnemy(w, ENEMIES.tomo, w.player.x, w.player.y - 60);
+    e.hp = e.maxHp = 1e6;
+    w.enemies.push(e);
+    // Tu attacchi verso destra; la Voce, ripetendo l'attacco, colpisce verso il nemico in alto.
+    let minDy = 0;
+    for (let i = 0; i < 200; i++) {
+      w.step(i % 40 < 2 ? { ...NO_INPUT, attackPressed: true, attackHeld: true, aimX: 1, aimY: 0 } : NO_INPUT);
+      const v = w.voices[0];
+      if (v.active && v.ws.act !== null) minDy = Math.min(minDy, v.ws.dy);
+    }
+    expect(minDy).toBeLessThan(-0.5);
+  });
+
+  it("gli Arrangiamenti cambiano davvero l'arma", () => {
+    expect((new World('A', { weapon: 'diapason', arrangement: 'diapason_doppio' }).weapon as DiapasonDef).combo.length).toBe(4);
+    expect((new World('A', { weapon: 'campane', arrangement: 'campane_campanone' }).weapon as CampaneDef).maxBells).toBe(1);
+    expect(new World('A', { weapon: 'arco', arrangement: 'arco_arpa' }).flags.has('arrowSplit')).toBe(true);
+    // Un Arrangiamento di un altro Strumento viene ignorato.
+    expect(new World('A', { weapon: 'arco', arrangement: 'campane_carillon' }).arrangement).toBe('arco_base');
+  });
+
+  for (const a of ARRANGEMENTS) {
+    it(`${a.id}: il bot gioca un minuto senza errori`, () => {
+      const w = new World(`ARR${a.id}`, { weapon: a.weapon, arrangement: a.id });
+      for (let i = 0; i < 3600 && w.phase !== 'dead'; i++) {
+        w.step(botInput(w, AGGRESSIVE));
+        w.events.length = 0;
+      }
+      expect(w.kills).toBeGreaterThan(0);
+    });
+  }
 });

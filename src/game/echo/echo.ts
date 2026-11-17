@@ -156,7 +156,24 @@ export function updateVoices(w: World): void {
       if (s.kind === 'cancel') {
         impl.cancel(w, v);
       } else {
-        impl.start(w, v, { kind: s.kind, dx: s.dx * sx, dy: s.dy * sy, value: s.value });
+        let dx = s.dx * sx;
+        let dy = s.dy * sy;
+        if (w.voicesAim) {
+          // La Muta: la Voce punta da sola il nemico più vicino.
+          let best = Infinity;
+          for (const e of w.enemies) {
+            if (e.dead || e.under) continue;
+            const d = Math.hypot(e.x - x, e.y - y);
+            if (d < best && d > 0) {
+              best = d;
+              dx = (e.x - x) / d;
+              dy = (e.y - y) / d;
+            }
+          }
+          v.aimX = dx;
+          v.aimY = dy;
+        }
+        impl.start(w, v, { kind: s.kind, dx, dy, value: s.value });
         if (ACTING[s.kind]) fire(w, 'echoAct', { x, y, target: null, src: i, depth: 0 });
       }
     }

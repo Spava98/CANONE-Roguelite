@@ -25,7 +25,7 @@ export function rebuildSources(w: World): void {
   for (const id of w.relics) sources.push(makeSource(id, 'relic', 1, RELIC_BY_ID[id]));
   for (const b of w.boons) sources.push(makeSource(b.id, 'boon', boonPower(b.rarity, b.level), BOON_BY_ID[b.id]));
   // Potere permanente del Sagrato: una fonte in più, sempre attiva.
-  if (w.meta.mods.length > 0) sources.push(makeSource('meta', 'relic', 1, { mods: w.meta.mods }));
+  if (w.baseMods.length > 0 || w.baseFlags.length > 0) sources.push(makeSource('meta', 'relic', 1, { mods: w.baseMods, flags: w.baseFlags }));
   w.sources = sources;
   w.flags = new Set(sources.flatMap((s) => s.flags));
   w.timbri = new Set(w.boons.filter((b) => !BOON_BY_ID[b.id].duo).map((b) => BOON_BY_ID[b.id].timbro)).size;

@@ -2,7 +2,7 @@ import { t } from '../data/i18n';
 import { RELIC_BY_ID, RELIC_RARITY_COLOR } from '../data/relics';
 import { BOON_BY_ID, BOON_RARITY_COLOR, TIMBRO_COLOR, boonPower, type BoonRarity } from '../data/boons';
 import type { World } from './sim/world';
-import { WEAPONS, WEAPON_IDS, type WeaponId } from '../data/weapons';
+import type { WeaponId } from '../data/weapons';
 import { eventOptionValid } from './run/events';
 import { VERSION } from '../version';
 import { itemIconUrl, type IconKind } from './itemIcons';
@@ -54,6 +54,28 @@ function px(markup: string, o: PxOpts = {}): string {
 const ico = (kind: IconKind, id: string, cls = 'ico'): string => `<img class="${cls}" src="${itemIconUrl(kind, id)}" alt="">`;
 
 export type UiView = 'none' | 'title' | 'menu' | 'talk' | 'choice' | 'event' | 'pause' | 'summary';
+
+/** Carta del Leggio. */
+export interface SetupCard {
+  id: string;
+  name: string;
+  color: string;
+  locked: boolean;
+}
+
+/** Stato del Leggio: riga attiva, scelte, descrizione della scelta della riga attiva. */
+export interface SetupView {
+  row: number;
+  seed: string | null;
+  characters: SetupCard[];
+  character: string;
+  weapons: SetupCard[];
+  weapon: string;
+  arrangements: SetupCard[];
+  arrangement: string;
+  desc: string;
+  descColor: string;
+}
 
 /** Voce di un menu verticale. */
 export interface MenuItem {
@@ -172,36 +194,30 @@ export class Ui {
     if (d) d.innerHTML = text ? px(text, { color: '#c4cae6', align: 'center', max: 300 }) : '';
   }
 
-  /** Aggiorna il campo del seed (pixel) senza ridisegnare la schermata. */
-  setSeedText(text: string): void {
-    const el = this.overlay.querySelector('#seedfield');
-    if (el) el.innerHTML = px(text ? `${text}_` : `<b style="color:#4a5280">${t('seed.empty')}</b>_`, { color: '#ffcf5c', scale: 3 });
-  }
-
-  showTitle(weapon: WeaponId, onStart: (weapon: WeaponId) => void, seed: string | null = null): void {
-    this.weapon = weapon;
-    const cards = WEAPON_IDS.map((id, i) => {
-      const d = WEAPONS[id];
-      return `<button class="wcard" data-w="${id}" style="--c:${d.color}"><span class="key">${px(String(i + 1), { color: '#6b7299' })}</span><span class="name">${px(t(d.nameKey), { color: d.color })}</span></button>`;
-    }).join('');
+  /** Il Leggio: personaggio, Strumento e Arrangiamento, con l'eventuale seed. */
+  showSetup(v: SetupView, onPick: (row: number, id: string) => void, onStart: () => void): void {
+    const label = (i: number, key: string) => px(t(key), { color: v.row === i ? '#ffcf5c' : '#8c95bd' });
+    const cards = (row: number, list: SetupCard[], current: string) =>
+      list
+        .map((c) => `<button class="wcard${c.id === current ? ' sel' : ''}${c.locked ? ' off' : ''}" data-row="${row}" data-id="${c.id}" ${c.locked ? 'disabled' : ''} style="--c:${c.locked ? '#2a2f4d' : c.color}">${px(c.locked ? t('setup.locked') : c.name, { color: c.locked ? '#4a5280' : c.color })}</button>`)
+        .join('');
     this.show(
-      `${this.header(seed === null)}
-       ${seed !== null ? `<p>${px(t('seed.prompt'), { color: '#c4cae6', align: 'center' })}</p><div id="seedfield" class="seedfield"></div>` : `<p>${px(t('title.pitch'), { color: '#c4cae6', max: 360, align: 'center' })}</p>`}
-       <p class="small">${px(t('title.controls'), { color: '#aab1cf', max: 360, align: 'center' })}</p>
-       <p class="small">${px(t('title.pad'), { color: '#aab1cf', max: 360, align: 'center' })}</p>
-       <p class="small">${px(t('title.tools'), { color: '#8c95bd', max: 360, align: 'center' })}</p>
-       <div class="weapons">${cards}</div>
-       <p id="wdesc"></p>
-       <div class="row"><button id="start-btn" class="cta">${px(t('title.start'), { color: '#f1e6c0' })}</button></div>`,
+      `${this.header(v.seed === null)}
+       ${v.seed !== null ? `<p>${px(t('seed.prompt'), { color: '#c4cae6', align: 'center' })}</p><div class="seedfield">${px(v.seed ? `${v.seed}_` : `<b style="color:#4a5280">${t('seed.empty')}</b>_`, { color: '#ffcf5c', scale: 3 })}</div>` : ''}
+       <div class="setuprow${v.row === 0 ? ' active' : ''}">${label(0, 'setup.character')}<div class="weapons">${cards(0, v.characters, v.character)}</div></div>
+       <div class="setuprow${v.row === 1 ? ' active' : ''}">${label(1, 'setup.weapon')}<div class="weapons">${cards(1, v.weapons, v.weapon)}</div></div>
+       <div class="setuprow${v.row === 2 ? ' active' : ''}">${label(2, 'setup.arrangement')}<div class="weapons">${cards(2, v.arrangements, v.arrangement)}</div></div>
+       <p>${px(v.desc, { color: v.descColor, max: 360, align: 'center' })}</p>
+       <div class="row"><button id="start-btn" class="cta">${px(t('title.start'), { color: '#f1e6c0' })}</button></div>
+       <p class="small">${px(t('setup.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
       'title',
     );
-    const go = () => onStart(this.weapon);
     this.overlay.querySelectorAll<HTMLButtonElement>('.wcard').forEach((el) => {
-      el.addEventListener('click', () => this.selectWeapon(el.dataset.w as WeaponId));
+      el.addEventListener('click', () => {
+        if (!el.disabled) onPick(Number(el.dataset.row), el.dataset.id ?? '');
+      });
     });
-    this.selectWeapon(weapon);
-    if (seed !== null) this.setSeedText(seed);
-    (this.overlay.querySelector('#start-btn') as HTMLButtonElement).addEventListener('click', go);
+    (this.overlay.querySelector('#start-btn') as HTMLButtonElement).addEventListener('click', onStart);
   }
 
   showChoice(w: World, onPick: (i: number) => void): void {
@@ -240,14 +256,6 @@ export class Ui {
       el.addEventListener('mouseenter', () => this.highlight(Number(el.dataset.i)));
     });
     this.highlight(0);
-  }
-
-  selectWeapon(id: WeaponId): void {
-    this.weapon = id;
-    this.overlay.querySelectorAll<HTMLElement>('.wcard').forEach((el) => el.classList.toggle('sel', el.dataset.w === id));
-    // Descrizione dell'arma selezionata, sotto le carte.
-    const desc = this.overlay.querySelector('#wdesc');
-    if (desc) desc.innerHTML = px(t(WEAPONS[id].descKey), { color: WEAPONS[id].color, max: 360, align: 'center' });
   }
 
   showEvent(w: World, onPick: (i: number) => void): void {

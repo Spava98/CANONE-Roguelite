@@ -214,8 +214,8 @@ export function primeChimes(w: World): void {
 }
 
 /** Avvio di un anello d'urto. */
-export function addToll(w: World, x: number, y: number, damage: number, speed: number = TOLL.speed): void {
-  w.tolls.push({ x, y, r: 6, max: TOLL.max, speed, width: TOLL.width, damage, hitPlayer: false, hitIds: new Set() });
+export function addToll(w: World, x: number, y: number, damage: number, speed: number = TOLL.speed, friendly = false): void {
+  w.tolls.push({ x, y, r: 6, max: TOLL.max, speed, width: TOLL.width, damage, hitPlayer: friendly, hitIds: new Set() });
   w.emit({ type: 'toll', x, y });
 }
 

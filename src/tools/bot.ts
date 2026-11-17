@@ -1,6 +1,6 @@
 import type { World } from '../game/sim/world';
 import { ARENA, NO_INPUT, PLAYER_R, type Enemy, type InputFrame } from '../game/sim/types';
-import { WEAPONS } from '../data/weapons';
+import { type ArcoDef, type CampaneDef, type MetronomoDef } from '../data/weapons';
 import { PARTITURA_BY_ID } from '../data/partiture';
 import { eventOptionValid } from '../game/run/events';
 
@@ -154,7 +154,7 @@ function weaponTactics(w: World, pol: BotPolicy, target: Enemy, out: InputFrame)
   switch (w.weapon.id) {
     case 'arco': {
       const ws = p.ws;
-      const ready = ws.charging && ws.charge >= WEAPONS.arco.chargeTicks - 2;
+      const ready = ws.charging && ws.charge >= (w.weapon as ArcoDef).chargeTicks - 2;
       out.attackHeld = !ready;
       if (target.stuck >= 4 && ws.cd <= 0) out.specialPressed = true;
       // Linea di tiro coperta da una colonna: avvicinati aggirandola invece di tirare contro la pietra.
@@ -162,7 +162,7 @@ function weaponTactics(w: World, pol: BotPolicy, target: Enemy, out: InputFrame)
       return keepRange(w, target, 70 * pol.caution, 125 * pol.caution);
     }
     case 'campane': {
-      const R = WEAPONS.campane.bellRadius * st.bellRadius * st.weaponRange;
+      const R = (w.weapon as CampaneDef).bellRadius * st.bellRadius * st.weaponRange;
       const near = w.bells.some((b) => Math.hypot(b.x - target.x, b.y - target.y) < R * 0.8);
       if (!near && p.ws.cd <= 0 && d < 95) out.specialPressed = true;
       out.attackHeld = w.enemies.some(
@@ -172,7 +172,7 @@ function weaponTactics(w: World, pol: BotPolicy, target: Enemy, out: InputFrame)
       return keepRange(w, target, 40 * pol.caution, 85);
     }
     case 'metronomo': {
-      const range = WEAPONS.metronomo.range * st.beamRange * st.weaponRange;
+      const range = (w.weapon as MetronomoDef).range * st.beamRange * st.weaponRange;
       out.attackHeld = d < range * 0.9;
       if (d < 30 && p.ws.cd <= 0) out.specialPressed = true;
       return keepRange(w, target, 50 * pol.caution, range * 0.75);

@@ -1,12 +1,15 @@
 import type { World } from '../sim/world';
 import type { ActionStart, Actor, InputFrame, Player } from '../sim/types';
-import { WEAPONS } from '../../data/weapons';
+import { WEAPONS, type DiapasonDef } from '../../data/weapons';
 import { T } from '../tuning';
 import { swingHits } from '../sim/combat';
 import { maybeBurst, sign, takeEmpower, type WeaponImpl } from './common';
 
-const def = WEAPONS.diapason;
-const LAST = def.combo.length - 1;
+let def: DiapasonDef = WEAPONS.diapason;
+/** Parametri dell'arma della run (Arrangiamento compreso): si aggiornano a ogni chiamata. */
+const use = (w: World): void => {
+  def = w.weapon as DiapasonDef;
+};
 
 function chainReady(a: Actor): boolean {
   const ws = a.ws;
@@ -17,7 +20,8 @@ function chainReady(a: Actor): boolean {
 
 /** Diapason: combo a tre colpi in mischia; lo speciale è una parata, più ampia se premuta a tempo. */
 export const diapason: WeaponImpl = {
-  control(_w: World, p: Player, inp: InputFrame): ActionStart | null {
+  control(w: World, p: Player, inp: InputFrame): ActionStart | null {
+    use(w);
     const ws = p.ws;
     if (p.bufSpecial > 0 && ws.cd <= 0 && !(ws.act === 'swing' && ws.phase <= 2)) {
       p.bufSpecial = 0;
@@ -31,6 +35,7 @@ export const diapason: WeaponImpl = {
   },
 
   start(w: World, a: Actor, s: ActionStart): void {
+    use(w);
     const ws = a.ws;
     if (s.kind === 'parry') {
       if (a.src >= 0) return;
@@ -59,10 +64,11 @@ export const diapason: WeaponImpl = {
       w.player.vy += s.dy * sw.lunge;
     }
     if (Math.abs(s.dx) > 0.15) a.face = sign(s.dx);
-    w.emit({ type: 'swing', x: a.x, y: a.y, dx: s.dx, dy: s.dy, combo: idx, voice: a.src, range: sw.range * w.stats.weaponRange, arc: sw.arc, heavy: idx === LAST });
+    w.emit({ type: 'swing', x: a.x, y: a.y, dx: s.dx, dy: s.dy, combo: idx, voice: a.src, range: sw.range * w.stats.weaponRange, arc: sw.arc, heavy: idx === (def.combo.length - 1) });
   },
 
   tick(w: World, a: Actor): void {
+    use(w);
     const ws = a.ws;
     if (ws.parry > 0) ws.parry--;
     if (ws.cd > 0) ws.cd--;
@@ -77,7 +83,7 @@ export const diapason: WeaponImpl = {
     } else if (t < sw.windup + sw.active) {
       ws.phase = 2;
       const range = sw.range * w.stats.weaponRange;
-      const hits = swingHits(w, a.x, a.y, ws.dx, ws.dy, { ...sw, range }, ws.hitSet, a.src, ws.idx, ws.idx === LAST, ws.mult);
+      const hits = swingHits(w, a.x, a.y, ws.dx, ws.dy, { ...sw, range }, ws.hitSet, a.src, ws.idx, ws.idx === (def.combo.length - 1), ws.mult);
       if (hits > 0) maybeBurst(w, a, a.x + ws.dx * 18, a.y + ws.dy * 18);
     } else {
       ws.phase = 3;
@@ -91,11 +97,13 @@ export const diapason: WeaponImpl = {
     ws.t++;
   },
 
-  moveMult(_w: World, a: Actor): number {
+  moveMult(w: World, a: Actor): number {
+    use(w);
     return a.ws.act === 'swing' ? T.attackMoveMult : 1;
   },
 
-  cancel(_w: World, a: Actor): void {
+  cancel(w: World, a: Actor): void {
+    use(w);
     a.ws.act = null;
     a.ws.phase = 0;
     a.ws.comboTimer = T.comboResetTicks;

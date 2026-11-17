@@ -1,12 +1,16 @@
 import type { World } from '../sim/world';
 import type { ActionStart, Actor, InputFrame, Player } from '../sim/types';
 import { ARENA } from '../sim/types';
-import { WEAPONS } from '../../data/weapons';
+import { WEAPONS, type CampaneDef } from '../../data/weapons';
 import { clamp } from '../../engine/math';
 import { collideArena, hitEnemy } from '../sim/combat';
 import { maybeBurst, takeEmpower, type WeaponImpl } from './common';
 
-const def = WEAPONS.campane;
+let def: CampaneDef = WEAPONS.campane;
+/** Parametri dell'arma della run (Arrangiamento compreso): si aggiornano a ogni chiamata. */
+const use = (w: World): void => {
+  def = w.weapon as CampaneDef;
+};
 
 /** Fa suonare tutte le campane e un piccolo anello attorno all'attore. */
 function ring(w: World, a: Actor): void {
@@ -38,7 +42,8 @@ function ring(w: World, a: Actor): void {
 
 /** Campane: lo speciale posa una campana dove miri; l'attacco le percuote tutte. Le Voci le ri-percuotono. */
 export const campane: WeaponImpl = {
-  control(_w: World, p: Player, inp: InputFrame): ActionStart | null {
+  control(w: World, p: Player, inp: InputFrame): ActionStart | null {
+    use(w);
     const ws = p.ws;
     if (p.bufSpecial > 0 && ws.cd <= 0) {
       p.bufSpecial = 0;
@@ -52,6 +57,7 @@ export const campane: WeaponImpl = {
   },
 
   start(w: World, a: Actor, s: ActionStart): void {
+    use(w);
     const ws = a.ws;
     if (s.kind === 'place') {
       // Solo il giocatore posa campane: le Voci si limitano a farle suonare.
@@ -78,6 +84,7 @@ export const campane: WeaponImpl = {
   },
 
   tick(w: World, a: Actor): void {
+    use(w);
     const ws = a.ws;
     if (ws.cd > 0) ws.cd--;
     if (ws.act !== 'strike') return;
@@ -90,11 +97,13 @@ export const campane: WeaponImpl = {
     }
   },
 
-  moveMult(_w: World, a: Actor): number {
+  moveMult(w: World, a: Actor): number {
+    use(w);
     return a.ws.act === 'strike' ? def.moveMult : 1;
   },
 
-  cancel(_w: World, a: Actor): void {
+  cancel(w: World, a: Actor): void {
+    use(w);
     a.ws.act = null;
     a.ws.phase = 0;
   },

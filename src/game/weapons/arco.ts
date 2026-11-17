@@ -1,15 +1,20 @@
 import type { World } from '../sim/world';
 import type { ActionStart, Actor, InputFrame, Player } from '../sim/types';
-import { WEAPONS } from '../../data/weapons';
+import { WEAPONS, type ArcoDef } from '../../data/weapons';
 import { clamp, lerp } from '../../engine/math';
 import { addShot, hitEnemy } from '../sim/combat';
 import { sign, takeEmpower, type WeaponImpl } from './common';
 
-const def = WEAPONS.arco;
+let def: ArcoDef = WEAPONS.arco;
+/** Parametri dell'arma della run (Arrangiamento compreso): si aggiornano a ogni chiamata. */
+const use = (w: World): void => {
+  def = w.weapon as ArcoDef;
+};
 
 /** Arco: tieni premuto per caricare e rilascia per scoccare. Le note restano conficcate; lo speciale le fa detonare. */
 export const arco: WeaponImpl = {
   control(w: World, p: Player, inp: InputFrame): ActionStart | null {
+    use(w);
     const ws = p.ws;
     if (p.bufSpecial > 0 && ws.cd <= 0) {
       p.bufSpecial = 0;
@@ -37,6 +42,7 @@ export const arco: WeaponImpl = {
   },
 
   start(w: World, a: Actor, s: ActionStart): void {
+    use(w);
     const ws = a.ws;
     if (s.kind === 'shoot') {
       takeEmpower(w, a);
@@ -83,7 +89,8 @@ export const arco: WeaponImpl = {
     }
   },
 
-  tick(_w: World, a: Actor): void {
+  tick(w: World, a: Actor): void {
+    use(w);
     const ws = a.ws;
     if (ws.cd > 0) ws.cd--;
     if (ws.act === 'shoot') {
@@ -96,11 +103,13 @@ export const arco: WeaponImpl = {
     }
   },
 
-  moveMult(_w: World, a: Actor): number {
+  moveMult(w: World, a: Actor): number {
+    use(w);
     return a.ws.charging ? def.chargeMoveMult : 1;
   },
 
-  cancel(_w: World, a: Actor): void {
+  cancel(w: World, a: Actor): void {
+    use(w);
     a.ws.charging = false;
     a.ws.charge = 0;
     a.ws.act = null;

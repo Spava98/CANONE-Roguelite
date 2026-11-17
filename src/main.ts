@@ -18,6 +18,9 @@ import { applyRun, exportProfile, importProfile, loadProfile, newProfile, savePr
 import { markHeard, pickConversation } from './meta/dialogue';
 import { buyUnlock, grantDebut, shopList } from './meta/unlocks';
 import { HUB_NPCS } from './data/hub';
+import { CHARACTERS } from './data/characters';
+import { ARRANGEMENTS, ARRANGEMENT_BY_ID, baseArrangement } from './data/arrangements';
+import { WEAPONS } from './data/weapons';
 
 const STEP = 1 / 60;
 const MAX_STEPS_PER_FRAME = 5;
@@ -70,7 +73,7 @@ let fx = new Fx();
 type Mode = 'title' | 'setup' | 'hub' | 'talk' | 'organ' | 'play' | 'pause' | 'summary';
 let mode: Mode = 'title';
 /** Schermata del menu aperta. */
-type Screen = 'main' | 'options' | 'save';
+type Screen = 'main' | 'options' | 'save' | 'controls';
 let screen: Screen = 'main';
 let menuMessage = '';
 let resetArmed = false;
@@ -188,7 +191,66 @@ function openSetup(from: 'menu' | 'hub', seedText: string | null): void {
   setupFrom = from;
   typedSeed = seedText;
   mode = 'setup';
-  ui.showTitle(weaponId, (weapon) => startRun(typedSeed ?? '', weapon), typedSeed);
+  setupRow = 1;
+  setupChar = charUnlocked(profile.last.character) ? profile.last.character : 'corifea';
+  const arr = ARRANGEMENT_BY_ID[profile.last.arrangement];
+  setupArr = arr && arr.weapon === weaponId && arrUnlocked(arr.id) ? arr.id : baseArrangement(weaponId);
+  showSetup();
+}
+
+let setupRow = 1;
+let setupChar = 'corifea';
+let setupArr = '';
+
+const charUnlocked = (id: string): boolean => {
+  const c = CHARACTERS.find((x) => x.id === id);
+  return !!c && (!c.unlock || profile.unlocks.includes(c.unlock));
+};
+const arrUnlocked = (id: string): boolean => {
+  const a = ARRANGEMENT_BY_ID[id];
+  return !!a && (!a.unlock || profile.unlocks.includes(a.unlock));
+};
+const charName = (id: string) => t(id === 'corifea' ? 'char.corifea.name' : `unlock.char_${id}.name`);
+const charDesc = (id: string) => t(id === 'corifea' ? 'char.corifea.desc' : `unlock.char_${id}.desc`);
+const arrName = (id: string) => (ARRANGEMENT_BY_ID[id].unlock ? t(`unlock.arr_${id}.name`) : t('arr.base.name'));
+const arrDesc = (id: string) => (ARRANGEMENT_BY_ID[id].unlock ? t(`unlock.arr_${id}.desc`) : t(WEAPONS[ARRANGEMENT_BY_ID[id].weapon].descKey));
+
+/** Disegna il Leggio con le scelte correnti. */
+function showSetup(): void {
+  const wcol = WEAPONS[weaponId].color;
+  const chars = CHARACTERS.map((c) => ({ id: c.id, name: charName(c.id), color: c.tint ?? '#f1e6c0', locked: !charUnlocked(c.id) }));
+  const weapons = WEAPON_IDS.map((id) => ({ id, name: t(WEAPONS[id].nameKey), color: WEAPONS[id].color, locked: false }));
+  const arrs = ARRANGEMENTS.filter((a) => a.weapon === weaponId).map((a) => ({ id: a.id, name: arrName(a.id), color: wcol, locked: !arrUnlocked(a.id) }));
+  const desc = setupRow === 0 ? charDesc(setupChar) : setupRow === 1 ? t(WEAPONS[weaponId].descKey) : arrDesc(setupArr);
+  const descColor = setupRow === 0 ? CHARACTERS.find((c) => c.id === setupChar)?.tint ?? '#f1e6c0' : wcol;
+  ui.showSetup(
+    { row: setupRow, seed: typedSeed, characters: chars, character: setupChar, weapons, weapon: weaponId, arrangements: arrs, arrangement: setupArr, desc, descColor },
+    (row, id) => {
+      setupRow = row;
+      pickSetup(row, id);
+    },
+    () => startRun(typedSeed ?? '', weaponId),
+  );
+}
+
+function pickSetup(row: number, id: string): void {
+  if (row === 0 && charUnlocked(id)) setupChar = id;
+  else if (row === 1 && (WEAPON_IDS as string[]).includes(id)) {
+    weaponId = id as WeaponId;
+    const arr = ARRANGEMENT_BY_ID[profile.last.arrangement];
+    setupArr = arr && arr.weapon === weaponId && arrUnlocked(arr.id) ? arr.id : baseArrangement(weaponId);
+  } else if (row === 2 && arrUnlocked(id)) setupArr = id;
+  showSetup();
+}
+
+/** Sposta la scelta della riga attiva, saltando le voci bloccate. */
+function stepSetup(dir: number): void {
+  const list: string[] = setupRow === 0
+    ? CHARACTERS.filter((c) => charUnlocked(c.id)).map((c) => c.id)
+    : setupRow === 1 ? [...WEAPON_IDS] : ARRANGEMENTS.filter((a) => a.weapon === weaponId && arrUnlocked(a.id)).map((a) => a.id);
+  const cur = setupRow === 0 ? setupChar : setupRow === 1 ? weaponId : setupArr;
+  const i = Math.max(0, list.indexOf(cur));
+  pickSetup(setupRow, list[(i + dir + list.length) % list.length]);
 }
 let outcome: 'victory' | 'dead' | 'abandon' = 'dead';
 let acc = 0;
@@ -218,7 +280,14 @@ function showScreen(select = 0): void {
       { id: 'seedrun', label: t('menu.seedrun') },
       { id: 'options', label: t('menu.options') },
       { id: 'save', label: t('menu.save') },
+      { id: 'controls', label: t('menu.controls') },
     ], onMenu, { info, message: menuMessage, select });
+  } else if (screen === 'controls') {
+    ui.showMenu([{ id: 'back', label: t('menu.back') }], onMenu, {
+      title: t('menu.controls'),
+      info: `${t('title.controls')}<br><br>${t('title.pad')}<br><br>${t('title.tools')}`,
+      select,
+    });
   } else if (screen === 'options') {
     const s = profile.settings;
     ui.showMenu([
@@ -275,12 +344,16 @@ function onMenu(id: string): void {
       openSetup('menu', id === 'seedrun' ? '' : null);
       return;
     }
-    if (id === 'options' || id === 'save') {
+    if (id === 'options' || id === 'save' || id === 'controls') {
       screen = id;
       resetArmed = false;
       showScreen();
       return;
     }
+  } else if (screen === 'controls') {
+    screen = 'main';
+    showScreen(5);
+    return;
   } else if (screen === 'options') {
     if (id === 'back') {
       screen = 'main';
@@ -354,8 +427,12 @@ function startRun(raw: string, weapon: WeaponId = weaponId): void {
   audio.setVolume(T.masterVolume);
   seed = sanitize(raw) || randomSeed();
   weaponId = weapon;
+  if (!charUnlocked(setupChar)) setupChar = 'corifea';
+  if (!ARRANGEMENT_BY_ID[setupArr] || ARRANGEMENT_BY_ID[setupArr].weapon !== weapon || !arrUnlocked(setupArr)) setupArr = baseArrangement(weapon);
+  profile.last.character = setupChar;
+  profile.last.arrangement = setupArr;
   saveWeapon(weapon);
-  world = new World(seed, { voices: voiceCount, weapon, unlocks: profile.unlocks });
+  world = new World(seed, { weapon, unlocks: profile.unlocks, character: setupChar, arrangement: setupArr });
   fx = new Fx();
   history.replaceState(null, '', `?arma=${weapon}`);
   input.clearEdges();
@@ -395,7 +472,7 @@ function pick(i: number): void {
 function refreshOverlay(): void {
   if (mode === 'title') showScreen(ui.selected);
   else if (mode === 'talk') showTalkLine();
-  else if (mode === 'setup') ui.showTitle(weaponId, (weapon) => startRun(typedSeed ?? '', weapon), typedSeed);
+  else if (mode === 'setup') showSetup();
   else if (mode === 'pause') ui.showPause(world);
   else if (mode === 'summary') ui.showSummary(world, outcome, lastEchi, profile.echi, lastUnlock);
   else if (mode === 'organ') showOrgan(ui.selected);
@@ -486,20 +563,25 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (mode === 'setup') {
-    const i = WEAPON_IDS.indexOf(ui.weapon);
-    if (e.code === 'Enter') startRun(typedSeed ?? '', ui.weapon);
+    if (e.code === 'Enter') startRun(typedSeed ?? '', weaponId);
     else if (e.code === 'Escape') backFromSetup();
-    else if (e.code === 'ArrowLeft') ui.selectWeapon(WEAPON_IDS[(i + 3) % 4]);
-    else if (e.code === 'ArrowRight') ui.selectWeapon(WEAPON_IDS[(i + 1) % 4]);
-    else if (typedSeed === null) {
+    else if (e.code === 'ArrowLeft') stepSetup(-1);
+    else if (e.code === 'ArrowRight') stepSetup(1);
+    else if (e.code === 'ArrowUp') {
+      setupRow = (setupRow + 2) % 3;
+      showSetup();
+    } else if (e.code === 'ArrowDown') {
+      setupRow = (setupRow + 1) % 3;
+      showSetup();
+    } else if (typedSeed === null) {
       const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
-      if (n >= 0) ui.selectWeapon(WEAPON_IDS[n]);
+      if (n >= 0) pickSetup(1, WEAPON_IDS[n]);
     } else if (e.code === 'Backspace') {
       typedSeed = typedSeed.slice(0, -1);
-      ui.setSeedText(typedSeed);
+      showSetup();
     } else if (/^[a-zA-Z0-9]$/.test(e.key) && typedSeed.length < 16) {
       typedSeed += e.key.toUpperCase();
-      ui.setSeedText(typedSeed);
+      showSetup();
     }
     e.preventDefault();
     return;
@@ -576,10 +658,13 @@ function handlePad(): void {
   } else if (mode === 'hub') {
     if (has(PAD.START)) showTitle();
   } else if (mode === 'setup') {
-    const i = WEAPON_IDS.indexOf(ui.weapon);
-    if (has(PAD.LEFT)) ui.selectWeapon(WEAPON_IDS[(i + 3) % 4]);
-    if (has(PAD.RIGHT)) ui.selectWeapon(WEAPON_IDS[(i + 1) % 4]);
-    if (has(PAD.A) || has(PAD.START)) startRun(typedSeed ?? '', ui.weapon);
+    if (has(PAD.LEFT)) stepSetup(-1);
+    if (has(PAD.RIGHT)) stepSetup(1);
+    if (has(PAD.UP) || has(PAD.DOWN)) {
+      setupRow = (setupRow + (has(PAD.UP) ? 2 : 1)) % 3;
+      showSetup();
+    }
+    if (has(PAD.A) || has(PAD.START)) startRun(typedSeed ?? '', weaponId);
     if (has(PAD.B)) backFromSetup();
   } else if (mode === 'pause') {
     if (has(PAD.START) || has(PAD.B)) setPaused(false);

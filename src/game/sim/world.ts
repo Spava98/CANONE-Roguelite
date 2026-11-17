@@ -1,9 +1,12 @@
+import { CHARACTER_BY_ID, type CharacterDef } from '../../data/characters';
+import { ARRANGEMENT_BY_ID, arrangedWeapon, baseArrangement } from '../../data/arrangements';
+import type { StatMod } from '../effects/types';
 import { allUnlocked, metaConfig, type MetaConfig } from '../../meta/unlocks';
 import { HUB_NPCS, HUB_PORTAL, HUB_SPAWN } from '../../data/hub';
 import type { RunResult } from '../../meta/profile';
-import { Rng, makeStreams, type RngStreams } from '../../engine/rng';
+import { Rng, hashString, makeStreams, type RngStreams } from '../../engine/rng';
 import { ENEMIES } from '../../data/enemies';
-import { WEAPONS, type WeaponDef, type WeaponId } from '../../data/weapons';
+import { type WeaponDef, type WeaponId } from '../../data/weapons';
 import { BOSSES } from '../../data/bosses';
 import { BIOMES, DEPTH_PER_BIOME, type BiomeDef } from '../../data/biomes';
 import { ECONOMY } from '../../data/economy';
@@ -53,6 +56,8 @@ export interface WorldOptions {
   character?: string;
   /** Sblocchi del profilo (senza: tutto sbloccato, per test e simulazioni). */
   unlocks?: readonly string[];
+  /** Arrangiamento dello Strumento (senza: versione di base). */
+  arrangement?: string;
 }
 
 /**
@@ -162,6 +167,14 @@ export class World {
   character = 'corifea';
   /** Cosa comportano gli sblocchi del profilo: pool di oggetti, potere permanente, Note iniziali. */
   meta: MetaConfig = allUnlocked();
+  /** Personaggio e Arrangiamento della run. */
+  charDef: CharacterDef = CHARACTER_BY_ID.corifea;
+  arrangement = '';
+  /** Modificatori e regole sempre attivi: potere permanente, personaggio, Arrangiamento. */
+  baseMods: StatMod[] = [];
+  baseFlags: Flag[] = [];
+  /** La Muta: le Voci mirano da sole al nemico più vicino. */
+  voicesAim = false;
   /** Scoperte e fatti della run, per il profilo (codex, dialoghi, Echi). */
   seenEnemies = new Set<string>();
   seenEvents = new Set<string>();
@@ -176,17 +189,23 @@ export class World {
   constructor(seed: string, opts: WorldOptions = {}) {
     this.seed = seed;
     this.mode = opts.mode ?? 'run';
-    this.weapon = WEAPONS[opts.weapon ?? 'diapason'];
+    const weaponId = opts.weapon ?? 'diapason';
+    this.weapon = arrangedWeapon(weaponId, opts.arrangement);
+    this.arrangement = opts.arrangement && ARRANGEMENT_BY_ID[opts.arrangement]?.weapon === weaponId ? opts.arrangement : baseArrangement(weaponId);
     this.rng = makeStreams(seed);
     this.character = opts.character ?? 'corifea';
     if (opts.unlocks) this.meta = metaConfig(opts.unlocks);
+    this.charDef = CHARACTER_BY_ID[this.character] ?? CHARACTER_BY_ID.corifea;
+    this.baseMods = [...this.meta.mods, ...(this.charDef.mods ?? [])];
+    this.baseFlags = [...(ARRANGEMENT_BY_ID[this.arrangement]?.flags ?? []), ...(this.charDef.flags ?? [])];
+    this.voicesAim = !!this.charDef.voicesAim;
     this.biomeIndex = Math.max(0, Math.min(BIOMES.length - 1, opts.biome ?? 0));
     this.map = generateMap(seed, BIOMES[this.biomeIndex]);
-    this.baseVoices = opts.voices ?? 1;
+    this.baseVoices = opts.voices ?? this.charDef.voices;
     this.stats = computeStats([], this.baseVoices);
     this.player.maxHp = this.player.hp = this.stats.maxHp;
     this.setVoiceCount(this.stats.voices);
-    if (this.meta.mods.length > 0) {
+    if (this.baseMods.length > 0 || this.baseFlags.length > 0) {
       rebuildSources(this);
       this.player.hp = this.player.maxHp;
     }
@@ -195,6 +214,12 @@ export class World {
     this.roomRng = new Rng(this.node.seed);
     this.lootRng = new Rng((this.node.seed ^ 0x5bd1e995) >>> 0);
     if (this.mode === 'run') {
+      // L'Organista parte con un dono dell'Organo e una Partitura (da uno stream proprio: non sposta il bottino).
+      if (this.charDef.startTimbro) {
+        const first = boonOptions(this, this.charDef.startTimbro, new Rng(hashString(`${seed}::personaggio`)))[0];
+        if (first) applyBoon(this, first);
+      }
+      if (this.charDef.startPartitura) this.setPartitura(pickPartitura(this));
       this.enterNode(this.node);
     } else if (this.mode === 'hub') {
       // Il Sagrato: niente nemici, i personaggi sono ostacoli con cui parlare.
@@ -578,6 +603,11 @@ export class World {
         break;
     }
     this.offerLog.push(`room:${this.biome.id}:${node.id}:${node.kind}:${node.reward}`);
+    // Il Campanaro apre ogni stanza di combattimento con un rintocco che ferisce solo i nemici.
+    const toll = this.charDef.roomToll;
+    if (toll && (node.kind === 'start' || node.kind === 'combat' || node.kind === 'miniboss' || node.kind === 'boss')) {
+      addToll(this, p.x, p.y, Math.round(toll * (1 + 0.1 * this.depth)), undefined, true);
+    }
     this.emit({ type: 'roomEnter', node: node.id, layer: node.layer, kind: node.kind });
     // Porta maledetta: una Dissonanza all'ingresso, in cambio di una ricompensa doppia.
     if (node.cursed) {
@@ -1087,7 +1117,7 @@ export class World {
             amount: pr.damage, src: pr.src, dx: pr.vx / m, dy: pr.vy / m, knock: direct ? 90 : 120, hitstop: direct ? 2 : 1,
             heavy: pr.pierce > 0, combo: 0, kind: pr.kind, depth: direct ? 0 : 1,
           });
-          if (pr.stick && !e.dead) e.stuck = Math.min(this.weapon.id === 'arco' ? WEAPONS.arco.stuckMax : 12, e.stuck + 1);
+          if (pr.stick && !e.dead) e.stuck = Math.min(this.weapon.id === 'arco' ? this.weapon.stuckMax : 12, e.stuck + 1);
           if (pr.burst) {
             pr.burst = false;
             runEffects(this, [{ do: 'explode', radius: 34, damage: 18 }], { x: e.x, y: e.y, target: null, src: pr.src, depth: 0 }, 1);

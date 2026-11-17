@@ -572,3 +572,12 @@ Object.assign(SPRITES, {
   },
   npc_eco: variant('corifea', '#bfe8ff', 0.7),
 } satisfies Record<string, SpriteDef>);
+
+// Personaggi giocabili: la Corifea con i colori di ciascuno.
+Object.assign(SPRITES, {
+  char_solista: variant('corifea', '#ff8a7a', 0.5),
+  char_gemella: variant('corifea', '#c4a6ff', 0.5),
+  char_organista: variant('corifea', '#fff27a', 0.45),
+  char_campanaro: variant('corifea', '#e8c890', 0.55),
+  char_muta: variant('corifea', '#9be7ff', 0.5),
+} satisfies Record<string, SpriteDef>);

@@ -9,7 +9,7 @@ import { drawText, drawTextShadow } from '../engine/font';
 import { Rng, hashString } from '../engine/rng';
 import { TAU, clamp, lerp } from '../engine/math';
 import { SPRITES } from '../data/sprites';
-import { WEAPONS, type SwingDef } from '../data/weapons';
+import { type SwingDef, type DiapasonDef, type ArcoDef, type MetronomoDef } from '../data/weapons';
 import { TIMBRO_COLOR } from '../data/boons';
 import { BOSSES } from '../data/bosses';
 import { STATUSES, STATUS_IDS } from '../data/statuses';
@@ -1088,7 +1088,7 @@ export class GameView {
     switch (w.weapon.id) {
       case 'diapason': {
         if (ws.act === 'swing') {
-          const s = WEAPONS.diapason.combo[ws.idx];
+          const s = (w.weapon as DiapasonDef).combo[ws.idx];
           this.drawFork(c, x, hy, swingAngle(Math.atan2(ws.dy, ws.dx), ws.phase, ws.t, s, ws.idx), ws.phase === 2 ? '#ffffff' : color);
         } else {
           this.drawFork(c, x, hy, aimAng, color);
@@ -1102,7 +1102,7 @@ export class GameView {
         break;
       }
       case 'arco': {
-        const k = ws.charging ? clamp(ws.charge / WEAPONS.arco.chargeTicks, 0, 1) : 0;
+        const k = ws.charging ? clamp(ws.charge / (w.weapon as ArcoDef).chargeTicks, 0, 1) : 0;
         const cx = Math.cos(aimAng);
         const cy = Math.sin(aimAng);
         const bx = x + cx * 6;
@@ -1163,7 +1163,7 @@ export class GameView {
   /** Raggi del Metronomo, del giocatore e delle Voci. */
   private drawBeams(c: CanvasRenderingContext2D, w: World, alpha: number): void {
     if (w.weapon.id !== 'metronomo') return;
-    const range = WEAPONS.metronomo.range * w.stats.beamRange * w.stats.weaponRange;
+    const range = (w.weapon as MetronomoDef).range * w.stats.beamRange * w.stats.weaponRange;
     const actors: [Actor, number, number, string][] = [];
     const p = w.player;
     if (p.ws.beam) actors.push([p, lerp(p.px, p.x, alpha), lerp(p.py, p.y, alpha), '#6fd6ff']);
@@ -1360,7 +1360,8 @@ export class GameView {
         const bob = moving && p.state === 'free' ? Math.sin(w.tick * 0.45) * 0.06 : 0;
         const dash = p.state === 'dash';
         const charged = w.flags.has('fermata') && p.stillTicks >= T.beatTicks;
-        const img = charged && (w.tick >> 3) % 2 === 0 ? tinted(corifea, '#ffffff') : corifea.img;
+        const me = this.sprites[`char_${w.character}`] ?? corifea;
+        const img = charged && (w.tick >> 3) % 2 === 0 ? tinted(me, '#ffffff') : me.img;
         this.blit(c, img, x, y + 5, p.face, dash ? 1.3 : 1 - bob, dash ? 0.75 : 1 + bob);
         this.drawWeapon(c, w, p, x, y, p.nextMult > 1 ? '#ff9de0' : w.weapon.color, true);
       }
