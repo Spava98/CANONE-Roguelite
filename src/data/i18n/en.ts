@@ -1297,7 +1297,7 @@ export const en: Record<string, string> = {
   'tut.fiato.pad': 'Your Breath is full: <kbd>LB</kbd> plays your Score.',
   'tut.shop': 'A shop: walk up to an item and press <kbd>E</kbd> to buy it with Notes.',
   'tut.shop.pad': 'A shop: walk up to an item and press <kbd>Y</kbd> to buy it with Notes.',
-  'tut.event': 'An event: walk up to the altar to choose. Every choice has a price.',
+  'tut.event': 'An event: walk up to the scene to choose. Every choice has a price.',
   'tut.boss': 'A boss. Every attack is announced by a telegraph: watch, then dash.',
   'splash.tagline': 'A choir of one. Every move you make comes back, two beats later.',
   'splash.press': 'Press any key',

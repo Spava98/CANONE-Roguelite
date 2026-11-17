@@ -1300,7 +1300,7 @@ export const it: Record<string, string> = {
   'tut.fiato.pad': 'Il Fiato è pieno: <kbd>LB</kbd> suona la Partitura.',
   'tut.shop': 'Un negozio: avvicinati a un oggetto e premi <kbd>E</kbd> per comprarlo con le Note.',
   'tut.shop.pad': 'Un negozio: avvicinati a un oggetto e premi <kbd>Y</kbd> per comprarlo con le Note.',
-  'tut.event': 'Un evento: avvicinati all’altare per scegliere. Ogni scelta ha un prezzo.',
+  'tut.event': 'Un evento: avvicinati alla scena per scegliere. Ogni scelta ha un prezzo.',
   'tut.boss': 'Un boss. Ogni attacco si annuncia con un telegrafo: guarda, poi scatta.',
   'splash.tagline': 'Un coro di una persona sola. Ogni tua mossa torna, due battute dopo.',
   'splash.press': 'Premi un tasto',

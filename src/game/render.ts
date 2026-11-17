@@ -1,5 +1,6 @@
 import { HUB_NPCS, HUB_PORTAL, HUB_SPAWN } from '../data/hub';
 import { npcFrame } from './npcArt';
+import { eventFrame } from './eventArt';
 import { categoryIcon, itemIcon } from './itemIcons';
 import type { ItemCategory } from '../data/itemArt';
 import { ap } from './sim/boss';
@@ -978,7 +979,21 @@ export class GameView {
     for (const ped of w.pedestals) this.drawPedestal(c, w, ped, bob, key);
 
     const al = w.altar;
-    if (al) {
+    const scene = al && w.node.event ? eventFrame(w.node.event, Math.floor(w.tick / 8), al.used) : null;
+    if (al && scene) {
+      // Scena dell'evento al posto dell'altare: un alone tenue finché la scelta è da fare.
+      const x = Math.round(al.x);
+      const y = Math.round(al.y);
+      if (!al.used) {
+        c.globalCompositeOperation = 'lighter';
+        c.globalAlpha = 0.25 + 0.15 * Math.sin(w.tick * 0.08);
+        c.drawImage(this.glowSoft, x - 20, y - 30);
+        c.globalAlpha = 1;
+        c.globalCompositeOperation = 'source-over';
+      }
+      c.drawImage(scene, x - Math.floor(scene.width / 2), y + 10 - scene.height);
+      if (!al.used && Math.hypot(p.x - al.x, p.y - al.y) < 22) this.drawPrompt(c, key, x, y - scene.height + 4 + bob);
+    } else if (al) {
       const x = Math.round(al.x);
       const y = Math.round(al.y);
       c.fillStyle = '#080a14';

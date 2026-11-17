@@ -133,3 +133,11 @@ describe('personaggi del Sagrato', () => {
     for (const n of HUB_NPCS) if (n.id !== 'eco') expect(hasNpcArt(n.sprite), n.id).toBe(true);
   });
 });
+
+describe('scene degli eventi', () => {
+  it('ogni evento ha la sua scena animata', async () => {
+    const { EVENTS } = await import('../src/data/events');
+    const { hasEventArt } = await import('../src/game/eventArt');
+    for (const e of EVENTS) expect(hasEventArt(e.id), e.id).toBe(true);
+  });
+});
