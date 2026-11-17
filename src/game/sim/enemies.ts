@@ -19,6 +19,7 @@ export function createEnemy(w: World, def: EnemyDef, x: number, y: number, depth
   const elite = eliteId ? ELITE_BY_ID[eliteId] ?? null : null;
   const eliteMul = elite ? ELITE_BASE_HP * elite.hpMul : 1;
   const hp = Math.max(1, Math.round(def.hp * (1 + DIFFICULTY.hpPerLayer * depth) * eliteMul * hpMul));
+  if (def.ai !== 'boss') w.seenEnemies.add(def.id);
   return {
     id: w.nextId++, def, x, y, px: x, py: y, vx: 0, vy: 0,
     hp, maxHp: hp, shield: 0, state: 'idle', t: 0, ax: 1, ay: 0,

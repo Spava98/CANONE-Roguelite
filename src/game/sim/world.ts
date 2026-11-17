@@ -1,3 +1,4 @@
+import type { RunResult } from '../../meta/profile';
 import { Rng, makeStreams, type RngStreams } from '../../engine/rng';
 import { ENEMIES } from '../../data/enemies';
 import { WEAPONS, type WeaponDef, type WeaponId } from '../../data/weapons';
@@ -46,6 +47,8 @@ export interface WorldOptions {
   weapon?: WeaponId;
   /** Bioma di partenza (debug e test). */
   biome?: number;
+  /** Personaggio scelto al Sagrato. */
+  character?: string;
 }
 
 /**
@@ -151,6 +154,16 @@ export class World {
   timbri = 0;
   chords = 0;
   roomsCleared = 0;
+  /** Personaggio della run. */
+  character = 'corifea';
+  /** Scoperte e fatti della run, per il profilo (codex, dialoghi, Echi). */
+  seenEnemies = new Set<string>();
+  seenEvents = new Set<string>();
+  boonsTaken = new Set<string>();
+  bossesKilled: string[] = [];
+  minibossesKilled: string[] = [];
+  /** Ultimo nemico o boss che ti ha ferito: alla morte, chi ti ha ucciso. */
+  lastDamageBy: string | null = null;
   /** Registro delle offerte (stanze, ricompense, negozi, doni): serve ai test di riproducibilità. */
   offerLog: string[] = [];
 
@@ -159,6 +172,7 @@ export class World {
     this.mode = opts.mode ?? 'run';
     this.weapon = WEAPONS[opts.weapon ?? 'diapason'];
     this.rng = makeStreams(seed);
+    this.character = opts.character ?? 'corifea';
     this.biomeIndex = Math.max(0, Math.min(BIOMES.length - 1, opts.biome ?? 0));
     this.map = generateMap(seed, BIOMES[this.biomeIndex]);
     this.baseVoices = opts.voices ?? 1;
@@ -206,6 +220,18 @@ export class World {
   /** Stanza in stallo: 20 secondi dopo l'ultima ondata. I nemici smettono di fuggire e i tuoi colpi fanno sempre danno. */
   get roomTired(): boolean {
     return this.mode === 'run' && !this.cleared && this.roomWaves.length > 0 && this.roomWaveIdx >= this.roomWaves.length && this.roomWaveTimer > 1200;
+  }
+
+  /** Esito della run per il profilo. */
+  runResult(outcome: 'victory' | 'dead' | 'abandon'): RunResult {
+    return {
+      seed: this.seed, weapon: this.weapon.id, character: this.character, outcome,
+      biomeIndex: this.biomeIndex, biomeIds: BIOMES.slice(0, this.biomeIndex + 1).map((b) => b.id),
+      roomsCleared: this.roomsCleared, ticks: this.tick, kills: this.kills,
+      bosses: this.bossesKilled.slice(), minibosses: this.minibossesKilled.slice(),
+      killedBy: outcome === 'dead' ? this.lastDamageBy : null,
+      enemies: [...this.seenEnemies], relics: this.relics.slice(), boons: [...this.boonsTaken], events: [...this.seenEvents],
+    };
   }
 
   get biome(): BiomeDef {
@@ -507,6 +533,7 @@ export class World {
         }
         break;
       case 'event':
+        if (node.event) this.seenEvents.add(node.event);
         this.event = EVENT_BY_ID[node.event ?? ''] ?? null;
         this.altar = { x: this.rewardPos.x, y: this.rewardPos.y, used: false };
         this.cleared = true;
@@ -909,6 +936,7 @@ export class World {
     clearHazards(this);
     clearWaves(this);
     // Mini-boss: la stanza si chiude come le altre (ricompensa compresa) al prossimo aggiornamento.
+    if (boss.boss) (BOSSES[boss.boss.id].mini ? this.minibossesKilled : this.bossesKilled).push(boss.boss.id);
     if (boss.boss && BOSSES[boss.boss.id].mini) return;
     // Il boss di un bioma lascia una reliquia unica.
     if (!this.biome.final) {

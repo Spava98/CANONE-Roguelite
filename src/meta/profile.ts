@@ -1,0 +1,259 @@
+import { hashString } from '../engine/rng';
+
+/**
+ * Profilo del giocatore: tutto ciò che sopravvive tra una run e l'altra.
+ * Schema versionato: ogni salvataggio passa dalle migrazioni fino alla versione corrente,
+ * quindi un profilo vecchio si carica sempre. Puro (niente DOM) salvo `loadProfile`/`saveProfile`.
+ */
+
+export const PROFILE_VERSION = 2;
+const STORAGE_KEY = 'canone.profile';
+const LEGACY_WEAPON_KEY = 'canone.arma';
+const EXPORT_PREFIX = 'CANONE';
+
+export interface RunRecord {
+  seed: string;
+  weapon: string;
+  character: string;
+  outcome: 'victory' | 'dead' | 'abandon';
+  biome: number;
+  rooms: number;
+  ticks: number;
+  echi: number;
+  killedBy: string | null;
+}
+
+export interface Seen {
+  enemies: string[];
+  bosses: string[];
+  relics: string[];
+  boons: string[];
+  events: string[];
+  biomes: string[];
+  lore: string[];
+}
+
+export interface Settings {
+  lang: 'it' | 'en';
+  volume: number;
+  muted: boolean;
+  /** Intensità dello scuotimento dello schermo (0–1). */
+  shake: number;
+}
+
+export interface Profile {
+  version: number;
+  created: number;
+  /** Echi Perduti: la valuta del Sagrato. */
+  echi: number;
+  echiTotal: number;
+  runs: number;
+  wins: number;
+  deaths: number;
+  bestBiome: number;
+  bestWinTicks: number | null;
+  unlocks: string[];
+  /** Gradino raggiunto nella scala dei debutti (uno sblocco garantito per run). */
+  debut: number;
+  seen: Seen;
+  /** Chi ti ha ucciso, quante volte (id del nemico o del boss). */
+  killedBy: Record<string, number>;
+  bossKills: Record<string, number>;
+  weaponRuns: Record<string, number>;
+  characterRuns: Record<string, number>;
+  dialogue: { seen: string[]; flags: string[] };
+  settings: Settings;
+  last: { character: string; weapon: string; arrangement: string };
+  history: RunRecord[];
+}
+
+const emptySeen = (): Seen => ({ enemies: [], bosses: [], relics: [], boons: [], events: [], biomes: [], lore: [] });
+
+export function newProfile(now = 0): Profile {
+  return {
+    version: PROFILE_VERSION, created: now, echi: 0, echiTotal: 0, runs: 0, wins: 0, deaths: 0, bestBiome: 0, bestWinTicks: null,
+    unlocks: [], debut: 0, seen: emptySeen(), killedBy: {}, bossKills: {}, weaponRuns: {}, characterRuns: {},
+    dialogue: { seen: [], flags: [] }, settings: { lang: 'it', volume: 0.7, muted: false, shake: 1 },
+    last: { character: 'corifea', weapon: 'diapason', arrangement: '' }, history: [],
+  };
+}
+
+type Raw = Record<string, unknown>;
+
+/**
+ * Migrazioni: la i-esima porta un profilo dalla versione i alla i+1.
+ * v0 → v1: il "profilo" era solo lo Strumento salvato a parte (M3).
+ * v1 → v2: aggiunti storia delle run, uccisori e boss sconfitti.
+ */
+const MIGRATIONS: ((p: Raw) => Raw)[] = [
+  (p) => {
+    const base = newProfile() as unknown as Raw;
+    const weapon = typeof p.weapon === 'string' ? p.weapon : 'diapason';
+    const v1: Raw = { ...base, version: 1, last: { character: 'corifea', weapon, arrangement: '' } };
+    delete v1.history;
+    delete v1.killedBy;
+    delete v1.bossKills;
+    return v1;
+  },
+  (p) => ({ ...p, version: 2, history: Array.isArray(p.history) ? p.history : [], killedBy: p.killedBy ?? {}, bossKills: p.bossKills ?? {} }),
+];
+
+/** Porta un oggetto qualsiasi alla versione corrente e completa i campi mancanti. */
+export function migrate(raw: unknown): Profile {
+  let p: Raw = raw && typeof raw === 'object' ? { ...(raw as Raw) } : {};
+  let v = typeof p.version === 'number' ? p.version : 0;
+  if (v > PROFILE_VERSION) throw new Error(`profilo di una versione futura (${v})`);
+  while (v < PROFILE_VERSION) {
+    p = MIGRATIONS[v](p);
+    v++;
+  }
+  const d = newProfile();
+  const out = { ...d, ...p } as Profile;
+  out.seen = { ...emptySeen(), ...(p.seen as Partial<Seen> | undefined) };
+  out.settings = { ...d.settings, ...(p.settings as Partial<Settings> | undefined) };
+  out.last = { ...d.last, ...(p.last as Partial<Profile['last']> | undefined) };
+  out.dialogue = { ...d.dialogue, ...(p.dialogue as Partial<Profile['dialogue']> | undefined) };
+  for (const k of ['echi', 'echiTotal', 'runs', 'wins', 'deaths', 'bestBiome', 'debut'] as const) {
+    if (typeof out[k] !== 'number' || !Number.isFinite(out[k]) || out[k] < 0) out[k] = 0;
+  }
+  if (!Array.isArray(out.unlocks)) out.unlocks = [];
+  out.version = PROFILE_VERSION;
+  return out;
+}
+
+/** Esito di una run, raccolto dal mondo alla fine. */
+export interface RunResult {
+  seed: string;
+  weapon: string;
+  character: string;
+  outcome: 'victory' | 'dead' | 'abandon';
+  biomeIndex: number;
+  biomeIds: string[];
+  roomsCleared: number;
+  ticks: number;
+  kills: number;
+  bosses: string[];
+  minibosses: string[];
+  killedBy: string | null;
+  enemies: string[];
+  relics: string[];
+  boons: string[];
+  events: string[];
+}
+
+/** Echi Perduti guadagnati: stanze, mini-boss, boss, biomi raggiunti e vittoria. Abbandonare dimezza. */
+export function echiFor(r: RunResult): number {
+  let e = r.roomsCleared * 2 + r.minibosses.length * 6 + r.bosses.length * 15 + r.biomeIndex * 5;
+  if (r.outcome === 'victory') e += 50;
+  if (r.outcome === 'abandon') e = Math.floor(e / 2);
+  return Math.max(1, e);
+}
+
+const addAll = (list: string[], items: Iterable<string>): string[] => {
+  const s = new Set(list);
+  for (const i of items) s.add(i);
+  return [...s];
+};
+
+/** Applica l'esito di una run al profilo (nuovo oggetto; il vecchio resta intatto). */
+export function applyRun(p: Profile, r: RunResult): { profile: Profile; echi: number } {
+  const echi = echiFor(r);
+  const q: Profile = structuredClone(p);
+  q.runs++;
+  if (r.outcome === 'victory') {
+    q.wins++;
+    q.bestWinTicks = q.bestWinTicks === null ? r.ticks : Math.min(q.bestWinTicks, r.ticks);
+  } else if (r.outcome === 'dead') {
+    q.deaths++;
+  }
+  q.echi += echi;
+  q.echiTotal += echi;
+  q.bestBiome = Math.max(q.bestBiome, r.biomeIndex);
+  if (r.killedBy) q.killedBy[r.killedBy] = (q.killedBy[r.killedBy] ?? 0) + 1;
+  for (const b of r.bosses) q.bossKills[b] = (q.bossKills[b] ?? 0) + 1;
+  q.weaponRuns[r.weapon] = (q.weaponRuns[r.weapon] ?? 0) + 1;
+  q.characterRuns[r.character] = (q.characterRuns[r.character] ?? 0) + 1;
+  q.seen.enemies = addAll(q.seen.enemies, r.enemies);
+  q.seen.bosses = addAll(q.seen.bosses, [...r.bosses, ...r.minibosses]);
+  q.seen.relics = addAll(q.seen.relics, r.relics);
+  q.seen.boons = addAll(q.seen.boons, r.boons);
+  q.seen.events = addAll(q.seen.events, r.events);
+  q.seen.biomes = addAll(q.seen.biomes, r.biomeIds);
+  q.last.weapon = r.weapon;
+  q.last.character = r.character;
+  q.history = [
+    { seed: r.seed, weapon: r.weapon, character: r.character, outcome: r.outcome, biome: r.biomeIndex, rooms: r.roomsCleared, ticks: r.ticks, echi, killedBy: r.killedBy },
+    ...q.history,
+  ].slice(0, 20);
+  return { profile: q, echi };
+}
+
+// ---------------- Esportazione ----------------
+
+function toBase64(s: string): string {
+  const bytes = new TextEncoder().encode(s);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+function fromBase64(s: string): string {
+  const bin = atob(s);
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+/** Stringa portabile: prefisso, versione, dati in base64 e impronta per accorgersi di copie rovinate. */
+export function exportProfile(p: Profile): string {
+  const body = toBase64(JSON.stringify(p));
+  const check = (hashString(body) >>> 0).toString(36).toUpperCase();
+  return `${EXPORT_PREFIX}${p.version}.${body}.${check}`;
+}
+
+export function importProfile(text: string): Profile {
+  const s = text.trim().replace(/\s+/g, '');
+  const m = /^CANONE(\d+)\.([A-Za-z0-9+/=]+)\.([0-9A-Z]+)$/.exec(s);
+  if (!m) throw new Error('formato non riconosciuto');
+  const check = (hashString(m[2]) >>> 0).toString(36).toUpperCase();
+  if (check !== m[3]) throw new Error('stringa rovinata (impronta diversa)');
+  return migrate(JSON.parse(fromBase64(m[2])));
+}
+
+// ---------------- Archiviazione nel browser ----------------
+
+export interface StorageLike {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+}
+
+function storage(): StorageLike | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Carica il profilo; senza salvataggio ne crea uno nuovo, ereditando lo Strumento salvato da M3. */
+export function loadProfile(st: StorageLike | null = storage(), now = Date.now()): Profile {
+  try {
+    const raw = st?.getItem(STORAGE_KEY);
+    if (raw) return migrate(JSON.parse(raw));
+    const weapon = st?.getItem(LEGACY_WEAPON_KEY);
+    const p = migrate(weapon ? { weapon } : {});
+    p.created = now;
+    return p;
+  } catch {
+    return newProfile(now);
+  }
+}
+
+export function saveProfile(p: Profile, st: StorageLike | null = storage()): boolean {
+  try {
+    if (!st) return false;
+    st.setItem(STORAGE_KEY, JSON.stringify(p));
+    return true;
+  } catch {
+    return false;
+  }
+}

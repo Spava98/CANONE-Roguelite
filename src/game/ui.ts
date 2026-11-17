@@ -235,7 +235,7 @@ export class Ui {
     this.show(`<h2>${px(t('pause.title'), { color: '#f1e6c0', scale: 3 })}</h2>${this.buildList(w)}<p class="small">${px(t('pause.keys'), { color: '#aab1cf' })}</p>`, 'pause');
   }
 
-  showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon'): void {
+  showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon', echi = 0, totalEchi = 0): void {
     const title = outcome === 'victory' ? t('summary.victory') : outcome === 'dead' ? t('summary.dead') : t('summary.abandon');
     const stats = t('summary.stats', {
       room: w.node.layer + 1, rooms: w.totalRooms, time: formatTime(w.tick), kills: w.kills, chords: w.chords, notes: w.notes,
@@ -243,6 +243,7 @@ export class Ui {
     this.show(
       `<h1 class="${outcome === 'victory' ? 'gold' : ''}">${px(title, { color: outcome === 'victory' ? '#ffcf5c' : '#f1e6c0', scale: 4 })}</h1>
        <p>${px(stats, { color: '#c4cae6', max: 360, align: 'center' })}</p>
+       <p>${px(t('summary.echi', { n: echi, total: totalEchi }), { color: '#c4a6ff' })}</p>
        <p>${px(t('summary.seed', { seed: esc(w.seed) }), { color: '#aab1cf' })}</p>
        ${this.buildList(w)}
        <p class="cta">${px(t('summary.keys'), { color: '#f1e6c0' })}</p>`,

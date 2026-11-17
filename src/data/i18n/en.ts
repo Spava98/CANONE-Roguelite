@@ -26,6 +26,7 @@ export const en: Record<string, string> = {
   'summary.stats': 'Room {room} of {rooms} · {time} · {kills} enemies · {chords} Chords · {notes} Notes',
   'summary.seed': 'Seed <b>{seed}</b>',
   'summary.keys': '<kbd>R</kbd> same seed · <kbd>N</kbd> new seed · <kbd>C</kbd> copy seed · <kbd>T</kbd> title',
+  'summary.echi': 'Lost Echoes <b style="color:#e8d8ff">+{n}</b> · total {total}',
   'summary.copied': 'Seed copied to clipboard.',
 
   'toast.relic': 'Relic',

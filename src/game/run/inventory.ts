@@ -128,6 +128,7 @@ export function applyFusions(w: World): { into: string; from: [string, string] }
 }
 
 export function applyBoon(w: World, opt: BoonOption): void {
+  w.boonsTaken.add(opt.id);
   if (opt.replaces) w.boons = w.boons.filter((b) => b.id !== opt.replaces);
   const owned = w.boons.find((b) => b.id === opt.id);
   if (owned) {

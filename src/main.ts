@@ -14,6 +14,7 @@ import { Ui, relicText } from './game/ui';
 import { WEAPON_IDS, type WeaponId } from './data/weapons';
 import { createTuningPanel } from './tools/tuningPanel';
 import { botInput } from './tools/bot';
+import { applyRun, loadProfile, saveProfile } from './meta/profile';
 
 const STEP = 1 / 60;
 const MAX_STEPS_PER_FRAME = 5;
@@ -32,25 +33,24 @@ const params = new URLSearchParams(location.search);
 const isWeapon = (v: string | null): v is WeaponId => !!v && (WEAPON_IDS as string[]).includes(v);
 
 /** Lo Strumento scelto per ultimo è una comodità per chi gioca: se lo storage non c'è, si riparte dal Diapason. */
+/** Profilo salvato: impostazioni, progressi, ultimo Strumento usato. */
+let profile = loadProfile();
+setLang(profile.settings.lang);
+audio.setMuted(profile.settings.muted);
+
 function loadWeapon(): WeaponId {
   const fromUrl = params.get('arma');
   if (isWeapon(fromUrl)) return fromUrl;
-  try {
-    const saved = localStorage.getItem('canone.arma');
-    if (isWeapon(saved)) return saved;
-  } catch {
-    // storage non disponibile
-  }
-  return 'diapason';
+  return isWeapon(profile.last.weapon) ? profile.last.weapon : 'diapason';
 }
 
 function saveWeapon(id: WeaponId): void {
-  try {
-    localStorage.setItem('canone.arma', id);
-  } catch {
-    // storage non disponibile
-  }
+  profile.last.weapon = id;
+  saveProfile(profile);
 }
+
+/** Echi guadagnati nell'ultima run (per il riepilogo). */
+let lastEchi = 0;
 
 // Ogni run dal titolo ha un seed nuovo; il seed scelto a mano arriverà dal menu principale (M4).
 let seed = randomSeed();
@@ -94,7 +94,11 @@ function startRun(raw: string, weapon: WeaponId = weaponId): void {
 function endRun(o: 'victory' | 'dead' | 'abandon'): void {
   outcome = o;
   mode = 'summary';
-  ui.showSummary(world, o);
+  const r = applyRun(profile, world.runResult(o));
+  profile = r.profile;
+  lastEchi = r.echi;
+  saveProfile(profile);
+  ui.showSummary(world, o, lastEchi, profile.echi);
 }
 
 function setPaused(on: boolean): void {
@@ -116,7 +120,7 @@ function pick(i: number): void {
 function refreshOverlay(): void {
   if (mode === 'title') showTitle();
   else if (mode === 'pause') ui.showPause(world);
-  else if (mode === 'summary') ui.showSummary(world, outcome);
+  else if (mode === 'summary') ui.showSummary(world, outcome, lastEchi, profile.echi);
   else if (ui.view === 'choice') ui.showChoice(world, pick);
   else if (ui.view === 'event') ui.showEvent(world, pick);
 }
@@ -152,11 +156,15 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyL') {
     setLang(getLang() === 'it' ? 'en' : 'it');
+    profile.settings.lang = getLang();
+    saveProfile(profile);
     refreshOverlay();
     return;
   }
   if (e.code === 'KeyM') {
     audio.setMuted(!audio.muted);
+    profile.settings.muted = audio.muted;
+    saveProfile(profile);
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -288,6 +296,11 @@ requestAnimationFrame(frame);
   },
   tuning: T,
   start: startRun,
+  /** Chiude la run con un esito (verifiche del riepilogo e del salvataggio). */
+  end: endRun,
+  get profile() {
+    return profile;
+  },
   /** Avanza di n tick con il bot al comando e ridisegna: verifica senza dipendere dal frame rate. */
   advance(n: number) {
     if (mode !== 'play') startRun(seed, weaponId);

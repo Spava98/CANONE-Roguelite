@@ -29,6 +29,7 @@ export const it: Record<string, string> = {
   'summary.stats': 'Stanza {room} di {rooms} · {time} · {kills} nemici · {chords} Accordi · {notes} Note',
   'summary.seed': 'Seed <b>{seed}</b>',
   'summary.keys': '<kbd>R</kbd> stesso seed · <kbd>N</kbd> nuovo seed · <kbd>C</kbd> copia il seed · <kbd>T</kbd> titolo',
+  'summary.echi': 'Echi Perduti <b style="color:#e8d8ff">+{n}</b> · totale {total}',
   'summary.copied': 'Seed copiato negli appunti.',
 
   'toast.relic': 'Reliquia',

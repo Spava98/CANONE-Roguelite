@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import {
+  PROFILE_VERSION, applyRun, echiFor, exportProfile, importProfile, loadProfile, migrate, newProfile, saveProfile,
+  type StorageLike,
+} from '../src/meta/profile';
+import { World } from '../src/game/sim/world';
+import { NO_INPUT } from '../src/game/sim/types';
+import { createEnemy } from '../src/game/sim/enemies';
+import { ENEMIES } from '../src/data/enemies';
+
+function memoryStorage(): StorageLike & { data: Map<string, string> } {
+  const data = new Map<string, string>();
+  return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
+}
+
+describe('profilo e salvataggi', () => {
+  it('sopravvive a una ricarica: quello che salvo è quello che ricarico', () => {
+    const st = memoryStorage();
+    const p = newProfile(123);
+    p.echi = 42;
+    p.unlocks.push('arrangiamento_x');
+    p.settings.lang = 'en';
+    expect(saveProfile(p, st)).toBe(true);
+    const q = loadProfile(st, 999);
+    expect(q).toEqual(p);
+  });
+
+  it("al primo avvio eredita lo Strumento salvato da M3 e parte dall'ultima versione", () => {
+    const st = memoryStorage();
+    st.setItem('canone.arma', 'metronomo');
+    const p = loadProfile(st, 5);
+    expect(p.version).toBe(PROFILE_VERSION);
+    expect(p.last.weapon).toBe('metronomo');
+    expect(p.created).toBe(5);
+  });
+
+  it('migra un profilo della versione 1 completando i campi nuovi', () => {
+    const v1 = { version: 1, echi: 10, runs: 3, unlocks: ['a'], seen: { relics: ['candela'] }, settings: { lang: 'en' } };
+    const p = migrate(v1);
+    expect(p.version).toBe(PROFILE_VERSION);
+    expect(p.echi).toBe(10);
+    expect(p.runs).toBe(3);
+    expect(p.history).toEqual([]);
+    expect(p.killedBy).toEqual({});
+    expect(p.seen.relics).toEqual(['candela']);
+    expect(p.seen.enemies).toEqual([]);
+    expect(p.settings.lang).toBe('en');
+    expect(p.settings.volume).toBeGreaterThan(0);
+  });
+
+  it('valori rovinati diventano valori sicuri; una versione futura viene rifiutata', () => {
+    const p = migrate({ version: PROFILE_VERSION, echi: -5, runs: 'tante', unlocks: 'x' });
+    expect(p.echi).toBe(0);
+    expect(p.runs).toBe(0);
+    expect(p.unlocks).toEqual([]);
+    expect(() => migrate({ version: PROFILE_VERSION + 1 })).toThrow();
+  });
+
+  it('si esporta e si reimporta identico; una stringa rovinata viene rifiutata', () => {
+    const p = newProfile(1);
+    p.echi = 77;
+    p.seen.bosses.push('organaro');
+    p.history.push({ seed: 'ÀÈ', weapon: 'arco', character: 'corifea', outcome: 'dead', biome: 1, rooms: 9, ticks: 100, echi: 20, killedBy: 'tromba' });
+    const s = exportProfile(p);
+    expect(s.startsWith(`CANONE${PROFILE_VERSION}.`)).toBe(true);
+    expect(importProfile(`  ${s}\n`)).toEqual(p);
+    const broken = s.slice(0, 20) + (s[20] === 'A' ? 'B' : 'A') + s.slice(21);
+    expect(() => importProfile(broken)).toThrow();
+    expect(() => importProfile('ciao')).toThrow();
+  });
+
+  it('una run vera produce Echi, scoperte e chi ti ha ucciso', () => {
+    const w = new World('PROFILO', { weapon: 'arco' });
+    for (let i = 0; i < 300; i++) w.step(NO_INPUT);
+    const e = createEnemy(w, ENEMIES.sordina, w.player.x + 20, w.player.y);
+    w.enemies.push(e);
+    w.player.hp = 1;
+    w.player.invuln = 0;
+    for (let i = 0; i < 2000 && w.phase !== 'dead'; i++) w.step(NO_INPUT);
+    expect(w.phase).toBe('dead');
+    const r = w.runResult('dead');
+    expect(r.killedBy).toBeTruthy();
+    expect(r.enemies.length).toBeGreaterThan(0);
+    expect(r.biomeIds).toEqual(['navata']);
+    const { profile, echi } = applyRun(newProfile(), r);
+    expect(echi).toBe(echiFor(r));
+    expect(echi).toBeGreaterThan(0);
+    expect(profile.runs).toBe(1);
+    expect(profile.deaths).toBe(1);
+    expect(profile.echi).toBe(echi);
+    expect(profile.killedBy[r.killedBy!]).toBe(1);
+    expect(profile.weaponRuns.arco).toBe(1);
+    expect(profile.history[0].seed).toBe('PROFILO');
+    expect(profile.seen.enemies.length).toBe(r.enemies.length);
+  });
+
+  it('gli Echi premiano il progresso: vittoria > boss > stanze; abbandonare dimezza', () => {
+    const base = { seed: 's', weapon: 'arco', character: 'corifea', biomeIds: [], ticks: 0, kills: 0, killedBy: null, enemies: [], relics: [], boons: [], events: [] };
+    const few = echiFor({ ...base, outcome: 'dead', biomeIndex: 0, roomsCleared: 3, bosses: [], minibosses: [] });
+    const boss = echiFor({ ...base, outcome: 'dead', biomeIndex: 1, roomsCleared: 10, bosses: ['organaro'], minibosses: ['sagrestano'] });
+    const win = echiFor({ ...base, outcome: 'victory', biomeIndex: 4, roomsCleared: 36, bosses: ['a', 'b', 'c', 'd', 'e'], minibosses: ['m', 'n', 'o', 'p'] });
+    const quit = echiFor({ ...base, outcome: 'abandon', biomeIndex: 1, roomsCleared: 10, bosses: ['organaro'], minibosses: ['sagrestano'] });
+    expect(few).toBeLessThan(boss);
+    expect(boss).toBeLessThan(win);
+    expect(quit).toBeLessThan(boss);
+  });
+});

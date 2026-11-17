@@ -338,6 +338,7 @@ export function hurtPlayer(w: World, amount: number, dx: number, dy: number, att
   }
   const dmg = Math.max(1, Math.round(amount * w.stats.damageTaken) - w.stats.damageFlat);
   p.hp -= dmg;
+  w.lastDamageBy = attacker ? attacker.def.id : w.boss && !w.boss.dead ? w.boss.def.id : w.lastDamageBy;
   p.invuln = T.hurtInvulnTicks;
   p.blink = T.hurtInvulnTicks;
   if (!w.flags.has('immovable')) {
