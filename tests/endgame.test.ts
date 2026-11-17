@@ -268,3 +268,59 @@ describe('sfide giornaliere e settimanali', () => {
     expect(checkResultCode(code.replace('4520', '9520'))).toBe(false);
   });
 });
+
+describe('endless: Da capo', () => {
+  function winAndLoop(seed: string): World {
+    const w = new World(seed, { weapon: 'metronomo', heat: { corazza: 1 } });
+    play(w, 3000);
+    w.phase = 'victory';
+    w.firstWinTicks = w.tick;
+    w.startLoop();
+    return w;
+  }
+
+  it('ricomincia dalla Navata con la build, più in profondità e con 4 gradi in più', () => {
+    const w = new World('ENDLESS', { weapon: 'metronomo', heat: { corazza: 1 } });
+    play(w, 3000);
+    const relics = w.relics.slice();
+    const firstMap = w.map.layers.map((l) => l.map((n) => `${n.kind}:${n.template}`).join(',')).join('|');
+    w.phase = 'victory';
+    w.firstWinTicks = w.tick;
+    w.biomeIndex = 4;
+    w.startLoop();
+    expect(w.loop).toBe(1);
+    expect(w.phase).toBe('room');
+    expect(w.biomeIndex).toBe(0);
+    expect(w.relics).toEqual(relics);
+    expect(w.depth).toBeGreaterThanOrEqual(20);
+    expect(w.heatLevel).toBe(5);
+    expect(w.chosenHeatLevel).toBe(1);
+    expect(w.map.layers.map((l) => l.map((n) => `${n.kind}:${n.template}`).join(',')).join('|')).not.toBe(firstMap);
+    // Fuori dalla vittoria non si ricomincia.
+    w.startLoop();
+    expect(w.loop).toBe(1);
+  });
+
+  it('i giri sono deterministici', () => {
+    const a = winAndLoop('GIRI');
+    const b = winAndLoop('GIRI');
+    expect(b.heat).toEqual(a.heat);
+    play(a, 6000);
+    play(b, 6000);
+    expect(b.offerLog).toEqual(a.offerLog);
+  });
+
+  it('una morte nell endless resta una vittoria, con i giri nel profilo e negli Echi', () => {
+    const w = winAndLoop('FINE');
+    const r = w.runResult('dead');
+    expect(r.outcome).toBe('victory');
+    expect(r.loops).toBe(1);
+    expect(r.biomeIndex).toBe(4);
+    expect(r.ticks).toBe(w.firstWinTicks);
+    const res = applyRun(newProfile(), r);
+    expect(res.profile.bestLoop).toBe(1);
+    expect(res.profile.wins).toBe(1);
+    const noLoop = applyRun(newProfile(), { ...r, loops: 0 });
+    expect(res.echi).toBeGreaterThan(noLoop.echi);
+  });
+});

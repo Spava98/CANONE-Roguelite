@@ -3,7 +3,7 @@ import { CHARACTERS } from '../data/characters';
 import { ARRANGEMENTS } from '../data/arrangements';
 import { WEAPON_IDS } from '../data/weapons';
 import { UNLOCKS } from '../data/unlocks';
-import { HEAT_MODS, type Heat } from '../data/contrappunto';
+import { randomHeat } from '../data/contrappunto';
 import { MUTATORS } from '../data/mutators';
 import type { RunConfig } from './runcode';
 import type { RunResult } from './profile';
@@ -41,18 +41,6 @@ export function weekId(d: Date): string {
   return `W${year}W${pad(week)}`;
 }
 
-/** Gradi di Contrappunto sparsi a caso (per sfide ed endless). */
-export function randomHeat(rng: Rng, grades: number, base: Heat = {}): Heat {
-  const h: Heat = { ...base };
-  for (let g = 0; g < grades; g++) {
-    const open = HEAT_MODS.filter((m) => (h[m.id] ?? 0) < m.ranks);
-    if (open.length === 0) break;
-    const m = rng.pick(open);
-    h[m.id] = (h[m.id] ?? 0) + 1;
-  }
-  return h;
-}
-
 function makeConfig(id: string, kind: ChallengeKind): RunConfig {
   const rng = new Rng(hashString(`canone:${kind}:${id}`));
   const character = rng.pick(CHARACTERS).id;
@@ -78,6 +66,7 @@ export function weeklyChallenge(d: Date): Challenge {
 export function challengeScore(r: RunResult): number {
   let s = r.roomsCleared * 25 + r.minibosses.length * 150 + r.bosses.length * 400 + r.biomeIndex * 100;
   if (r.outcome === 'victory') s += 2000 + Math.max(0, 3000 - Math.floor(r.ticks / 60));
+  s += (r.loops ?? 0) * 1500;
   return s;
 }
 

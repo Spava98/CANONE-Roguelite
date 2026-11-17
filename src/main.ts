@@ -86,7 +86,7 @@ let world = new World(seed, { voices: voiceCount, weapon: weaponId });
 let fx = new Fx();
 
 /** `title`: menu principale e sue schermate; `setup`: scelta dello Strumento (ed eventuale seed) prima della run. */
-type Mode = 'title' | 'setup' | 'heat' | 'hub' | 'talk' | 'organ' | 'codex' | 'play' | 'pause' | 'summary';
+type Mode = 'title' | 'setup' | 'heat' | 'hub' | 'talk' | 'organ' | 'codex' | 'play' | 'pause' | 'encore' | 'summary';
 let mode: Mode = 'title';
 /** Schermata del menu aperta. */
 type Screen = 'main' | 'options' | 'save' | 'controls' | 'challenges';
@@ -723,7 +723,34 @@ function launch(cfg: RunConfig, ranked: boolean, challenge: Challenge | null = n
   ui.hide();
 }
 
+/** Dopo il Silenzio: concludere la run o ricominciare da capo (endless). */
+function showEncore(select = 0): void {
+  mode = 'encore';
+  input.clearEdges();
+  ui.showMenu(
+    [
+      { id: 'dacapo', label: t('encore.dacapo'), desc: t('encore.dacapo.desc', { n: world.loop + 1 }) },
+      { id: 'fine', label: t('encore.fine'), desc: t('encore.fine.desc') },
+    ],
+    onEncore,
+    { header: false, title: t(world.loop > 0 ? 'encore.title.loop' : 'encore.title', { n: world.loop }), info: t('encore.info'), hint: t('encore.hint'), select },
+  );
+}
+
+function onEncore(id: string): void {
+  if (id === 'dacapo') {
+    world.startLoop();
+    mode = 'play';
+    ui.hide();
+    input.clearEdges();
+    acc = 0;
+    ui.toast(t('encore.loop', { n: world.loop }), t('encore.loop.desc', { heat: world.heatLevel }), '#ffcf5c');
+  } else endRun('victory');
+}
+
 function endRun(o: 'victory' | 'dead' | 'abandon'): void {
+  // Nell'endless il Silenzio è già battuto: il riepilogo è quello di una vittoria.
+  if (world.loop > 0) o = 'victory';
   outcome = o;
   mode = 'summary';
   const r = applyRun(profile, { ...world.runResult(o), ranked: runRanked, ...(runChallenge ? { challenge: { kind: runChallenge.kind, id: runChallenge.id } } : {}) });
@@ -783,6 +810,7 @@ function refreshOverlay(): void {
   else if (mode === 'pause') ui.showPause(world);
   else if (mode === 'summary') showSummary();
   else if (mode === 'heat') showHeat();
+  else if (mode === 'encore') showEncore(ui.selected);
   else if (mode === 'codex') showCodex();
   else if (mode === 'organ') showOrgan(ui.selected);
   else if (ui.view === 'choice') ui.showChoice(world, pick);
@@ -889,6 +917,14 @@ window.addEventListener('keydown', (e) => {
         showCodex();
       }
     }
+    e.preventDefault();
+    return;
+  }
+  if (mode === 'encore') {
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') ui.highlightMenu(ui.selected - 1);
+    else if (e.code === 'ArrowDown' || e.code === 'KeyS') ui.highlightMenu(ui.selected + 1);
+    else if (e.code === 'Enter' || e.code === 'Space') onEncore(ui.menuIds[ui.selected]);
+    else if (e.code === 'KeyD') onEncore('dacapo');
     e.preventDefault();
     return;
   }
@@ -1016,6 +1052,10 @@ function handlePad(): void {
     if (has(PAD.LB)) switchCodexCat(-1);
     if (has(PAD.RB)) switchCodexCat(1);
     if (has(PAD.B)) closeCodex();
+  } else if (mode === 'encore') {
+    if (has(PAD.UP)) ui.highlightMenu(ui.selected - 1);
+    if (has(PAD.DOWN)) ui.highlightMenu(ui.selected + 1);
+    if (has(PAD.A)) onEncore(ui.menuIds[ui.selected]);
   } else if (mode === 'organ') {
     if (has(PAD.UP)) ui.highlightMenu(ui.selected - 1);
     if (has(PAD.DOWN)) ui.highlightMenu(ui.selected + 1);
@@ -1079,9 +1119,8 @@ function frame(now: number): void {
       steps++;
     }
     if (steps === MAX_STEPS_PER_FRAME) acc = 0;
-    if ((world.phase === 'dead' && world.overTicks > 40) || (world.phase === 'victory' && world.overTicks > 90)) {
-      endRun(world.phase === 'victory' ? 'victory' : 'dead');
-    }
+    if (world.phase === 'dead' && world.overTicks > 40) endRun('dead');
+    else if (world.phase === 'victory' && world.overTicks > 90) showEncore();
   }
 
   if (mode !== 'pause') fx.update(dt, world);

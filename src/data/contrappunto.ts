@@ -103,6 +103,24 @@ export function heatLevel(h: Heat): number {
   return s;
 }
 
+/** Gradi di Contrappunto sparsi a caso sopra quelli dati (sfide, giri dell'endless). */
+export function randomHeat(rng: { pick<T>(arr: readonly T[]): T }, grades: number, base: Heat = {}): Heat {
+  const h: Heat = { ...base };
+  for (let g = 0; g < grades; g++) {
+    const open = HEAT_MODS.filter((m) => (h[m.id] ?? 0) < m.ranks);
+    if (open.length === 0) break;
+    const m = rng.pick(open);
+    h[m.id] = (h[m.id] ?? 0) + 1;
+  }
+  return h;
+}
+
+/** Endless: ogni giro aggiunge profondità (vita e numero dei nemici, rarità) e gradi di Contrappunto casuali. */
+export const LOOP_DEPTH = 20;
+export const LOOP_HEAT = 4;
+export const LOOP_BOSS_HP = 0.6;
+export const LOOP_ECHI = 40;
+
 /** Somma i gradi a regole esistenti. */
 export function applyHeat(rules: RunRules, h: Heat): RunRules {
   const r = { ...rules };

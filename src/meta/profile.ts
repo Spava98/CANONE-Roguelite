@@ -1,5 +1,5 @@
 import { hashString } from '../engine/rng';
-import { HEAT_ECHI_PER_LEVEL, HEAT_RECORD_ECHI, clampHeat } from '../data/contrappunto';
+import { HEAT_ECHI_PER_LEVEL, HEAT_RECORD_ECHI, LOOP_ECHI, clampHeat } from '../data/contrappunto';
 import { challengeScore } from './challenges';
 
 /**
@@ -25,6 +25,8 @@ export interface RunRecord {
   killedBy: string | null;
   /** Livello del Contrappunto (assente nelle run prima di M5). */
   heat?: number;
+  /** Giri dell'endless completati. */
+  loops?: number;
 }
 
 export interface Seen {
@@ -81,6 +83,8 @@ export interface Profile {
   heat: Record<string, number>;
   /** Livello di Contrappunto più alto vinto con ogni Strumento. */
   heatBest: Record<string, number>;
+  /** Giro più alto raggiunto nell'endless. */
+  bestLoop: number;
   /** Sfide giocate, per id (`D20261117`, `W2026W47`). */
   challenges: { daily: Record<string, ChallengeRecord>; weekly: Record<string, ChallengeRecord> };
 }
@@ -93,7 +97,7 @@ export function newProfile(now = 0): Profile {
     unlocks: [], debut: 0, seen: emptySeen(), killedBy: {}, bossKills: {}, weaponRuns: {}, characterRuns: {},
     dialogue: { seen: [], flags: [] }, settings: { lang: 'it', volume: 0.7, muted: false, shake: 1 },
     last: { character: 'corifea', weapon: 'diapason', arrangement: '' }, history: [], heat: {}, heatBest: {},
-    challenges: { daily: {}, weekly: {} },
+    challenges: { daily: {}, weekly: {} }, bestLoop: 0,
   };
 }
 
@@ -138,7 +142,7 @@ export function migrate(raw: unknown): Profile {
   out.settings = { ...d.settings, ...(p.settings as Partial<Settings> | undefined) };
   out.last = { ...d.last, ...(p.last as Partial<Profile['last']> | undefined) };
   out.dialogue = { ...d.dialogue, ...(p.dialogue as Partial<Profile['dialogue']> | undefined) };
-  for (const k of ['echi', 'echiTotal', 'runs', 'wins', 'deaths', 'bestBiome', 'debut'] as const) {
+  for (const k of ['echi', 'echiTotal', 'runs', 'wins', 'deaths', 'bestBiome', 'debut', 'bestLoop'] as const) {
     if (typeof out[k] !== 'number' || !Number.isFinite(out[k]) || out[k] < 0) out[k] = 0;
   }
   if (!Array.isArray(out.unlocks)) out.unlocks = [];
@@ -170,6 +174,8 @@ export interface RunResult {
   events: string[];
   /** Livello del Contrappunto della run. */
   heat?: number;
+  /** Giri dell'endless completati (Da capo). */
+  loops?: number;
   /** false: run da un codice con contenuti non tuoi; conta per il codex ma non dà Echi né record. */
   ranked?: boolean;
   /** Sfida giocata (giornaliera o settimanale). */
@@ -181,6 +187,7 @@ export function echiFor(r: RunResult): number {
   let e = r.roomsCleared * 2 + r.minibosses.length * 6 + r.bosses.length * 15 + r.biomeIndex * 5;
   if (r.outcome === 'victory') e += 50;
   if (r.outcome === 'abandon') e = Math.floor(e / 2);
+  e += (r.loops ?? 0) * LOOP_ECHI;
   e = Math.round(e * (1 + HEAT_ECHI_PER_LEVEL * (r.heat ?? 0)));
   return Math.max(1, e);
 }
@@ -227,6 +234,7 @@ export function applyRun(p: Profile, r: RunResult): ApplyResult {
   q.echi += echi;
   q.echiTotal += echi;
   q.bestBiome = Math.max(q.bestBiome, r.biomeIndex);
+  q.bestLoop = Math.max(q.bestLoop, r.loops ?? 0);
   if (r.killedBy) q.killedBy[r.killedBy] = (q.killedBy[r.killedBy] ?? 0) + 1;
   for (const b of r.bosses) q.bossKills[b] = (q.bossKills[b] ?? 0) + 1;
   q.weaponRuns[r.weapon] = (q.weaponRuns[r.weapon] ?? 0) + 1;
@@ -240,7 +248,7 @@ export function applyRun(p: Profile, r: RunResult): ApplyResult {
   q.last.weapon = r.weapon;
   q.last.character = r.character;
   q.history = [
-    { seed: r.seed, weapon: r.weapon, character: r.character, outcome: r.outcome, biome: r.biomeIndex, rooms: r.roomsCleared, ticks: r.ticks, echi, killedBy: r.killedBy, heat: r.heat ?? 0 },
+    { seed: r.seed, weapon: r.weapon, character: r.character, outcome: r.outcome, biome: r.biomeIndex, rooms: r.roomsCleared, ticks: r.ticks, echi, killedBy: r.killedBy, heat: r.heat ?? 0, loops: r.loops ?? 0 },
     ...q.history,
   ].slice(0, 20);
   const res: ApplyResult = { profile: q, echi, heatRecord };

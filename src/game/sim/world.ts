@@ -11,7 +11,7 @@ import { BOSSES } from '../../data/bosses';
 import { BIOMES, DEPTH_PER_BIOME, type BiomeDef } from '../../data/biomes';
 import { ECONOMY } from '../../data/economy';
 import { DIFFICULTY } from '../../data/difficulty';
-import { applyHeat, baseRules, clampHeat, heatLevel, sanitizeRules, type Heat, type RunRules } from '../../data/contrappunto';
+import { LOOP_BOSS_HP, LOOP_DEPTH, LOOP_HEAT, applyHeat, baseRules, clampHeat, heatLevel, randomHeat, sanitizeRules, type Heat, type RunRules } from '../../data/contrappunto';
 import { RELIC_BY_ID, UNIQUE_RELICS } from '../../data/relics';
 import { TIMBRO_IDS, type BoonRarity, type TimbroId } from '../../data/boons';
 import { T } from '../tuning';
@@ -194,6 +194,12 @@ export class World {
   heat: Heat = {};
   heatLevel = 0;
   rules: RunRules = baseRules();
+  /** Contrappunto scelto all'inizio (per Echi e record) e regole di partenza (mutatore). */
+  chosenHeatLevel = 0;
+  private startRules: RunRules = baseRules();
+  /** Endless: giri completati dopo il Silenzio e tick della prima vittoria. */
+  loop = 0;
+  firstWinTicks: number | null = null;
 
   constructor(seed: string, opts: WorldOptions = {}) {
     this.seed = seed;
@@ -209,8 +215,9 @@ export class World {
     this.baseFlags = [...(ARRANGEMENT_BY_ID[this.arrangement]?.flags ?? []), ...(this.charDef.flags ?? [])];
     this.voicesAim = !!this.charDef.voicesAim;
     this.heat = clampHeat(opts.heat ?? {});
-    this.heatLevel = heatLevel(this.heat);
-    this.rules = sanitizeRules(applyHeat(opts.rules ?? baseRules(), this.heat));
+    this.heatLevel = this.chosenHeatLevel = heatLevel(this.heat);
+    this.startRules = opts.rules ?? baseRules();
+    this.rules = sanitizeRules(applyHeat(this.startRules, this.heat));
     this.biomeIndex = Math.max(0, Math.min(BIOMES.length - 1, opts.biome ?? 0));
     this.map = generateMap(seed, BIOMES[this.biomeIndex]);
     this.baseVoices = (opts.voices ?? this.charDef.voices) + this.rules.extraVoices;
@@ -280,14 +287,16 @@ export class World {
 
   /** Esito della run per il profilo. */
   runResult(outcome: 'victory' | 'dead' | 'abandon'): RunResult {
+    // Nell'endless il Silenzio è già stato battuto: la run conta come vittoria, comunque finisca.
+    const won = outcome === 'victory' || this.loop > 0;
     return {
-      seed: this.seed, weapon: this.weapon.id, character: this.character, outcome,
-      biomeIndex: this.biomeIndex, biomeIds: BIOMES.slice(0, this.biomeIndex + 1).map((b) => b.id),
-      roomsCleared: this.roomsCleared, ticks: this.tick, kills: this.kills,
+      seed: this.seed, weapon: this.weapon.id, character: this.character, outcome: won ? 'victory' : outcome,
+      biomeIndex: this.loop > 0 ? BIOMES.length - 1 : this.biomeIndex, biomeIds: BIOMES.slice(0, (this.loop > 0 ? BIOMES.length - 1 : this.biomeIndex) + 1).map((b) => b.id),
+      roomsCleared: this.roomsCleared, ticks: won && this.firstWinTicks !== null ? this.firstWinTicks : this.tick, kills: this.kills, loops: this.loop,
       bosses: this.bossesKilled.slice(), minibosses: this.minibossesKilled.slice(),
       killedBy: outcome === 'dead' ? this.lastDamageBy : null,
       enemies: [...this.seenEnemies], relics: this.relics.slice(), boons: [...this.boonsTaken], events: [...this.seenEvents],
-      heat: this.heatLevel,
+      heat: this.chosenHeatLevel,
     };
   }
 
@@ -297,14 +306,42 @@ export class World {
 
   /** Profondità globale: lo strato nel bioma più un salto per ogni bioma superato. Guida difficoltà e rarità. */
   get depth(): number {
-    return this.node.layer + this.biomeIndex * DEPTH_PER_BIOME;
+    return this.node.layer + this.biomeIndex * DEPTH_PER_BIOME + this.loop * LOOP_DEPTH;
+  }
+
+  /** Seed delle mappe: ogni giro dell'endless ha mappe nuove. */
+  private get mapSeed(): string {
+    return this.loop > 0 ? `${this.seed}:${this.loop}` : this.seed;
+  }
+
+  /**
+   * Da capo: dopo il Silenzio la run ricomincia dalla Navata con la stessa build,
+   * più in profondità e con altri gradi di Contrappunto scelti dal seed.
+   */
+  startLoop(): void {
+    if (this.phase !== 'victory') return;
+    this.loop++;
+    this.heat = clampHeat(randomHeat(new Rng(hashString(`${this.seed}::giro${this.loop}`)), LOOP_HEAT, this.heat));
+    this.heatLevel = heatLevel(this.heat);
+    this.rules = sanitizeRules(applyHeat(this.startRules, this.heat));
+    rebuildSources(this);
+    this.phase = 'room';
+    this.overTicks = 0;
+    this.victoryTimer = 0;
+    this.boss = null;
+    this.biomeIndex = 0;
+    this.map = generateMap(this.mapSeed, this.biome);
+    this.offerLog.push(`loop:${this.loop}`);
+    healPlayer(this, Math.round(this.player.maxHp * 0.5));
+    this.enterNode(this.map.layers[0][0]);
+    this.emit({ type: 'biome', biome: this.biome.id });
   }
 
   /** Passa al bioma successivo: nuova mappa (dal seed), stessa build. */
   advanceBiome(): void {
     if (this.biomeIndex >= BIOMES.length - 1) return;
     this.biomeIndex++;
-    this.map = generateMap(this.seed, this.biome);
+    this.map = generateMap(this.mapSeed, this.biome);
     this.offerLog.push(`biome:${this.biome.id}`);
     // Un respiro tra un bioma e l'altro.
     healPlayer(this, Math.round(this.player.maxHp * 0.4));
@@ -461,6 +498,7 @@ export class World {
     }
     if (this.biomeTimer > 0 && --this.biomeTimer === 0 && this.phase === 'room') this.advanceBiome();
     if (this.victoryTimer > 0 && --this.victoryTimer === 0 && this.phase === 'room') {
+      if (this.firstWinTicks === null) this.firstWinTicks = this.tick;
       this.phase = 'victory';
       this.emit({ type: 'victory' });
     }
@@ -652,7 +690,7 @@ export class World {
     const e = createEnemy(this, def.enemy, CENTER.x, 92, 0);
     // Un boss incontrato in un bioma più avanzato del suo è più resistente.
     const home = BIOMES.findIndex((b) => b.id === def.biome);
-    e.maxHp = e.hp = Math.round(e.hp * (1 + 0.35 * Math.max(0, this.biomeIndex - home)));
+    e.maxHp = e.hp = Math.round(e.hp * (1 + 0.35 * Math.max(0, this.biomeIndex - home)) * (1 + LOOP_BOSS_HP * this.loop));
     e.boss = createBossState(id);
     this.enemies.push(e);
     this.boss = e;

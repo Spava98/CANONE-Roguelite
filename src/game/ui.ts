@@ -432,7 +432,8 @@ export class Ui {
       `<h1 class="${outcome === 'victory' ? 'gold' : ''}">${px(title, { color: outcome === 'victory' ? '#ffcf5c' : '#f1e6c0', scale: 4 })}</h1>
        <p>${px(stats, { color: '#c4cae6', max: 360, align: 'center' })}</p>
        <p>${px(t('summary.echi', { n: echi, total: totalEchi }), { color: '#c4a6ff' })}</p>
-       ${w.heatLevel > 0 ? `<p>${px(t(heatRecord ? 'summary.heatRecord' : 'summary.heat', { n: w.heatLevel, weapon: t(w.weapon.nameKey) }), { color: '#ff8a3d' })}</p>` : ''}
+       ${w.loop > 0 ? `<p>${px(t('summary.loops', { n: w.loop }), { color: '#ffcf5c' })}</p>` : ''}
+       ${w.chosenHeatLevel > 0 ? `<p>${px(t(heatRecord ? 'summary.heatRecord' : 'summary.heat', { n: w.chosenHeatLevel, weapon: t(w.weapon.nameKey) }), { color: '#ff8a3d' })}</p>` : ''}
        ${unlocked ? `<p>${px(t('summary.unlocked', { name: t(`unlock.${unlocked}.name`) }), { color: '#ffcf5c' })}</p>` : ''}
        ${lore.map((id) => `<p>${px(t('summary.lore', { name: t(`lore.${id}.title`) }), { color: '#9be7ff' })}</p>`).join('')}
        ${run.ranked ? '' : `<p>${px(t('code.unranked'), { color: '#ff8a8a', max: 360, align: 'center' })}</p>`}
