@@ -193,7 +193,9 @@ export function updateBoss(w: World, e: Enemy, out: { x: number; y: number }): v
   }
 
   const A = def.attacks[b.attack];
-  const P = (k: string) => ap(A, k);
+  // Il danno degli attacchi passa dal moltiplicatore del boss (curva di difficoltà, M7).
+  const dmgMul = def.damageMul ?? 1;
+  const P = (k: string) => (k === 'damage' || k === 'bulletDamage' || k === 'waveDamage' ? Math.round(ap(A, k) * dmgMul) : ap(A, k));
   const t = ++b.at;
   let done = false;
   switch (A.verb) {

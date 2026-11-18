@@ -63,6 +63,8 @@ export interface BossDef {
   transition: number;
   phases: PhaseDef[];
   attacks: Record<string, AttackDef>;
+  /** Moltiplicatore del danno di tutti gli attacchi (curva di difficoltà: boss di metà run meno punitivi). */
+  damageMul?: number;
 }
 
 const bossEnemy = (id: string, color: string, hp: number, radius: number, speed: number): EnemyDef => ({
@@ -102,6 +104,7 @@ export const BOSSES: Record<string, BossDef> = {
   sagrestano: {
     id: 'sagrestano', nameKey: 'boss.sagrestano', hudKey: 'hud.boss.sagrestano', biome: 'navata', mini: true,
     enemy: bossEnemy('sagrestano', '#b08ad8', 1500, 10, 30),
+    damageMul: 0.8,
     move: 'chase',
     summons: ['sordina'],
     transition: 60,
@@ -141,7 +144,8 @@ export const BOSSES: Record<string, BossDef> = {
 Object.assign(BOSSES, {
   fanfara: {
     id: 'fanfara', nameKey: 'boss.fanfara', hudKey: 'hud.boss.fanfara', biome: 'canneto',
-    enemy: bossEnemy('fanfara', '#ffcf5c', 8600, 12, 34),
+    enemy: bossEnemy('fanfara', '#ffcf5c', 7800, 12, 34),
+    damageMul: 0.75,
     move: 'chase',
     summons: ['tromba', 'ottavino'],
     transition: 100,
@@ -161,6 +165,7 @@ Object.assign(BOSSES, {
   ventilabro: {
     id: 'ventilabro', nameKey: 'boss.ventilabro', hudKey: 'hud.boss.ventilabro', biome: 'canneto',
     enemy: bossEnemy('ventilabro', '#d8a040', 9400, 14, 18),
+    damageMul: 0.85,
     move: 'anchor',
     transition: 110,
     phases: [
@@ -267,6 +272,7 @@ Object.assign(BOSSES, {
   indice: {
     id: 'indice', nameKey: 'boss.indice', hudKey: 'hud.boss.indice', biome: 'biblioteca',
     enemy: bossEnemy('indice', '#d84a5a', 10000, 12, 30),
+    damageMul: 0.8,
     move: 'chase',
     transition: 100,
     phases: [
@@ -357,7 +363,7 @@ Object.assign(BOSSES, {
 Object.assign(BOSSES, {
   campanone: {
     id: 'campanone', nameKey: 'boss.campanone', hudKey: 'hud.boss.campanone', biome: 'campanile',
-    enemy: bossEnemy('campanone', '#c8a070', 12800, 15, 16),
+    enemy: bossEnemy('campanone', '#c8a070', 18000, 15, 16),
     move: 'anchor',
     transition: 110,
     phases: [
@@ -373,7 +379,8 @@ Object.assign(BOSSES, {
   },
   orologio: {
     id: 'orologio', nameKey: 'boss.orologio', hudKey: 'hud.boss.orologio', biome: 'campanile',
-    enemy: bossEnemy('orologio', '#d0d0e0', 12000, 13, 22),
+    enemy: bossEnemy('orologio', '#d0d0e0', 16000, 13, 22),
+    damageMul: 0.8,
     move: 'float',
     transition: 100,
     phases: [
@@ -390,7 +397,7 @@ Object.assign(BOSSES, {
   },
   scampanio: {
     id: 'scampanio', nameKey: 'boss.scampanio', hudKey: 'hud.boss.scampanio', biome: 'campanile',
-    enemy: bossEnemy('scampanio', '#b08040', 12400, 13, 26),
+    enemy: bossEnemy('scampanio', '#b08040', 17000, 13, 26),
     move: 'chase',
     summons: ['rintocco', 'lancetta'],
     transition: 100,
@@ -440,7 +447,8 @@ Object.assign(BOSSES, {
   // --- La Prima Voce: il finale vero, dopo il Silenzio. Combatte come te: scatti, eco, canone ---
   prima_voce: {
     id: 'prima_voce', nameKey: 'boss.prima_voce', hudKey: 'hud.boss.prima_voce', biome: 'silenzio',
-    enemy: bossEnemy('prima_voce', '#ffcf5c', 15000, 11, 34),
+    enemy: bossEnemy('prima_voce', '#ffcf5c', 42000, 11, 34),
+    damageMul: 1.25,
     move: 'chase',
     summons: ['copista', 'tromba'],
     transition: 140,
@@ -464,14 +472,15 @@ Object.assign(BOSSES, {
   // --- Il Silenzio: il boss finale, tre fasi che riprendono i quattro biomi ---
   silenzio: {
     id: 'silenzio', nameKey: 'boss.silenzio', hudKey: 'hud.boss.silenzio', biome: 'silenzio',
-    enemy: bossEnemy('silenzio', '#e8e8ff', 18000, 14, 24),
+    enemy: bossEnemy('silenzio', '#e8e8ff', 75000, 14, 24),
+    damageMul: 1.4,
     move: 'float',
     summons: ['copista', 'rintocco', 'tromba'],
     transition: 130,
     phases: [
-      { at: 1, attacks: ['eco', 'zitto', 'canne', 'risucchio'], idle: 58 },
-      { at: 0.66, attacks: ['eco2', 'zitto2', 'rintocchi', 'girandola', 'note_cercanti'], idle: 44, enter: ['silence', 'summon'], bannerKey: 'banner.silenzio2' },
-      { at: 0.33, attacks: ['eco2', 'rintocchi2', 'girandola2', 'caduta', 'diluvio', 'note_cercanti'], idle: 34, enter: ['crumble', 'flood'], bannerKey: 'banner.silenzio3' },
+      { at: 1, attacks: ['eco', 'zitto', 'canne', 'risucchio'], idle: 50 },
+      { at: 0.66, attacks: ['eco2', 'zitto2', 'rintocchi', 'girandola', 'note_cercanti'], idle: 38, enter: ['silence', 'summon'], bannerKey: 'banner.silenzio2' },
+      { at: 0.33, attacks: ['eco2', 'rintocchi2', 'girandola2', 'caduta', 'diluvio', 'note_cercanti'], idle: 28, enter: ['crumble', 'flood'], bannerKey: 'banner.silenzio3' },
     ],
     attacks: {
       eco: { verb: 'fan', windup: 34, volleys: 3, bullets: 7, spread: 0.9, speed: 125, gap: 15, damage: 14 },

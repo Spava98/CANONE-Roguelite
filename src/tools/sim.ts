@@ -74,6 +74,8 @@ interface Result {
   /** Bioma in cui è stato preso ogni oggetto (telemetria: il win-rate atteso dipende da dove lo prendi). */
   relicAt: Record<string, number>;
   boonAt: Record<string, number>;
+  /** Scontri con i boss: id, battuto o no, durata in tick, vita persa. */
+  fights: { id: string; won: boolean; ticks: number; dmg: number }[];
 }
 
 function playOne(seed: string, weapon: WeaponId): Result {
@@ -95,6 +97,8 @@ function playOne(seed: string, weapon: WeaponId): Result {
   const boonAt: Record<string, number> = {};
   let nRelics = -1;
   let nBoons = -1;
+  const fights: Result['fights'] = [];
+  let fight: { id: string; t0: number; hp0: number; e: unknown } | null = null;
   let outcome: Result['outcome'] = 'timeout';
   try {
     for (let i = 0; i < MAX_TICKS; i++) {
@@ -109,6 +113,12 @@ function playOne(seed: string, weapon: WeaponId): Result {
         for (const b of w.boons) if (boonAt[b.id] === undefined) boonAt[b.id] = w.biomeIndex;
       }
       if (w.node.kind === 'boss') bossReached = true;
+      // Scontri con i boss: inizio quando compare, fine quando muore (o muori tu).
+      if (w.boss && !w.boss.dead && (!fight || fight.e !== w.boss)) fight = { id: w.boss.boss!.id, t0: w.tick, hp0: w.player.hp, e: w.boss };
+      if (fight && ((fight.e as { dead: boolean }).dead || w.phase === 'dead')) {
+        fights.push({ id: fight.id, won: w.phase !== 'dead', ticks: w.tick - fight.t0, dmg: Math.max(0, fight.hp0 - w.player.hp) });
+        fight = null;
+      }
       if (w.phase === 'victory' && endless && w.loop < MAX_LOOPS) {
         w.startLoop();
         lastNode = w.node.id;
@@ -133,7 +143,7 @@ function playOne(seed: string, weapon: WeaponId): Result {
   }
   return {
     seed, weapon, outcome, ticks: w.tick, layer: w.node.layer, biome: w.biomeIndex, rooms: w.roomsCleared, relics: w.relics.slice(),
-    boons: w.boons.length, kills: w.kills, chords: w.chords, bossReached, loops: w.loop, relicAt, boonAt,
+    boons: w.boons.length, kills: w.kills, chords: w.chords, bossReached, loops: w.loop, relicAt, boonAt, fights,
     legendary: w.relics.filter((id) => RELIC_BY_ID[id]?.rarity === 'legendary' || RELIC_BY_ID[id]?.rarity === 'unique').length, damage: w.stats.damage,
     where: `${w.node.kind}/${w.node.template} nemici=${w.enemies.length} pulita=${w.cleared} pos=${w.player.x.toFixed(0)},${w.player.y.toFixed(0)}`,
   };
@@ -199,6 +209,19 @@ for (const r of results) {
 console.log('\nreliquie (prese / vittorie con la reliquia):');
 const rows = RELICS.map((rel) => [rel.id, taken.get(rel.id) ?? 0, won.get(rel.id) ?? 0] as const).sort((a, b) => b[1] - a[1]);
 for (const [id, n, v] of rows) console.log(`  ${id.padEnd(22)} ${String(n).padStart(4)}  ${n ? `${((100 * v) / n).toFixed(0)}%` : '-'}`);
+
+// ---------------- Boss (`bossi`): quante volte raggiunto, battuto, durata dello scontro ----------------
+if (args.includes('bossi')) {
+  const all = results.flatMap((r) => r.fights);
+  const ids = [...new Set(all.map((f) => f.id))];
+  const rows = ids.map((id) => {
+    const fs = all.filter((f) => f.id === id);
+    const won = fs.filter((f) => f.won);
+    return { id, n: fs.length, rate: won.length / fs.length, secs: won.reduce((a, f) => a + f.ticks, 0) / Math.max(1, won.length) / 60, dmg: fs.reduce((a, f) => a + f.dmg, 0) / fs.length };
+  }).sort((a, b) => a.rate - b.rate);
+  console.log('\nboss (scontri, battuto, durata media delle vittorie, vita persa media):');
+  for (const r of rows) console.log(`  ${r.id.padEnd(14)} ${String(r.n).padStart(4)}  ${(r.rate * 100).toFixed(0).padStart(3)}%  ${r.secs.toFixed(0).padStart(4)} s  ${r.dmg.toFixed(0).padStart(4)}`);
+}
 
 // ---------------- Telemetria (`telemetria`, facoltativo `out=file.md`) ----------------
 if (args.includes('telemetria')) {
