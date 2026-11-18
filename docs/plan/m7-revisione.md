@@ -107,3 +107,51 @@ Simulazione completa, verifica di tutte le schermate nel browser con tastiera e 
 ## Note
 - I blocchi 3, 4 e 5 sono soprattutto grafica procedurale. Te li mostro con screenshot a metà blocco, così correggi lo stile prima che lo applichi a tutti.
 - Il blocco 6 va dopo il 5, perché i boss nuovi cambiano la difficoltà.
+
+## Esito (18/11/2026)
+1. **Navigazione:** un navigatore spaziale unico per menu, griglie, carte e codex; d-pad e levetta sinistra con ripetizione tenendo premuto; le Opzioni sono in una colonna (sinistra e destra cambiano il valore). Test su griglie, liste e carte; verificato nel browser con un gamepad simulato.
+2. **Schermata iniziale:** scena propria (cattedrale sommersa, raggi dall'acqua, rosone, bolle e note, coro in silhouette, la Corifea con due Voci in ritardo), musica del titolo a canone, "premi un tasto"; menu, opzioni, codex e Leggio dal menu vivono sopra la scena, il gioco non si vede.
+3. **Personaggi:** cinque personaggi ridisegnati (24×28, asimmetrici, 4 fotogrammi: il Maestro dirige a tempo, il Liutaio batte il martelletto, la candela del Custode tremola, l'Archivista sfoglia, la Campanara tira la corda); l'Eco ripete i tuoi movimenti due battute dopo, con scia; ritratti più grandi che cambiano gesto a ogni battuta.
+4. **Eventi:** 10 scene animate al posto dell'altare, con uno stato dopo la scelta. Non fatto: la silhouette dell'evento sulla porta e il suono d'ambiente per evento.
+5. **Boss:**
+   - Mosse:
+     - 9 verbi nuovi;
+     - ogni boss principale ha un verbo firma;
+     - nessuna coppia di boss condivide più di due verbi;
+     - ventaglio in 5 boss (regole verificate da un test; il Silenzio resta il riassunto dei biomi);
+     - ogni attacco di ogni boss viene eseguito fino alla fine in un test.
+   - Sprite: i 14 boss principali hanno sprite 40×40 con pose di attesa, caricamento e attacco e aspetto per fase; i mini-boss tengono lo sprite piccolo.
+
+   | Boss | Firma |
+   |---|---|
+   | Organaro | canne |
+   | Acquasantiera | diluvio |
+   | Corale | pentagramma |
+   | Fanfara | muro con varco |
+   | Ventilabro | risucchio |
+   | Ottonaio | orbita |
+   | Bibliotecario | silenzio |
+   | Palinsesto | pagine |
+   | Indice | teletrasporto |
+   | Campanone | rintocchi |
+   | Orologio | raggio rotante |
+   | Scampanio | croce |
+   | Silenzio | note che inseguono |
+   | Prima Voce | specchio |
+6. **Difficoltà dei boss:**
+   - La simulazione misura ogni scontro (`npm run sim -- N bossi`).
+   - Prima: il Silenzio durava 16 s e il bot non lo perdeva mai, perché la vita dei boss non cresce con la build. Fanfara, Indice e Orologio erano i più punitivi a metà run.
+   - Dopo, su 400 run del bot:
+
+     | Boss | Battuto | Durata |
+     |---|---|---|
+     | Fanfara | 86% | 22 s |
+     | Campanone | 89% | 17 s |
+     | Indice | 90% | 18 s |
+     | Orologio | 93% | 17 s |
+     | Gli altri boss di bioma | 95–100% | — |
+     | Mini-boss | 95–100% | — |
+     | Silenzio | 66% | 44 s |
+
+   - Vittorie complessive del bot: dal 44% al 33%; 0 run bloccate, 0 crash.
+7. **Versione 1.1.0**, 229 test verdi.
