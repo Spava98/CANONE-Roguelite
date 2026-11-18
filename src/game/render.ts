@@ -8,6 +8,7 @@ import { ap } from './sim/boss';
 import { PIT_WARN, chimeWarn, organWarn } from './sim/environment';
 import { Renderer, VIEW_H, VIEW_W, makeCanvas } from '../engine/renderer';
 import { buildSprite, tinted, type Sprite } from '../engine/sprites';
+import { drawPassage } from './passage';
 import { drawText, drawTextShadow } from '../engine/font';
 import { Rng, hashString } from '../engine/rng';
 import { TAU, clamp, lerp } from '../engine/math';
@@ -414,6 +415,21 @@ export class GameView {
       c.fillRect(0, 0, VIEW_W, VIEW_H);
       c.globalAlpha = 1;
     }
+    if (fx.passage.stage) {
+      const hero = this.heroSprite(w);
+      drawPassage(c, fx.passage, {
+        hero: hero.img,
+        voices: w.voices.map((_, i) => tinted(hero, VOICE_COLORS[i % VOICE_COLORS.length])),
+        x: lerp(w.player.px, w.player.x, alpha),
+        y: lerp(w.player.py, w.player.y, alpha),
+        loop: w.loop,
+      });
+    }
+  }
+
+  /** Sprite del personaggio giocato (le Voci sono sue copie). */
+  private heroSprite(w: World): Sprite {
+    return this.sprites[`char_${w.character}`] ?? this.sprites.corifea;
   }
 
   /** Correnti animate e allagamento della seconda fase del boss. */
@@ -1412,7 +1428,7 @@ export class GameView {
   }
 
   private drawEntities(c: CanvasRenderingContext2D, w: World, fx: Fx, alpha: number): void {
-    const corifea = this.sprites.corifea;
+    const corifea = this.heroSprite(w);
     for (const g of fx.ghosts) {
       c.globalAlpha = 0.45 * (g.life / g.max);
       this.blit(c, tinted(corifea, g.color), g.x, g.y + 5, g.face, 1.15, 0.9);
@@ -1484,7 +1500,7 @@ export class GameView {
         const bob = moving && p.state === 'free' ? Math.sin(w.tick * 0.45) * 0.06 : 0;
         const dash = p.state === 'dash';
         const charged = w.flags.has('fermata') && p.stillTicks >= T.beatTicks;
-        const me = this.sprites[`char_${w.character}`] ?? corifea;
+        const me = corifea;
         const img = charged && (w.tick >> 3) % 2 === 0 ? tinted(me, '#ffffff') : me.img;
         this.blit(c, img, x, y + 5, p.face, dash ? 1.3 : 1 - bob, dash ? 0.75 : 1 + bob);
         this.drawWeapon(c, w, p, x, y, p.nextMult > 1 ? '#ff9de0' : w.weapon.color, true);

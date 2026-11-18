@@ -54,6 +54,8 @@ function px(markup: string, o: PxOpts = {}): string {
 }
 
 /** Icona pixel di un oggetto per l'HTML. */
+/** Voci al massimo nel riquadro degli avvisi (le più vecchie escono). */
+const TOAST_MAX = 4;
 const ico = (kind: IconKind, id: string, cls = 'ico'): string => `<img class="${cls}" src="${itemIconUrl(kind, id)}" alt="">`;
 
 export type UiView = 'none' | 'title' | 'menu' | 'talk' | 'choice' | 'event' | 'pause' | 'summary';
@@ -157,6 +159,7 @@ export class Ui {
   selected = 0;
   weapon: WeaponId = 'diapason';
   private toastTimer = 0;
+  private toasts: { title: string; body: string; color: string; icon?: [IconKind, string]; lost: boolean }[] = [];
 
   constructor(private overlay: HTMLElement, private toastEl: HTMLElement) {}
 
@@ -337,7 +340,7 @@ export class Ui {
     const label = (i: number, key: string) => px(t(key), { color: v.row === i ? '#ffcf5c' : '#8c95bd' });
     const cards = (row: number, list: SetupCard[], current: string) =>
       list
-        .map((c) => `<button class="wcard${c.id === current ? ' sel' : ''}${c.locked ? ' off' : ''}" data-row="${row}" data-id="${c.id}" ${c.locked ? 'disabled' : ''} style="--c:${c.locked ? '#2a2f4d' : c.color}">${px(c.locked ? t('setup.locked') : c.name, { color: c.locked ? '#4a5280' : c.color })}</button>`)
+        .map((c) => `<button class="wcard${c.id === current ? ' sel' : ''}${c.locked ? ' off' : ''}" data-row="${row}" data-id="${c.id}" ${c.locked ? 'disabled' : ''} style="--c:${c.locked ? '#2a2f4d' : c.color}">${row === 0 && !c.locked ? `<img class="charpic" src="${portraitUrl(c.id === 'corifea' ? 'corifea' : `char_${c.id}`)}" alt="">` : ''}${px(c.locked ? t('setup.locked') : c.name, { color: c.locked ? '#4a5280' : c.color })}</button>`)
         .join('');
     this.show(
       `${this.header(false)}
@@ -508,10 +511,25 @@ export class Ui {
     el.classList.add('show');
   }
 
-  toast(title: string, body: string, color: string, icon?: [IconKind, string]): void {
-    this.toastEl.innerHTML = `${icon ? ico(icon[0], icon[1], 'ico big') : ''}${px(`<b style="color:${color}">${title}</b>${body ? `<br>${body}` : ''}`, { max: 190, align: 'center' })}`;
+  /**
+   * Avviso in basso. Gli avvisi che arrivano mentre uno è ancora a schermo si impilano nello stesso riquadro
+   * (un evento che dà due reliquie, o una reliquia e una Dissonanza, le mostra tutte e due).
+   */
+  toast(title: string, body: string, color: string, icon?: [IconKind, string], lost = false): void {
+    if (!this.toastEl.classList.contains('show')) this.toasts = [];
+    this.toasts.push({ title, body, color, icon, lost });
+    if (this.toasts.length > TOAST_MAX) this.toasts.shift();
+    const list = this.toasts;
+    if (list.length === 1) {
+      this.toastEl.innerHTML = `${icon ? ico(icon[0], icon[1], `ico big${lost ? ' lost' : ''}`) : ''}${px(`<b style="color:${color}">${title}</b>${body ? `<br>${body}` : ''}`, { max: 190, align: 'center' })}`;
+    } else {
+      this.toastEl.innerHTML = list
+        .map((e) => `<div class="trow${e.lost ? ' lost' : ''}">${e.icon ? ico(e.icon[0], e.icon[1], 'ico') : ''}${px(`<b style="color:${e.color}">${e.title}</b>${e.body ? `<br>${e.body}` : ''}`, { max: 170 })}</div>`)
+        .join('');
+    }
     this.toastEl.classList.add('show');
     window.clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 3200);
+    // Più voci, più tempo per leggerle.
+    this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 3200 + 1300 * (list.length - 1));
   }
 }

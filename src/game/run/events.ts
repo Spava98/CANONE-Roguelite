@@ -68,6 +68,7 @@ export function applyOutcomes(w: World, list: readonly Outcome[]): void {
         if (id) {
           w.relics = w.relics.filter((r) => r !== id);
           rebuildSources(w);
+          w.emit({ type: 'relicLost', relic: id });
         }
         break;
       }
@@ -83,6 +84,7 @@ export function applyOutcomes(w: World, list: readonly Outcome[]): void {
           const id = rng.pick(pool);
           w.relics = w.relics.filter((r) => r !== id);
           rebuildSources(w);
+          w.emit({ type: 'relicLost', relic: id });
         }
         break;
       }

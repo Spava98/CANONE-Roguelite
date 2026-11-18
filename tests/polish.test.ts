@@ -186,3 +186,77 @@ describe('attacchi dei boss', () => {
     }
   });
 });
+
+describe('personaggi giocabili', () => {
+  it('stessa misura della Corifea, sagome tutte diverse tra loro', async () => {
+    const { SPRITES } = await import('../src/data/sprites');
+    const { CHARACTERS } = await import('../src/data/characters');
+    const rows = (id: string) => {
+      const d = SPRITES[id];
+      return d.mirror ? d.rows.map((r) => r + r.split('').reverse().join('')) : d.rows;
+    };
+    const base = rows('corifea');
+    const masks = CHARACTERS.map((c) => {
+      const id = c.id === 'corifea' ? 'corifea' : `char_${c.id}`;
+      const r = rows(id);
+      expect(r.length, id).toBe(base.length);
+      for (const line of r) expect(line.length, id).toBe(base[0].length);
+      for (const line of r) for (const ch of line) if (ch !== '.') expect(SPRITES[id].palette[ch], `${id}:${ch}`).toBeTruthy();
+      return r.join('').split('').map((ch) => ch !== '.');
+    });
+    for (let a = 0; a < masks.length; a++) {
+      for (let b = a + 1; b < masks.length; b++) {
+        const diff = masks[a].filter((v, i) => v !== masks[b][i]).length;
+        expect(diff, `${CHARACTERS[a].id} e ${CHARACTERS[b].id} hanno quasi la stessa sagoma`).toBeGreaterThanOrEqual(10);
+      }
+    }
+  });
+});
+
+describe('passaggio tra i piani', () => {
+  it('chiude, attende il cambio di bioma, scende e riapre; tiene ferma la sim solo quando serve', async () => {
+    const { Passage, PASSAGE_TIMES } = await import('../src/game/passage');
+    const p = new Passage();
+    p.begin('navata');
+    expect(p.holds()).toBe(true);
+    p.update(PASSAGE_TIMES.out + 0.01);
+    expect(p.stage).toBe('cross');
+    expect(p.holds()).toBe(false);
+    p.arrive('canneto');
+    expect(p.stage).toBe('mid');
+    expect(p.from).toBe('navata');
+    expect(p.holds()).toBe(true);
+    p.update(PASSAGE_TIMES.mid + 0.01);
+    expect(p.stage).toBe('in');
+    expect(p.holds()).toBe(false);
+    p.update(PASSAGE_TIMES.in + 0.01);
+    expect(p.stage).toBeNull();
+    // Un nuovo giro del Da capo scende senza chiusura.
+    p.arrive('navata');
+    expect(p.stage).toBe('mid');
+  });
+
+  it('dopo il boss il bioma cambia con il suo timer, senza che la sim sappia del passaggio', () => {
+    const w = new World('PASSO');
+    w.biomeTimer = 2;
+    w.step(NO_INPUT);
+    expect(w.biomeTimer).toBe(1);
+    w.events.length = 0;
+    w.step(NO_INPUT);
+    expect(w.biomeIndex).toBe(1);
+    expect(w.events.some((e) => e.type === 'biome')).toBe(true);
+  });
+});
+
+describe('avvisi degli oggetti', () => {
+  it('un evento che toglie una reliquia lo dice', async () => {
+    const { applyOutcomes } = await import('../src/game/run/events');
+    const w = new World('PERSA');
+    w.relics.push('colofonia');
+    rebuildSources(w);
+    w.events.length = 0;
+    applyOutcomes(w, [{ kind: 'loseRelic' }, { kind: 'relic', rarity: 'rare' }]);
+    expect(w.events.filter((e) => e.type === 'relicLost').length).toBe(1);
+    expect(w.events.filter((e) => e.type === 'pickup' && e.kind === 'relic').length).toBe(1);
+  });
+});

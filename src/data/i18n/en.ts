@@ -404,6 +404,8 @@ export const en: Record<string, string> = {
   'summary.copied': 'Code copied to clipboard',
 
   'toast.relic': 'Relic',
+  'toast.lost': 'Lost',
+  'passage.floor': 'FLOOR {n} OF {of}',
 
   'slot.attack': 'Attack',
   'slot.dash': 'Dash',

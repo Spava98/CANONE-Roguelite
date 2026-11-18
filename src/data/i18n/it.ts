@@ -407,6 +407,8 @@ export const it: Record<string, string> = {
   'summary.copied': 'Codice copiato negli appunti',
 
   'toast.relic': 'Reliquia',
+  'toast.lost': 'Perduta',
+  'passage.floor': 'PIANO {n} DI {of}',
 
   'slot.attack': 'Attacco',
   'slot.dash': 'Scatto',

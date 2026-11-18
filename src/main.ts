@@ -8,6 +8,7 @@ import { World } from './game/sim/world';
 import { MAX_VOICES } from './game/sim/types';
 import { pickRelic } from './game/run/inventory';
 import { Fx } from './game/fx';
+import { SFX } from './data/sfx';
 import { Music } from './game/music';
 import { GameView } from './game/render';
 import { Ui, relicText } from './game/ui';
@@ -793,6 +794,7 @@ function launchChallenge(c: Challenge): void {
 }
 
 function launch(cfg: RunConfig, ranked: boolean, challenge: Challenge | null = null): void {
+  fx.passage.clear();
   audio.init();
   audio.setVolume(T.masterVolume);
   runCfg = cfg;
@@ -920,6 +922,9 @@ function handleUiEvents(): void {
       ui.toast(r.name, r.desc, r.color, ['relic', ev.relic]);
     } else if (ev.type === 'pickup' && ev.kind === 'score' && ev.relic) {
       ui.toast(t(`partitura.${ev.relic}.name`), t(`partitura.${ev.relic}.desc`), '#9be7ff', ['partitura', ev.relic]);
+    } else if (ev.type === 'relicLost') {
+      const r = relicText(ev.relic);
+      ui.toast(r.name, t('toast.lost'), '#8c95bd', ['relic', ev.relic], true);
     } else if (ev.type === 'talk' && mode === 'hub') {
       startTalk(ev.npc);
     } else if (ev.type === 'hubPortal' && mode === 'hub') {
@@ -1268,6 +1273,15 @@ function frame(now: number): void {
     acc += dt * (fx.slowmo > 0 ? T.slowmoScale : 1) * profile.settings.speed;
     let steps = 0;
     while (acc >= STEP && steps < MAX_STEPS_PER_FRAME) {
+      // Passaggio tra i piani: la stanza si chiude prima che il bioma cambi, e il tempo resta fermo nella discesa.
+      if (!fx.passage.stage && world.phase === 'room' && world.biomeTimer === 1) {
+        fx.passage.begin(world.biome.id);
+        audio.play(SFX.water, 0.8);
+      }
+      if (fx.passage.holds()) {
+        acc = 0;
+        break;
+      }
       simulate(input.sample(world.player.x, world.player.y, world.enemies));
       acc -= STEP;
       steps++;

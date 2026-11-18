@@ -8,6 +8,7 @@ import { t } from '../data/i18n';
 import { T } from './tuning';
 import type { World } from './sim/world';
 import type { Music } from './music';
+import { Passage } from './passage';
 
 export const VOICE_COLORS = ['#6fd6ff', '#ff9de0', '#9dff9a', '#ffd27a', '#c4a6ff'];
 const PLAYER_SPARK = '#fff3c4';
@@ -51,6 +52,8 @@ export class Fx {
   bannerLife = 0;
   bannerMax = 1;
   hpLag = T.playerMaxHp;
+  /** Discesa da un piano all'altro (tiene ferma la simulazione mentre scorre). */
+  passage = new Passage();
   private rng = new Rng(0xc0ffee);
 
   rand(): number {
@@ -454,8 +457,9 @@ export class Fx {
           audio.play(SFX.parry, 0.7);
           break;
         case 'biome':
-          this.flash('#ffffff', 0.35);
-          this.setBanner(t(`hud.biome.${ev.biome}`), 3, '#ffcf5c');
+          // Il nome del bioma nuovo compare nella discesa, non serve il cartello.
+          this.passage.arrive(ev.biome);
+          audio.play(SFX.bell, 0.6);
           break;
         case 'victory':
           this.setBanner(t('banner.victory'), 3, '#ffcf5c');
@@ -513,6 +517,7 @@ export class Fx {
     this.beatPulse = Math.max(0, this.beatPulse - dt * 4);
     this.flashA = Math.max(0, this.flashA - dt * 1.4);
     this.fade = Math.max(0, this.fade - dt * 3);
+    this.passage.update(dt);
     if (this.bannerLife > 0) this.bannerLife -= dt;
     if (this.slowmo > 0) this.slowmo -= dt;
     const hp = w.player.hp;

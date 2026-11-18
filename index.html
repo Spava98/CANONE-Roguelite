@@ -69,6 +69,8 @@
       .setuprow .weapons { flex-wrap: nowrap; gap: 6px; }
       .setuprow .wcard { width: auto; min-width: 84px; padding: 6px 10px; align-items: center; }
       .wcard.off { opacity: 0.4; cursor: not-allowed; }
+      .setuprow .wcard:has(.charpic) { flex-direction: row; gap: 6px; }
+      .wcard .charpic { width: 28px; height: 34px; margin: -4px 0; image-rendering: pixelated; flex: none; }
       body.cb-protan #stage { filter: url(#cb-protan); }
       body.cb-deutan #stage { filter: url(#cb-deutan); }
       body.cb-tritan #stage { filter: url(#cb-tritan); }
@@ -99,6 +101,11 @@
       .dialogue .dtext { display: flex; flex-direction: column; gap: 6px; }
       .dialogue .dhint { margin-top: 2px; }
       #toast.show { opacity: 1; transform: translate(-50%, 0); }
+      #toast .trow { display: flex; align-items: center; gap: 2px; text-align: left; padding: 3px 0; }
+      #toast .trow + .trow { border-top: 1px solid #2a2f4d; }
+      #toast .trow .ico { float: none; flex: none; }
+      #toast .trow .px { margin: 0; max-width: none; }
+      #toast .lost, #toast .ico.lost { opacity: 0.6; filter: grayscale(1); }
       #hint { position: absolute; left: 50%; top: 13%; transform: translate(-50%, -8px); max-width: 460px; padding: 8px 14px; background: #0b0d18e6; border: 1px solid #ffcf5c66; border-left: 3px solid #ffcf5c; border-radius: 6px; opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none; }
       #hint.show { opacity: 1; transform: translate(-50%, 0); }
       #hint .px { margin: 0 auto; }
