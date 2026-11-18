@@ -1,6 +1,7 @@
 import { HUB_NPCS, HUB_PORTAL, HUB_SPAWN } from '../data/hub';
 import { npcFrame } from './npcArt';
 import { eventFrame } from './eventArt';
+import { bossFrame } from './bossArt';
 import { categoryIcon, itemIcon } from './itemIcons';
 import type { ItemCategory } from '../data/itemArt';
 import { ap } from './sim/boss';
@@ -894,8 +895,49 @@ export class GameView {
 
   private drawBossTelegraph(c: CanvasRenderingContext2D, w: World, e: Enemy, ex: number, ey: number): void {
     const b = e.boss!;
+    // Raggio rotante: linea sottile durante il telegrafo, fascio pieno quando spazza.
+    if (b.beam) {
+      const x1 = ex + Math.cos(b.beam.ang) * b.beam.len;
+      const y1 = ey + Math.sin(b.beam.ang) * b.beam.len;
+      if (b.beam.on) {
+        c.globalCompositeOperation = 'lighter';
+        for (const [wdt, col] of [[9, 'rgba(255,90,122,0.25)'], [5, 'rgba(255,150,170,0.55)'], [2, 'rgba(255,240,245,0.95)']] as const) {
+          c.strokeStyle = col;
+          c.lineWidth = wdt;
+          c.beginPath();
+          c.moveTo(ex, ey);
+          c.lineTo(x1, y1);
+          c.stroke();
+        }
+        c.globalCompositeOperation = 'source-over';
+      } else {
+        c.strokeStyle = `rgba(255,90,122,${0.25 + 0.5 * ((w.tick >> 2) % 2)})`;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(ex, ey);
+        c.lineTo(x1, y1);
+        c.stroke();
+      }
+      c.lineWidth = 1;
+    }
     if (!b.attack || e.state !== 'windup') return;
     const A = BOSSES[b.id].attacks[b.attack];
+    if (A.verb === 'wall') {
+      // Il bordo da cui partirà il muro lampeggia.
+      const x = b.side > 0 ? ARENA.x0 : ARENA.x1 - 4;
+      c.fillStyle = `rgba(255,90,122,${0.2 + 0.4 * ((w.tick >> 3) % 2)})`;
+      c.fillRect(x, ARENA.y0, 4, ARENA.y1 - ARENA.y0);
+    } else if (A.verb === 'orbit') {
+      c.strokeStyle = `rgba(255,207,92,${0.3 + 0.4 * clamp(b.at / A.windup, 0, 1)})`;
+      c.beginPath();
+      c.arc(ex, ey, ap(A, 'radius'), 0, TAU);
+      c.stroke();
+    } else if (A.verb === 'homing') {
+      c.strokeStyle = 'rgba(200,180,255,0.5)';
+      c.beginPath();
+      c.arc(ex, ey, 10 + (b.at % 20), 0, TAU);
+      c.stroke();
+    }
     const wind = A.verb === 'charge' && b.rep > 0 ? ap(A, 'gap') : A.windup;
     const k = clamp(b.at / wind, 0, 1);
     c.lineWidth = 1;
@@ -1286,8 +1328,19 @@ export class GameView {
       sx = 0.8;
       sy = 1.3;
     }
-    if (e.boss?.transition) img = (w.tick >> 2) % 2 ? tinted(sp, '#6fd6ff') : sp.img;
-    if (e.flash > 0) img = sp.flash;
+    // Boss principali: sprite grandi con pose (attesa, caricamento, attacco) e aspetto per fase.
+    const art = e.boss ? bossFrame(e.boss.id, e.state === 'windup' ? 'windup' : e.state === 'act' ? 'act' : 'idle', e.boss.phase, Math.floor(w.tick / 10)) : null;
+    if (art) {
+      img = art.img;
+      // I boss grandi si deformano meno.
+      sx = 1 + (sx - 1) * 0.5;
+      sy = 1 + (sy - 1) * 0.5;
+      if (e.boss?.transition) img = (w.tick >> 2) % 2 ? art.flash : art.img;
+      if (e.flash > 0) img = art.flash;
+    } else {
+      if (e.boss?.transition) img = (w.tick >> 2) % 2 ? tinted(sp, '#6fd6ff') : sp.img;
+      if (e.flash > 0) img = sp.flash;
+    }
     const face = e.boss ? 1 : e.state === 'idle' ? (w.player.x >= e.x ? 1 : -1) : e.ax >= 0 ? 1 : -1;
     if (e.elite) {
       // Contorno nel colore dell'affisso.

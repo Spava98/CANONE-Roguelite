@@ -232,6 +232,9 @@ export interface Projectile {
   burst: boolean;
   hitIds: Set<number> | null;
   dead: boolean;
+  /** Proiettile che cerca il giocatore: rotazione massima per tick (radianti) e tick di ricerca rimasti. */
+  home?: number;
+  homeT?: number;
 }
 
 export interface PendingSpawn {

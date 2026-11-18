@@ -96,7 +96,8 @@ export function updateHazards(w: World): void {
   for (const h of w.hazards) {
     h.t++;
     if (h.t === h.warn) w.emit({ type: 'hazardHit', x: h.x, y: h.y, r: h.r, kind: h.kind });
-    if (h.t >= h.warn && !h.hit) {
+    // Le zone a danno zero sono solo indicazioni (dove potrebbe ricomparire un boss).
+    if (h.t >= h.warn && !h.hit && h.damage > 0) {
       const dx = p.x - h.x;
       const dy = p.y - h.y;
       const d = Math.hypot(dx, dy);

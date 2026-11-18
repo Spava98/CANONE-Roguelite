@@ -1175,6 +1175,19 @@ export class World {
       if (pr.dead) continue;
       pr.px = pr.x;
       pr.py = pr.y;
+      // Note che cercano: la velocità ruota verso il giocatore, poco per volta, finché dura la ricerca.
+      if (pr.home && pr.homeT && pr.homeT > 0) {
+        pr.homeT--;
+        const want = Math.atan2(p.y - pr.y, p.x - pr.x);
+        const cur = Math.atan2(pr.vy, pr.vx);
+        let d = want - cur;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        const a = cur + Math.max(-pr.home, Math.min(pr.home, d));
+        const sp = Math.hypot(pr.vx, pr.vy);
+        pr.vx = Math.cos(a) * sp;
+        pr.vy = Math.sin(a) * sp;
+      }
       pr.x += pr.vx / 60;
       pr.y += pr.vy / 60;
       // La corrente devia i proiettili nemici (non i tuoi) ma non li spinge fuori: escono solo con la loro velocità.

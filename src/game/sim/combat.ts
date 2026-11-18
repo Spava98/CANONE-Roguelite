@@ -64,6 +64,9 @@ export interface ShotOpts {
   stick?: boolean;
   burst?: boolean;
   bounce?: boolean;
+  /** Ricerca del giocatore: rotazione per tick e durata in tick. */
+  home?: number;
+  homeT?: number;
 }
 
 /** Crea un proiettile: nemico per default, del giocatore con `friendly`. */
@@ -72,6 +75,7 @@ export function addShot(w: World, o: ShotOpts): Projectile {
     x: o.x, y: o.y, px: o.x, py: o.y, vx: o.vx, vy: o.vy, r: o.r ?? 3, damage: o.damage, life: o.life ?? 360,
     bounce: o.bounce ?? false, friendly: o.friendly ?? false, src: o.src ?? -1, kind: o.kind ?? 'effect',
     pierce: o.pierce ?? 0, stick: o.stick ?? false, burst: o.burst ?? false, hitIds: null, dead: false,
+    ...(o.home ? { home: o.home, homeT: o.homeT ?? 120 } : {}),
   };
   // I proiettili nemici risentono di Sordina di gomma e Stonatura.
   if (!pr.friendly && !pr.bounce) {

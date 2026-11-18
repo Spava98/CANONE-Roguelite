@@ -141,3 +141,48 @@ describe('scene degli eventi', () => {
     for (const e of EVENTS) expect(hasEventArt(e.id), e.id).toBe(true);
   });
 });
+
+describe('boss distinti', () => {
+  it('ogni boss principale ha un verbo firma, nessuna coppia ne condivide più di due, ventaglio in al massimo 5', async () => {
+    const { BOSS_LIST } = await import('../src/data/bosses');
+    // Il Silenzio è il riassunto dei quattro biomi: per scelta riprende le mosse degli altri.
+    const list = BOSS_LIST.filter((b) => b.id !== 'silenzio');
+    const verbs = new Map(list.map((b) => [b.id, new Set(Object.values(b.attacks).map((a) => a.verb))]));
+    for (const b of list.filter((x) => !x.mini)) {
+      const own = [...verbs.get(b.id)!].filter((v) => list.every((o) => o.id === b.id || !verbs.get(o.id)!.has(v)));
+      expect(own.length, `${b.id} senza verbo firma`).toBeGreaterThanOrEqual(1);
+    }
+    for (const a of list) for (const b of list) {
+      if (a.id >= b.id) continue;
+      const shared = [...verbs.get(a.id)!].filter((v) => verbs.get(b.id)!.has(v));
+      expect(shared.length, `${a.id} e ${b.id} condividono ${shared.join(',')}`).toBeLessThanOrEqual(2);
+    }
+    expect(list.filter((b) => verbs.get(b.id)!.has('fan')).length).toBeLessThanOrEqual(5);
+  });
+});
+
+describe('attacchi dei boss', () => {
+  it('ogni attacco di ogni boss parte, si conclude e non lascia proiettili in orbita', async () => {
+    const { BOSS_LIST } = await import('../src/data/bosses');
+    for (const def of BOSS_LIST) {
+      for (const atk of Object.keys(def.attacks)) {
+        const w = new World(`ATK${def.id}`, { mode: 'sandbox' });
+        (w as unknown as { spawnBoss(id: string): void }).spawnBoss(def.id);
+        const b = w.boss!.boss!;
+        b.transition = 0;
+        b.attack = atk;
+        b.at = 0;
+        let ticks = 0;
+        while (b.attack === atk && ticks < 1500) {
+          w.player.invuln = 99;
+          w.player.hp = w.player.maxHp;
+          w.step(NO_INPUT);
+          w.events.length = 0;
+          ticks++;
+        }
+        expect(ticks, `${def.id}.${atk}`).toBeLessThan(1500);
+        expect(b.orbit.length, `${def.id}.${atk}`).toBe(0);
+      }
+    }
+  });
+});
