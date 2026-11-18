@@ -26,7 +26,7 @@ import { ENEMY_LIST } from './data/enemies';
 import { BOSS_LIST } from './data/bosses';
 import { BIOMES } from './data/biomes';
 import { ALL_RELICS, RELIC_RARITY_COLOR } from './data/relics';
-import { BOONS, TIMBRO_COLOR } from './data/boons';
+import { BOONS, BOON_RARITY_COLOR, TIMBRO_COLOR } from './data/boons';
 import { LORE } from './data/lore';
 import { SPRITES } from './data/sprites';
 import { buildSprite } from './engine/sprites';
@@ -922,6 +922,9 @@ function handleUiEvents(): void {
       ui.toast(r.name, r.desc, r.color, ['relic', ev.relic]);
     } else if (ev.type === 'pickup' && ev.kind === 'score' && ev.relic) {
       ui.toast(t(`partitura.${ev.relic}.name`), t(`partitura.${ev.relic}.desc`), '#9be7ff', ['partitura', ev.relic]);
+    } else if (ev.type === 'boonGain') {
+      const b = boonText(ev.boon, ev.rarity, ev.level);
+      ui.toast(b.name, b.desc, BOON_RARITY_COLOR[ev.rarity], ['boon', ev.boon]);
     } else if (ev.type === 'relicLost') {
       const r = relicText(ev.relic);
       ui.toast(r.name, t('toast.lost'), '#8c95bd', ['relic', ev.relic], true);

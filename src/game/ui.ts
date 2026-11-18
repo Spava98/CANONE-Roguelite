@@ -54,8 +54,10 @@ function px(markup: string, o: PxOpts = {}): string {
 }
 
 /** Icona pixel di un oggetto per l'HTML. */
-/** Voci al massimo nel riquadro degli avvisi (le più vecchie escono). */
-const TOAST_MAX = 4;
+/** Avvisi in coda al massimo nel carosello, e quanto resta a schermo ognuno (l'ultimo un po' di più). */
+const TOAST_MAX = 6;
+const TOAST_STEP_MS = 2600;
+const TOAST_LAST_MS = 3200;
 const ico = (kind: IconKind, id: string, cls = 'ico'): string => `<img class="${cls}" src="${itemIconUrl(kind, id)}" alt="">`;
 
 export type UiView = 'none' | 'title' | 'menu' | 'talk' | 'choice' | 'event' | 'pause' | 'summary';
@@ -160,6 +162,7 @@ export class Ui {
   weapon: WeaponId = 'diapason';
   private toastTimer = 0;
   private toasts: { title: string; body: string; color: string; icon?: [IconKind, string]; lost: boolean }[] = [];
+  private toastAt = 0;
 
   constructor(private overlay: HTMLElement, private toastEl: HTMLElement) {}
 
@@ -512,24 +515,40 @@ export class Ui {
   }
 
   /**
-   * Avviso in basso. Gli avvisi che arrivano mentre uno è ancora a schermo si impilano nello stesso riquadro
-   * (un evento che dà due reliquie, o una reliquia e una Dissonanza, le mostra tutte e due).
+   * Avviso in basso, a carosello: gli oggetti presi insieme (dono e Partitura iniziali, due reliquie da un evento,
+   * reliquia e Dissonanza) passano uno alla volta, con l'indicatore di quanti sono. Un avviso che arriva mentre
+   * il carosello gira si mette in coda invece di sostituire quello a schermo.
    */
   toast(title: string, body: string, color: string, icon?: [IconKind, string], lost = false): void {
-    if (!this.toastEl.classList.contains('show')) this.toasts = [];
-    this.toasts.push({ title, body, color, icon, lost });
-    if (this.toasts.length > TOAST_MAX) this.toasts.shift();
-    const list = this.toasts;
-    if (list.length === 1) {
-      this.toastEl.innerHTML = `${icon ? ico(icon[0], icon[1], `ico big${lost ? ' lost' : ''}`) : ''}${px(`<b style="color:${color}">${title}</b>${body ? `<br>${body}` : ''}`, { max: 190, align: 'center' })}`;
-    } else {
-      this.toastEl.innerHTML = list
-        .map((e) => `<div class="trow${e.lost ? ' lost' : ''}">${e.icon ? ico(e.icon[0], e.icon[1], 'ico') : ''}${px(`<b style="color:${e.color}">${e.title}</b>${e.body ? `<br>${e.body}` : ''}`, { max: 170 })}</div>`)
-        .join('');
+    if (!this.toastEl.classList.contains('show')) {
+      this.toasts = [];
+      this.toastAt = 0;
     }
+    this.toasts.push({ title, body, color, icon, lost });
+    // Coda limitata: se ne arrivano troppe, si saltano le più vecchie non ancora mostrate.
+    while (this.toasts.length - this.toastAt > TOAST_MAX) this.toasts.splice(this.toastAt + 1, 1);
+    if (this.toasts.length === 1) this.showToast(0);
+    else this.drawToast(false);
+  }
+
+  private showToast(i: number): void {
+    this.toastAt = i;
+    this.drawToast(true);
     this.toastEl.classList.add('show');
     window.clearTimeout(this.toastTimer);
-    // Più voci, più tempo per leggerle.
-    this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), 3200 + 1300 * (list.length - 1));
+    this.toastTimer = window.setTimeout(() => {
+      if (this.toastAt + 1 < this.toasts.length) this.showToast(this.toastAt + 1);
+      else this.toastEl.classList.remove('show');
+    }, this.toastAt + 1 < this.toasts.length ? TOAST_STEP_MS : TOAST_LAST_MS);
+  }
+
+  private drawToast(enter: boolean): void {
+    const e = this.toasts[this.toastAt];
+    if (!e) return;
+    const n = this.toasts.length;
+    const dots = n > 1
+      ? `<div class="tdots">${this.toasts.map((_, k) => `<i class="${k === this.toastAt ? 'on' : k < this.toastAt ? 'seen' : ''}"></i>`).join('')}${px(`${this.toastAt + 1}/${n}`, { color: '#6b7299' })}</div>`
+      : '';
+    this.toastEl.innerHTML = `<div class="tcard${enter ? ' enter' : ''}${e.lost ? ' lost' : ''}">${e.icon ? ico(e.icon[0], e.icon[1], 'ico big') : ''}${px(`<b style="color:${e.color}">${e.title}</b>${e.body ? `<br>${e.body}` : ''}`, { max: 190, align: 'center' })}</div>${dots}`;
   }
 }

@@ -101,11 +101,14 @@
       .dialogue .dtext { display: flex; flex-direction: column; gap: 6px; }
       .dialogue .dhint { margin-top: 2px; }
       #toast.show { opacity: 1; transform: translate(-50%, 0); }
-      #toast .trow { display: flex; align-items: center; gap: 2px; text-align: left; padding: 3px 0; }
-      #toast .trow + .trow { border-top: 1px solid #2a2f4d; }
-      #toast .trow .ico { float: none; flex: none; }
-      #toast .trow .px { margin: 0; max-width: none; }
-      #toast .lost, #toast .ico.lost { opacity: 0.6; filter: grayscale(1); }
+      #toast .tcard.enter { animation: toastin 0.25s ease-out; }
+      @keyframes toastin { from { opacity: 0; transform: translateX(14px); } }
+      #toast .tcard.lost { opacity: 0.6; filter: grayscale(1); }
+      #toast .tdots { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 6px; }
+      #toast .tdots i { width: 6px; height: 6px; border-radius: 1px; background: #343a5c; }
+      #toast .tdots i.seen { background: #6b7299; }
+      #toast .tdots i.on { background: #ffcf5c; }
+      #toast .tdots .px { margin: 0 0 0 4px; }
       #hint { position: absolute; left: 50%; top: 13%; transform: translate(-50%, -8px); max-width: 460px; padding: 8px 14px; background: #0b0d18e6; border: 1px solid #ffcf5c66; border-left: 3px solid #ffcf5c; border-radius: 6px; opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none; }
       #hint.show { opacity: 1; transform: translate(-50%, 0); }
       #hint .px { margin: 0 auto; }

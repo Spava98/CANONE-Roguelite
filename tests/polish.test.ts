@@ -260,3 +260,11 @@ describe('avvisi degli oggetti', () => {
     expect(w.events.filter((e) => e.type === 'pickup' && e.kind === 'relic').length).toBe(1);
   });
 });
+
+describe('avvisi all avvio', () => {
+  it('l Organista riceve dono e Partitura, e tutti e due vengono annunciati', () => {
+    const w = new World('ORGANO', { character: 'organista' } as ConstructorParameters<typeof World>[1]);
+    expect(w.events.filter((e) => e.type === 'boonGain').length).toBe(1);
+    expect(w.events.filter((e) => e.type === 'pickup' && e.kind === 'score').length).toBe(1);
+  });
+});

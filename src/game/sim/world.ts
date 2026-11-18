@@ -243,7 +243,10 @@ export class World {
       // L'Organista parte con un dono dell'Organo e una Partitura (da uno stream proprio: non sposta il bottino).
       if (this.charDef.startTimbro) {
         const first = boonOptions(this, this.charDef.startTimbro, new Rng(hashString(`${seed}::personaggio`)))[0];
-        if (first) applyBoon(this, first);
+        if (first) {
+          applyBoon(this, first);
+          this.emit({ type: 'boonGain', boon: first.id, rarity: first.rarity, level: first.level });
+        }
       }
       if (this.charDef.startPartitura) this.setPartitura(pickPartitura(this));
       this.enterNode(this.node);

@@ -333,6 +333,8 @@ export type SimEvent =
   | { type: 'lightning'; pts: number[] }
   | { type: 'explode'; x: number; y: number; r: number }
   | { type: 'pickup'; x: number; y: number; kind: PickupKind; relic: string | null; value: number }
+  /** Un dono ricevuto senza passare dalla scelta (dono iniziale del personaggio). */
+  | { type: 'boonGain'; boon: string; rarity: BoonRarity; level: number }
   /** Una reliquia (o una Dissonanza) tolta da un evento. */
   | { type: 'relicLost'; relic: string }
   | { type: 'heal'; x: number; y: number; amount: number }
