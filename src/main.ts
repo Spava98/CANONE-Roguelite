@@ -55,6 +55,8 @@ const view = new GameView(renderer);
 const sanitize = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
 const params = new URLSearchParams(location.search);
 const isWeapon = (v: string | null): v is WeaponId => !!v && (WEAPON_IDS as string[]).includes(v);
+/** Strumenti di sviluppo (pannello F1, tasti F2–F8, seed e FPS nell'HUD): solo con `?debug` nell'indirizzo. */
+const DEBUG = params.has('debug');
 
 /** Lo Strumento scelto per ultimo è una comodità per chi gioca: se lo storage non c'è, si riparte dal Diapason. */
 /** Profilo salvato: impostazioni, progressi, ultimo Strumento usato. */
@@ -533,26 +535,9 @@ function showScreen(select = 0): void {
       { id: 'back', label: t('menu.back') },
     ], onMenu, { title: t('menu.challenges'), info: t('chal.info'), select });
   } else if (screen === 'controls') {
-    ui.showMenu([{ id: 'back', label: t('menu.back') }], onMenu, {
-      title: t('menu.controls'),
-      info: `${t('title.controls')}<br><br>${t('title.pad')}<br><br>${t('title.tools')}`,
-      select,
-    });
+    ui.showMenu([{ id: 'back', label: t('menu.back') }], onMenu, { title: t('menu.controls'), info: controlsInfo(), select });
   } else if (screen === 'options') {
-    const s = profile.settings;
-    ui.showMenu([
-      { id: 'lang', label: `${t('options.lang')}: ${t(`options.lang.${s.lang}`)}` },
-      { id: 'volume', label: `${t('options.volume')}: ${pct(s.volume)}` },
-      { id: 'muted', label: `${t('options.audio')}: ${t(s.muted ? 'options.off' : 'options.on')}` },
-      { id: 'shake', label: `${t('options.shake')}: ${pct(s.shake)}`, desc: t('options.shake.desc') },
-      { id: 'flash', label: `${t('options.flash')}: ${pct(s.flash)}`, desc: t('options.flash.desc') },
-      { id: 'palette', label: `${t('options.palette')}: ${t(`options.palette.${s.palette}`)}`, desc: t('options.palette.desc') },
-      { id: 'speed', label: `${t('options.speed')}: ${pct(s.speed)}`, desc: t('options.speed.desc') },
-      { id: 'bold', label: `${t('options.bold')}: ${t(s.bold ? 'options.on' : 'options.off')}`, desc: t('options.bold.desc') },
-      { id: 'aim', label: `${t('options.aim')}: ${s.aim}°`, desc: t('options.aim.desc') },
-      { id: 'hints', label: `${t('options.hints')}: ${t(s.hints ? 'options.on' : 'options.off')}`, desc: t('options.hints.desc') },
-      { id: 'back', label: t('menu.back') },
-    ], onMenu, { title: t('menu.options'), hint: t('options.hint'), select, compact: true, grid: false });
+    ui.showMenu(optionItems(), onMenu, { title: t('menu.options'), hint: t('options.hint'), select, compact: true, grid: false });
   } else {
     ui.showMenu([
       { id: 'export', label: t('save.export') },
@@ -561,6 +546,29 @@ function showScreen(select = 0): void {
       { id: 'back', label: t('menu.back') },
     ], onMenu, { title: t('menu.save'), info: t('menu.profile', { echi: profile.echi, runs: profile.runs, wins: profile.wins }), message: menuMessage, select });
   }
+}
+
+/** Testo della schermata Comandi (gli strumenti di sviluppo solo con `?debug`). */
+function controlsInfo(): string {
+  return `${t('title.controls')}<br><br>${t('title.pad')}<br><br>${t(DEBUG ? 'title.tools' : 'title.misc')}`;
+}
+
+/** Voci delle Opzioni (dal menu principale e dalla pausa). */
+function optionItems(): { id: string; label: string; desc?: string }[] {
+  const s = profile.settings;
+  return [
+    { id: 'lang', label: `${t('options.lang')}: ${t(`options.lang.${s.lang}`)}` },
+    { id: 'volume', label: `${t('options.volume')}: ${pct(s.volume)}` },
+    { id: 'muted', label: `${t('options.audio')}: ${t(s.muted ? 'options.off' : 'options.on')}` },
+    { id: 'shake', label: `${t('options.shake')}: ${pct(s.shake)}`, desc: t('options.shake.desc') },
+    { id: 'flash', label: `${t('options.flash')}: ${pct(s.flash)}`, desc: t('options.flash.desc') },
+    { id: 'palette', label: `${t('options.palette')}: ${t(`options.palette.${s.palette}`)}`, desc: t('options.palette.desc') },
+    { id: 'speed', label: `${t('options.speed')}: ${pct(s.speed)}`, desc: t('options.speed.desc') },
+    { id: 'bold', label: `${t('options.bold')}: ${t(s.bold ? 'options.on' : 'options.off')}`, desc: t('options.bold.desc') },
+    { id: 'aim', label: `${t('options.aim')}: ${s.aim}°`, desc: t('options.aim.desc') },
+    { id: 'hints', label: `${t('options.hints')}: ${t(s.hints ? 'options.on' : 'options.off')}`, desc: t('options.hints.desc') },
+    { id: 'back', label: t('menu.back') },
+  ];
 }
 
 function persistSettings(): void {
@@ -883,10 +891,71 @@ function showSummary(): void {
   ui.showSummary(world, outcome, lastEchi, profile.echi, lastUnlock, lastLore, lastHeatRecord, { code: runCode(), ranked: runRanked, challenge: challengeLine() });
 }
 
+/** Schermata aperta nella pausa, e abbandono armato (serve una seconda conferma). */
+let pauseScreen: 'main' | 'options' | 'controls' = 'main';
+let abandonArmed = false;
+const PAUSE_IDS = ['resume', 'options', 'controls', 'abandon'] as const;
+
+function showPauseScreen(select = 0): void {
+  if (pauseScreen === 'options') {
+    ui.showMenu(optionItems(), onPause, { header: false, title: t('menu.options'), hint: t('options.hint'), select, compact: true, grid: false });
+  } else if (pauseScreen === 'controls') {
+    ui.showMenu([{ id: 'back', label: t('menu.back') }], onPause, { header: false, title: t('menu.controls'), info: controlsInfo(), select });
+  } else {
+    ui.showPause(
+      world,
+      [
+        { id: 'resume', label: t('pause.resume') },
+        { id: 'options', label: t('menu.options') },
+        { id: 'controls', label: t('menu.controls') },
+        { id: 'abandon', label: t(abandonArmed ? 'pause.abandon.confirm' : 'pause.abandon'), desc: t('pause.abandon.desc') },
+      ],
+      onPause,
+      select,
+      abandonArmed ? t('pause.abandon.warn') : '',
+    );
+  }
+}
+
+function onPause(id: string): void {
+  const keep = ui.selected;
+  if (pauseScreen === 'main') {
+    if (id === 'resume') setPaused(false);
+    else if (id === 'options' || id === 'controls') {
+      pauseScreen = id;
+      abandonArmed = false;
+      showPauseScreen();
+    } else if (id === 'abandon') {
+      if (abandonArmed) endRun('abandon');
+      else {
+        abandonArmed = true;
+        showPauseScreen(keep);
+      }
+    }
+    return;
+  }
+  if (id === 'back') {
+    const from = pauseScreen;
+    pauseScreen = 'main';
+    showPauseScreen(PAUSE_IDS.indexOf(from));
+    return;
+  }
+  adjustOption(id, 0);
+  showPauseScreen(keep);
+}
+
+/** Indietro dalla pausa: da una sottoschermata si torna al menu della pausa, dal menu si riprende. */
+function pauseBack(): void {
+  if (pauseScreen === 'main') setPaused(false);
+  else onPause('back');
+}
+
 function setPaused(on: boolean): void {
   if (on && mode === 'play' && world.phase !== 'choice' && world.phase !== 'event') {
     mode = 'pause';
-    ui.showPause(world);
+    pauseScreen = 'main';
+    abandonArmed = false;
+    showPauseScreen();
   } else if (!on && mode === 'pause') {
     mode = 'play';
     ui.hide();
@@ -903,7 +972,7 @@ function refreshOverlay(): void {
   if (mode === 'title') showScreen(ui.selected);
   else if (mode === 'talk') showTalkLine();
   else if (mode === 'setup') showSetup();
-  else if (mode === 'pause') ui.showPause(world);
+  else if (mode === 'pause') showPauseScreen(ui.selected);
   else if (mode === 'summary') showSummary();
   else if (mode === 'heat') showHeat();
   else if (mode === 'encore') showEncore(ui.selected);
@@ -989,14 +1058,15 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (e.code === 'F1') {
+  if (e.code === 'F1' && DEBUG) {
     e.preventDefault();
     panel.toggle();
     return;
   }
-  // Mentre si scrive il seed, L e M sono lettere, non scorciatoie.
+  // Mentre si scrive il seed, L e M sono lettere, non scorciatoie. La lingua non cambia mentre ci si muove
+  // (in gioco e al Sagrato): un tasto sfiorato per errore cambierebbe tutti i testi.
   const typing = mode === 'setup' && typedSeed !== null;
-  if (e.code === 'KeyL' && !typing) {
+  if (e.code === 'KeyL' && !typing && mode !== 'play' && mode !== 'hub') {
     setLang(getLang() === 'it' ? 'en' : 'it');
     profile.settings.lang = getLang();
     saveProfile(profile);
@@ -1120,8 +1190,18 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (mode === 'pause') {
-    if (e.code === 'Escape' || e.code === 'KeyP') setPaused(false);
-    else if (e.code === 'KeyQ') endRun('abandon');
+    const dir = keyDir(e.code);
+    const opts = pauseScreen === 'options';
+    if (dir && !(opts && dir.dx !== 0)) ui.moveMenu(dir.dx, dir.dy);
+    else if (dir && opts) {
+      const id = ui.menuIds[ui.selected];
+      if (id !== 'back') {
+        adjustOption(id, dir.dx);
+        showPauseScreen(ui.selected);
+      }
+    } else if (e.code === 'Enter' || e.code === 'Space') onPause(ui.menuIds[ui.selected]);
+    else if (e.code === 'Escape' || e.code === 'KeyP') pauseBack();
+    e.preventDefault();
     return;
   }
   if (mode === 'summary') {
@@ -1146,7 +1226,10 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'Escape' || e.code === 'KeyP') {
     setPaused(true);
-  } else if (e.code === 'F2') {
+    return;
+  }
+  if (!DEBUG) return;
+  if (e.code === 'F2') {
     e.preventDefault();
     voiceCount = (voiceCount % MAX_VOICES) + 1;
     world.baseVoices = voiceCount;
@@ -1239,7 +1322,15 @@ function handlePad(): void {
     if (has(PAD.A) || has(PAD.START)) startRun(typedSeed ?? '', weaponId);
     if (has(PAD.B)) backFromSetup();
   } else if (mode === 'pause') {
-    if (has(PAD.START) || has(PAD.B)) setPaused(false);
+    const opts = pauseScreen === 'options';
+    if (nav && !(opts && nav.dx !== 0)) ui.moveMenu(nav.dx, nav.dy);
+    if ((left || right) && opts && ui.menuIds[ui.selected] !== 'back') {
+      adjustOption(ui.menuIds[ui.selected], left ? -1 : 1);
+      showPauseScreen(ui.selected);
+    }
+    if (has(PAD.A)) onPause(ui.menuIds[ui.selected]);
+    else if (has(PAD.B)) pauseBack();
+    else if (has(PAD.START)) setPaused(false);
   } else if (mode === 'summary') {
     if (has(PAD.A)) replayRun();
     else if (has(PAD.Y)) startRun('');
@@ -1305,12 +1396,27 @@ function frame(now: number): void {
       titleBeat = b;
       if (mode !== 'splash' && audio.ctx) music.titleBeat(b);
     }
-  } else view.draw(world, fx, mode === 'play' || mode === 'hub' ? acc / STEP : 1, { fps, pad: input.usingPad, echi: profile.echi });
+  } else view.draw(world, fx, mode === 'play' || mode === 'hub' ? acc / STEP : 1, { fps, pad: input.usingPad, echi: profile.echi, debug: DEBUG });
   requestAnimationFrame(frame);
 }
 
 window.addEventListener('pointerdown', () => {
   if (mode === 'splash') leaveSplash();
+});
+
+// La run si ferma da sola quando la finestra perde il focus (cambio di scheda, Alt+Tab).
+const autoPause = (): void => setPaused(true);
+window.addEventListener('blur', autoPause);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) autoPause();
+});
+
+// Chiudere o ricaricare la scheda a run in corso la perde: il browser chiede conferma.
+window.addEventListener('beforeunload', (e) => {
+  if (!DEBUG && (mode === 'play' || mode === 'pause' || mode === 'encore')) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
 });
 showSplash();
 requestAnimationFrame(frame);

@@ -36,6 +36,8 @@ export interface HudInfo {
   pad: boolean;
   /** Echi Perduti del profilo (HUD del Sagrato). */
   echi?: number;
+  /** Modalità sviluppo (`?debug`): seed e FPS a schermo. */
+  debug?: boolean;
 }
 
 /** Icone 7x7 disegnate da codice. */
@@ -1767,8 +1769,10 @@ export class GameView {
     c.fillStyle = '#ffcf5c';
     c.fillRect(Math.round(VIEW_W / 2 - 18 + phase * 34), my + 6, 2, 3);
 
-    drawText(c, `${t('hud.seed')} ${w.seed}`, 8, VIEW_H - 9, '#4a5488');
-    drawText(c, `${Math.round(info.fps)} FPS`, VIEW_W - 8, VIEW_H - 9, '#4a5488', 1, 2);
+    if (info.debug) {
+      drawText(c, `${t('hud.seed')} ${w.seed}`, 8, VIEW_H - 9, '#4a5488');
+      drawText(c, `${Math.round(info.fps)} FPS`, VIEW_W - 8, VIEW_H - 9, '#4a5488', 1, 2);
+    }
     if (w.stress) drawTextShadow(c, `${t('hud.stress')} ${w.enemies.length}/${w.projectiles.length}`, VIEW_W / 2, 30, '#ff5a7a', 1, 1);
 
     if (fx.bannerLife > 0) {

@@ -5,6 +5,7 @@ export const en: Record<string, string> = {
   'title.controls': '<kbd>WASD</kbd> move · <kbd>Mouse</kbd> aim · <kbd>Left click</kbd> attack · <kbd>Right click</kbd>/<kbd>F</kbd> special · <kbd>Space</kbd> dash · <kbd>Q</kbd> Score · <kbd>E</kbd> interact · <kbd>Esc</kbd> pause',
   'title.pad': 'Gamepad: left stick move · right stick aim · <kbd>RT</kbd>/<kbd>X</kbd> attack · <kbd>B</kbd> special · <kbd>A</kbd>/<kbd>RB</kbd> dash · <kbd>LB</kbd> Score · <kbd>Y</kbd> interact · <kbd>Start</kbd> pause',
   'title.tools': '<kbd>F1</kbd> tuning · <kbd>F2</kbd> Voices · <kbd>F3</kbd> stress test · <kbd>F4</kbd> clear room · <kbd>F6</kbd> random relic · <kbd>F8</kbd> go to boss · <kbd>L</kbd> language · <kbd>M</kbd> mute',
+  'title.misc': '<kbd>M</kbd> sound on/off · <kbd>L</kbd> language (in menus)',
   'title.start': 'Start <kbd>Enter</kbd>',
 
   'choice.title.ottoni': 'Gift of the Brass',
@@ -18,7 +19,12 @@ export const en: Record<string, string> = {
   'pause.relics': 'Relics',
   'pause.boons': 'Gifts',
   'pause.none': 'None',
-  'pause.keys': '<kbd>Esc</kbd> resume · <kbd>Q</kbd> abandon run',
+  'pause.keys': '<kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>Enter</kbd> confirm · <kbd>Esc</kbd> resume',
+  'pause.resume': 'Resume',
+  'pause.abandon': 'Abandon run',
+  'pause.abandon.confirm': 'Confirm: abandon',
+  'pause.abandon.desc': 'The run ends here: you keep half the Echoes earned so far.',
+  'pause.abandon.warn': 'Press again to abandon the run.',
 
   'summary.dead': 'Silence.',
   'summary.victory': 'The canon is complete.',

@@ -79,6 +79,8 @@ Il profilo (sblocchi, codex, Contrappunto) si salva nel browser, nel `localStora
 | `npm run preview` | Serve la versione di `dist/` per provarla in locale. |
 | `npm run sim -- 200` | Fa giocare 200 run a un bot senza grafica e stampa un report (vittorie, crash, durata, reliquie). Opzioni: `prudente`, `grado=N`, `endless`. |
 
+**Strumenti di sviluppo:** aggiungi `?debug` all'indirizzo (per esempio <http://localhost:5173/?debug>). Così si attivano il pannello di tuning (F1), i tasti F2–F8 (Voci, stress test, libera la stanza, reliquia a caso, vai al boss), e seed e FPS nell'HUD. In modalità debug il browser non chiede conferma se chiudi la scheda durante una run. Senza `?debug` questi comandi sono disattivati.
+
 La cartella `dist/` è statica: si può pubblicare su qualunque hosting di file (GitHub Pages, Netlify, itch.io come gioco HTML).
 
 ## Problemi comuni

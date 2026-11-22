@@ -8,6 +8,7 @@ export const it: Record<string, string> = {
   'title.controls': '<kbd>WASD</kbd> muovi · <kbd>Mouse</kbd> mira · <kbd>Click sx</kbd> attacca · <kbd>Click dx</kbd>/<kbd>F</kbd> speciale · <kbd>Spazio</kbd> scatto · <kbd>Q</kbd> Partitura · <kbd>E</kbd> interagisci · <kbd>Esc</kbd> pausa',
   'title.pad': 'Gamepad: levetta sx muovi · levetta dx mira · <kbd>RT</kbd>/<kbd>X</kbd> attacca · <kbd>B</kbd> speciale · <kbd>A</kbd>/<kbd>RB</kbd> scatto · <kbd>LB</kbd> Partitura · <kbd>Y</kbd> interagisci · <kbd>Start</kbd> pausa',
   'title.tools': '<kbd>F1</kbd> tuning · <kbd>F2</kbd> Voci · <kbd>F3</kbd> stress test · <kbd>F4</kbd> libera la stanza · <kbd>F6</kbd> reliquia a caso · <kbd>F8</kbd> vai al boss · <kbd>L</kbd> lingua · <kbd>M</kbd> muto',
+  'title.misc': '<kbd>M</kbd> audio sì/no · <kbd>L</kbd> lingua (nei menu)',
   'title.start': 'Inizia <kbd>Invio</kbd>',
 
   'choice.title.ottoni': 'Dono degli Ottoni',
@@ -21,7 +22,12 @@ export const it: Record<string, string> = {
   'pause.relics': 'Reliquie',
   'pause.boons': 'Doni',
   'pause.none': 'Nessuno',
-  'pause.keys': '<kbd>Esc</kbd> riprendi · <kbd>Q</kbd> abbandona la run',
+  'pause.keys': '<kbd>↑</kbd><kbd>↓</kbd> scegli · <kbd>Invio</kbd> conferma · <kbd>Esc</kbd> riprendi',
+  'pause.resume': 'Riprendi',
+  'pause.abandon': 'Abbandona la run',
+  'pause.abandon.confirm': 'Conferma: abbandona',
+  'pause.abandon.desc': 'La run finisce qui: tieni metà degli Echi guadagnati finora.',
+  'pause.abandon.warn': 'Premi di nuovo per abbandonare la run.',
 
   'summary.dead': 'Silenzio.',
   'summary.victory': 'Il canone è compiuto.',

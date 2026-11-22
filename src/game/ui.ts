@@ -277,7 +277,7 @@ export class Ui {
   }
 
   /** Menu verticale con intestazione e messaggio facoltativi; `onPick` riceve l'id della voce. */
-  showMenu(items: MenuItem[], onPick: (id: string) => void, opts: { title?: string; info?: string; message?: string; hint?: string; select?: number; header?: boolean; compact?: boolean; grid?: boolean } = {}): void {
+  showMenu(items: MenuItem[], onPick: (id: string) => void, opts: { title?: string; info?: string; message?: string; hint?: string; select?: number; header?: boolean; compact?: boolean; grid?: boolean; extra?: string } = {}): void {
     this.menuIds = items.map((i) => i.id);
     this.menuDescs = items.map((i) => i.desc ?? '');
     const list = items
@@ -290,7 +290,8 @@ export class Ui {
        <div class="menu${opts.grid ?? opts.compact ? ' grid' : ''}">${list}</div>
        <p id="mdesc"></p>
        ${opts.message ? `<p class="msg">${px(opts.message, { color: '#9dff9a', align: 'center', max: 360 })}</p>` : ''}
-       <p class="small">${px(opts.hint ?? t('menu.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
+       <p class="small">${px(opts.hint ?? t('menu.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>
+       ${opts.extra ?? ''}`,
       'menu',
     );
     this.overlay.querySelectorAll<HTMLButtonElement>('.mitem').forEach((el) => {
@@ -476,8 +477,10 @@ export class Ui {
     return `<div class="lists">${part}<div><h3>${px(t('pause.boons'), { color: '#f1e6c0' })}</h3><ul>${boons}</ul></div><div><h3>${px(t('pause.relics'), { color: '#f1e6c0' })}</h3><ul>${relics}</ul></div>${cursesHtml}</div>`;
   }
 
-  showPause(w: World): void {
-    this.show(`<h2>${px(t('pause.title'), { color: '#f1e6c0', scale: 3 })}</h2>${this.buildList(w)}<p class="small">${px(t('pause.keys'), { color: '#aab1cf' })}</p>`, 'pause');
+  /** Pausa: menu (riprendi, opzioni, comandi, abbandona) e sotto doni e reliquie della run. */
+  showPause(w: World, items: MenuItem[], onPick: (id: string) => void, select = 0, message = ''): void {
+    this.showMenu(items, onPick, { header: false, title: t('pause.title'), hint: t('pause.keys'), select, message, extra: this.buildList(w) });
+    this.view = 'pause';
   }
 
   showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon', echi = 0, totalEchi = 0, unlocked: string | null = null, lore: string[] = [], heatRecord = false, run: { code: string; ranked: boolean; challenge?: string } = { code: w.seed, ranked: true }): void {
