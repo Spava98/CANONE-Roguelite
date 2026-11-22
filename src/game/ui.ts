@@ -1,4 +1,4 @@
-import { t } from '../data/i18n';
+import { hasKey, t } from '../data/i18n';
 import { RELIC_BY_ID, RELIC_RARITY_COLOR } from '../data/relics';
 import { BOON_BY_ID, BOON_RARITY_COLOR, TIMBRO_COLOR, boonPower, type BoonRarity } from '../data/boons';
 import type { World } from './sim/world';
@@ -11,6 +11,7 @@ import { buildSprite } from '../engine/sprites';
 import { SPRITES } from '../data/sprites';
 import { pickSpatial } from './spatial';
 import { npcFrame } from './npcArt';
+import { mapNodeIcon } from './render';
 
 const portraitCache = new Map<string, string>();
 
@@ -58,7 +59,25 @@ function px(markup: string, o: PxOpts = {}): string {
 const TOAST_MAX = 6;
 const TOAST_STEP_MS = 2600;
 const TOAST_LAST_MS = 3200;
+const mapIconCache = new WeakMap<HTMLCanvasElement, string>();
+const mapIconUrl = (n: Parameters<typeof mapNodeIcon>[0]): string => {
+  const cv = mapNodeIcon(n);
+  let u = mapIconCache.get(cv);
+  if (!u) {
+    u = cv.toDataURL();
+    mapIconCache.set(cv, u);
+  }
+  return u;
+};
 const ico = (kind: IconKind, id: string, cls = 'ico'): string => `<img class="${cls}" src="${itemIconUrl(kind, id)}" alt="">`;
+
+/** Azioni del riepilogo, con il tasto e il pulsante del gamepad. */
+const SUMMARY_ACTIONS = [
+  { id: 'replay', key: 'R', pad: 'A' },
+  { id: 'new', key: 'N', pad: 'Y' },
+  { id: 'copy', key: 'C', pad: 'X' },
+  { id: 'hub', key: 'T', pad: 'Start' },
+] as const;
 
 export type UiView = 'none' | 'title' | 'menu' | 'talk' | 'choice' | 'event' | 'pause' | 'summary';
 
@@ -87,6 +106,8 @@ export interface SetupCard {
   name: string;
   color: string;
   locked: boolean;
+  /** Come si sblocca (mostrato sulla carta bloccata). */
+  lockNote?: string;
 }
 
 /** Stato del Leggio: riga attiva, scelte, descrizione della scelta della riga attiva. */
@@ -131,6 +152,10 @@ export interface MenuItem {
   disabled?: boolean;
   /** Descrizione mostrata sotto il menu quando la voce è selezionata. */
   desc?: string;
+  /** Valore 0–1 mostrato come barra accanto all'etichetta (volumi, intensità). */
+  meter?: number;
+  /** Voce principale: più grande e su tutta la larghezza. */
+  primary?: boolean;
 }
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
@@ -160,11 +185,18 @@ export class Ui {
   view: UiView = 'none';
   selected = 0;
   weapon: WeaponId = 'diapason';
+  /** L'ultimo dispositivo usato è il gamepad: gli aiuti mostrano i suoi pulsanti. */
+  pad = false;
   private toastTimer = 0;
   private toasts: { title: string; body: string; color: string; icon?: [IconKind, string]; lost: boolean }[] = [];
   private toastAt = 0;
 
   constructor(private overlay: HTMLElement, private toastEl: HTMLElement) {}
+
+  /** Riga d'aiuto dei comandi: la variante `.pad` col gamepad, se esiste. */
+  keys(key: string): string {
+    return t(this.pad && hasKey(`${key}.pad`) ? `${key}.pad` : key);
+  }
 
   hide(): void {
     this.overlay.classList.add('hidden');
@@ -190,7 +222,7 @@ export class Ui {
          <div class="dtext">
            ${px(t(`npc.${npc}`), { color, scale: 3 })}
            ${px(text, { color: '#e8e4d8', max: 250 })}
-           <div class="dhint">${px(t('dialogue.hint'), { color: '#6b7299' })}</div>
+           <div class="dhint">${px(this.keys('dialogue.hint'), { color: '#6b7299' })}</div>
          </div>
        </div>`,
       'talk',
@@ -213,7 +245,7 @@ export class Ui {
        <div class="ctabs">${tabs}</div>
        <div class="cdetail">${cur ? px(cur.seen ? cur.detail : `<b style="color:#6b7299">${t('codex.unknown')}</b><br>${t('codex.unseen')}`, { color: '#c4cae6', max: 330, align: 'center' }) : ''}</div>
        <div class="cgrid" style="--cols:${CODEX_COLS}">${grid}</div>
-       <p class="small">${px(t('codex.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
+       <p class="small">${px(this.keys('codex.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
       'menu',
     );
     this.overlay.querySelectorAll<HTMLButtonElement>('.ctab').forEach((el) => el.addEventListener('click', () => onPick(Number(el.dataset.cat), 0)));
@@ -234,7 +266,7 @@ export class Ui {
        <p>${px(v.info, { color: '#c4a6ff', align: 'center', max: 360 })}</p>
        <div class="hlist">${rows}</div>
        <div class="cdetail">${px(v.desc, { color: '#c4cae6', max: 330, align: 'center' })}</div>
-       <p class="small">${px(t('heat.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
+       <p class="small">${px(this.keys('heat.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
       'menu',
     );
     this.overlay.querySelectorAll<HTMLButtonElement>('.hrow').forEach((el) => {
@@ -251,7 +283,7 @@ export class Ui {
     this.show(
       `<h2>${px(title, { color: '#ffcf5c', scale: 3 })}</h2>
        <p class="epilogue">${px(text, { color: '#f1e6c0', max: 300, align: 'center', scale: 2 })}</p>
-       <p class="small">${px(t('epilogue.hint'), { color: '#8c95bd' })}</p>`,
+       <p class="small">${px(this.keys('epilogue.hint'), { color: '#8c95bd' })}</p>`,
       'summary',
     );
     this.overlay.querySelector('.epilogue')?.addEventListener('click', onNext);
@@ -277,11 +309,17 @@ export class Ui {
   }
 
   /** Menu verticale con intestazione e messaggio facoltativi; `onPick` riceve l'id della voce. */
-  showMenu(items: MenuItem[], onPick: (id: string) => void, opts: { title?: string; info?: string; message?: string; hint?: string; select?: number; header?: boolean; compact?: boolean; grid?: boolean; extra?: string } = {}): void {
+  showMenu(items: MenuItem[], onPick: (id: string) => void, opts: { title?: string; info?: string; message?: string; hint?: string; select?: number; header?: boolean; compact?: boolean; grid?: boolean; extra?: string; onAdjust?: (id: string, dir: number) => void } = {}): void {
     this.menuIds = items.map((i) => i.id);
     this.menuDescs = items.map((i) => i.desc ?? '');
+    // Opzioni: frecce cliccabili ai lati per diminuire e aumentare.
+    const adj = (it: MenuItem, dir: number) => (opts.onAdjust && it.id !== 'back' ? `<span class="madj${dir < 0 ? ' l' : ''}" data-dir="${dir}"></span>` : '');
     const list = items
-      .map((it, i) => `<button class="mitem${it.disabled ? ' off' : ''}" data-i="${i}" ${it.disabled ? 'disabled' : ''}>${px(it.label, { color: it.disabled ? '#4a5280' : '#f1e6c0', scale: opts.compact ? 2 : 3 })}</button>`)
+      .map((it, i) => {
+        const label = px(it.label, { color: it.disabled ? '#4a5280' : it.primary ? '#ffcf5c' : '#f1e6c0', scale: opts.compact && !it.primary ? 2 : 3 });
+        const meter = it.meter !== undefined ? `<span class="meter"><i style="width:${Math.round(it.meter * 100)}%"></i></span>` : '';
+        return `<button class="mitem${it.disabled ? ' off' : ''}${it.primary ? ' primary' : ''}" data-i="${i}" ${it.disabled ? 'disabled' : ''}>${adj(it, -1)}${label}${meter}${adj(it, 1)}</button>`;
+      })
       .join('');
     this.show(
       `${opts.header === false ? '' : this.header()}
@@ -290,13 +328,15 @@ export class Ui {
        <div class="menu${opts.grid ?? opts.compact ? ' grid' : ''}">${list}</div>
        <p id="mdesc"></p>
        ${opts.message ? `<p class="msg">${px(opts.message, { color: '#9dff9a', align: 'center', max: 360 })}</p>` : ''}
-       <p class="small">${px(opts.hint ?? t('menu.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>
+       <p class="small">${px(opts.hint ?? this.keys('menu.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>
        ${opts.extra ?? ''}`,
       'menu',
     );
     this.overlay.querySelectorAll<HTMLButtonElement>('.mitem').forEach((el) => {
-      el.addEventListener('click', () => {
-        if (!el.disabled) onPick(this.menuIds[Number(el.dataset.i)]);
+      el.addEventListener('click', (ev) => {
+        const a = (ev.target as HTMLElement).closest<HTMLElement>('.madj');
+        if (a && opts.onAdjust) opts.onAdjust(this.menuIds[Number(el.dataset.i)], Number(a.dataset.dir));
+        else if (!el.disabled) onPick(this.menuIds[Number(el.dataset.i)]);
       });
       el.addEventListener('mouseenter', () => this.highlightMenu(Number(el.dataset.i)));
     });
@@ -344,7 +384,7 @@ export class Ui {
     const label = (i: number, key: string) => px(t(key), { color: v.row === i ? '#ffcf5c' : '#8c95bd' });
     const cards = (row: number, list: SetupCard[], current: string) =>
       list
-        .map((c) => `<button class="wcard${c.id === current ? ' sel' : ''}${c.locked ? ' off' : ''}" data-row="${row}" data-id="${c.id}" ${c.locked ? 'disabled' : ''} style="--c:${c.locked ? '#2a2f4d' : c.color}">${row === 0 && !c.locked ? `<img class="charpic" src="${portraitUrl(c.id === 'corifea' ? 'corifea' : `char_${c.id}`)}" alt="">` : ''}${px(c.locked ? t('setup.locked') : c.name, { color: c.locked ? '#4a5280' : c.color })}</button>`)
+        .map((c) => `<button class="wcard${c.id === current ? ' sel' : ''}${c.locked ? ' off' : ''}" data-row="${row}" data-id="${c.id}" ${c.locked ? 'disabled' : ''} style="--c:${c.locked ? '#2a2f4d' : c.color}">${row === 0 && !c.locked ? `<img class="charpic" src="${portraitUrl(c.id === 'corifea' ? 'corifea' : `char_${c.id}`)}" alt="">` : ''}${px(c.locked ? `${t('setup.locked')}${c.lockNote ? `<br><b style="color:#6b7299">${c.lockNote}</b>` : ''}` : c.name, { color: c.locked ? '#4a5280' : c.color, max: 96, align: 'center' })}</button>`)
         .join('');
     this.show(
       `${this.header(false)}
@@ -355,7 +395,7 @@ export class Ui {
        <div class="setuprow${v.row === 3 ? ' active' : ''}">${label(3, 'setup.heat')}<div class="weapons">${cards(3, [{ id: 'heat', name: t('setup.heat.card', { n: v.heat.level }), color: v.heat.level > 0 ? '#ff8a3d' : '#c4cae6', locked: v.heat.locked }], v.row === 3 ? 'heat' : '')}</div></div>`}
        <p>${px(v.desc, { color: v.descColor, max: 360, align: 'center' })}</p>
        <div class="row"><button id="start-btn" class="cta">${px(t('title.start'), { color: '#f1e6c0' })}</button></div>
-       <p class="small">${px(t('setup.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
+       <p class="small">${px(this.keys('setup.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>`,
       'title',
     );
     this.overlay.querySelectorAll<HTMLButtonElement>('.wcard').forEach((el) => {
@@ -394,7 +434,7 @@ export class Ui {
     this.show(
       `<h2>${px(t(`choice.title.${c.timbro}`), { color: TIMBRO_COLOR[c.timbro], scale: 3 })}</h2>
        <div class="cards">${cards}</div>
-       <p class="small">${px(t('choice.hint'), { color: '#aab1cf' })}</p>`,
+       <p class="small">${px(this.keys('choice.hint'), { color: '#aab1cf' })}</p>`,
       'choice',
     );
     this.overlay.querySelectorAll<HTMLButtonElement>('.card').forEach((el) => {
@@ -414,10 +454,19 @@ export class Ui {
         if (o.cost?.notes) costs.push(t('event.cost.notes', { n: o.cost.notes }));
         if (o.cost?.hp) costs.push(t('event.cost.hp', { n: o.cost.hp }));
         if (o.cost?.relic) costs.push(t('event.cost.relic'));
+        // Perché la scelta non si può prendere.
+        const lack = ok
+          ? ''
+          : o.cost?.notes !== undefined && w.notes < o.cost.notes
+            ? t('event.lack.notes', { n: o.cost.notes - w.notes })
+            : o.cost?.hp !== undefined && w.player.hp <= o.cost.hp
+              ? t('event.lack.hp')
+              : t('event.lack.relic');
         return `<button class="card${ok ? '' : ' off'}" data-i="${i}" ${ok ? '' : 'disabled'} style="--c:#c8d0ff;--t:#c8d0ff">
           <span class="key">${px(String(i + 1), { color: '#6b7299' })}</span>
           <span class="desc">${px(t(`event.${ev.id}.${o.id}`), { max: 114 })}</span>
           ${costs.length ? `<span class="tag">${px(costs.join(' · '), { color: '#ffab6b', max: 114 })}</span>` : ''}
+          ${lack ? `<span class="tag">${px(lack, { color: '#ff8a8a', max: 114 })}</span>` : ''}
         </button>`;
       })
       .join('');
@@ -479,11 +528,26 @@ export class Ui {
 
   /** Pausa: menu (riprendi, opzioni, comandi, abbandona) e sotto doni e reliquie della run. */
   showPause(w: World, items: MenuItem[], onPick: (id: string) => void, select = 0, message = ''): void {
-    this.showMenu(items, onPick, { header: false, title: t('pause.title'), hint: t('pause.keys'), select, message, extra: this.buildList(w) });
+    this.showMenu(items, onPick, { header: false, title: t('pause.title'), hint: this.keys('pause.keys'), select, message, extra: `${this.mapHtml(w)}${this.buildList(w)}` });
     this.view = 'pause';
   }
 
-  showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon', echi = 0, totalEchi = 0, unlocked: string | null = null, lore: string[] = [], heatRecord = false, run: { code: string; ranked: boolean; challenge?: string } = { code: w.seed, ranked: true }): void {
+  /** Mappa del bioma: una colonna per strato; oro dove sei, chiaro dove sei passata, bordo azzurro le porte aperte. */
+  private mapHtml(w: World): string {
+    const visited = new Set(w.path.length > 0 ? w.path : [w.node.id]);
+    const doors = new Set(w.doors.map((d) => d.nodeId));
+    const cols = w.map.layers
+      .map((layer) => `<div class="mcol">${layer
+        .map((n) => {
+          const cls = n.id === w.node.id ? 'here' : visited.has(n.id) ? 'done' : doors.has(n.id) ? 'next' : n.layer < w.node.layer ? 'past' : '';
+          return `<span class="mnode ${cls}${n.cursed ? ' cursed' : ''}"><img src="${mapIconUrl(n)}" alt=""></span>`;
+        })
+        .join('')}</div>`)
+      .join('<i class="mlink"></i>');
+    return `<div class="runmapbox"><h3>${px(t('map.title', { biome: t(`biome.${w.biome.id}`) }), { color: '#f1e6c0' })}</h3><div class="runmap">${cols}</div><p class="small">${px(t('map.legend'), { color: '#6b7299', align: 'center', max: 360 })}</p></div>`;
+  }
+
+  showSummary(w: World, outcome: 'victory' | 'dead' | 'abandon', echi = 0, totalEchi = 0, unlocked: string | null = null, lore: string[] = [], heatRecord = false, run: { code: string; ranked: boolean; challenge?: string } = { code: w.seed, ranked: true }, onAction: (id: string) => void = () => undefined): void {
     const title = outcome === 'victory' ? t('summary.victory') : outcome === 'dead' ? t('summary.dead') : t('summary.abandon');
     const stats = t('summary.stats', {
       room: w.node.layer + 1, rooms: w.totalRooms, time: formatTime(w.tick), kills: w.kills, chords: w.chords, notes: w.notes,
@@ -500,9 +564,10 @@ export class Ui {
        ${run.challenge ? `<p>${px(run.challenge, { color: '#ffcf5c', max: 360, align: 'center' })}</p>` : ''}
        <p>${px(t(run.challenge ? 'summary.result' : 'summary.seed', { seed: esc(run.code) }), { color: '#aab1cf' })}</p>
        ${this.buildList(w)}
-       <p class="cta">${px(t('summary.keys'), { color: '#f1e6c0' })}</p>`,
+       <div class="row sumbtns">${SUMMARY_ACTIONS.map((a) => `<button class="mitem" data-act="${a.id}">${px(`${t(`summary.btn.${a.id}`)} <kbd>${this.pad ? a.pad : a.key}</kbd>`, { color: a.id === 'replay' ? '#ffcf5c' : '#f1e6c0' })}</button>`).join('')}</div>`,
       'summary',
     );
+    this.overlay.querySelectorAll<HTMLButtonElement>('.sumbtns button').forEach((el) => el.addEventListener('click', () => onAction(el.dataset.act ?? '')));
   }
 
   /** Suggerimento del tutorial in alto, sopra il gioco (non lo ferma). */

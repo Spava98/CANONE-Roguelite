@@ -5,10 +5,16 @@ export type SfxLayer =
 
 export type Sfx = SfxLayer[];
 
+/** Canale audio: la musica e gli effetti hanno volumi separati. */
+export type Bus = 'music' | 'sfx';
+
 export class AudioEngine {
   ctx: AudioContext | null = null;
   muted = false;
   private master!: GainNode;
+  /** Canali di musica ed effetti, sotto il volume generale. */
+  private buses!: Record<Bus, GainNode>;
+  private busVol: Record<Bus, number> = { music: 1, sfx: 1 };
   private noiseBuf!: AudioBuffer;
   private lastPlay = new Map<Sfx, number>();
   private volume = 0.6;
@@ -27,6 +33,11 @@ export class AudioEngine {
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
     this.master.connect(comp).connect(ctx.destination);
+    this.buses = { music: ctx.createGain(), sfx: ctx.createGain() };
+    for (const b of ['music', 'sfx'] as const) {
+      this.buses[b].gain.value = this.busVol[b];
+      this.buses[b].connect(this.master);
+    }
     this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const data = this.noiseBuf.getChannelData(0);
     // Rumore bianco: è solo un timbro, non influenza la simulazione.
@@ -44,12 +55,18 @@ export class AudioEngine {
     if (this.ctx) this.master.gain.value = this.muted ? 0 : v;
   }
 
+  /** Volume di un canale (0–1). */
+  setBusVolume(bus: Bus, v: number): void {
+    this.busVol[bus] = v;
+    if (this.ctx) this.buses[bus].gain.value = v;
+  }
+
   setMuted(m: boolean): void {
     this.muted = m;
     this.setVolume(this.volume);
   }
 
-  play(sfx: Sfx, pitch = 1, vol = 1): void {
+  play(sfx: Sfx, pitch = 1, vol = 1, bus: Bus = 'sfx'): void {
     const ctx = this.ctx;
     if (!ctx || this.muted) return;
     const now = ctx.currentTime;
@@ -62,7 +79,7 @@ export class AudioEngine {
       g.gain.setValueAtTime(0.0001, t);
       g.gain.linearRampToValueAtTime(l.vol * vol, t + 0.004);
       g.gain.exponentialRampToValueAtTime(0.0001, t + l.dur);
-      g.connect(this.master);
+      g.connect(this.buses[bus]);
       if (l.k === 'osc') {
         const o = ctx.createOscillator();
         o.type = l.wave;
@@ -102,7 +119,7 @@ export class AudioEngine {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(vol, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    g.connect(this.master);
+    g.connect(this.buses.music);
     const o = ctx.createOscillator();
     o.type = wave;
     o.frequency.value = freq;

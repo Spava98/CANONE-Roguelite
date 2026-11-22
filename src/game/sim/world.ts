@@ -129,6 +129,8 @@ export class World {
   events: SimEvent[] = [];
 
   node: MapNode;
+  /** Id delle stanze attraversate nel bioma corrente, in ordine. */
+  path: number[] = [];
   /** RNG della stanza (ondate, onde) e del bottino della stanza: dipendono solo dal seed della stanza. */
   roomRng: Rng;
   lootRng: Rng;
@@ -580,6 +582,9 @@ export class World {
   }
 
   enterNode(node: MapNode): void {
+    // Stanze attraversate nel bioma (mappa della pausa): si riparte dall'ingresso di ogni bioma.
+    if (node.layer === 0) this.path = [];
+    this.path.push(node.id);
     this.node = node;
     this.roomRng = new Rng(node.seed);
     this.lootRng = new Rng((node.seed ^ 0x5bd1e995) >>> 0);

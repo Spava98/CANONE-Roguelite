@@ -14,6 +14,11 @@ export function getLang(): Lang {
   return current;
 }
 
+/** La chiave esiste (nella lingua corrente o in italiano). */
+export function hasKey(key: string): boolean {
+  return key in TABLES[current] || key in TABLES.it;
+}
+
 /** Traduce una chiave; i segnaposto `{nome}` vengono sostituiti dai parametri. */
 export function t(key: string, params?: Record<string, string | number>): string {
   let s = TABLES[current][key] ?? TABLES.it[key] ?? key;

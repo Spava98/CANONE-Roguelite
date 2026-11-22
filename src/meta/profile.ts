@@ -52,6 +52,9 @@ export interface ChallengeRecord {
 export interface Settings {
   lang: 'it' | 'en';
   volume: number;
+  /** Volume della musica e degli effetti (0–1), sotto il volume generale. */
+  music: number;
+  sfx: number;
   muted: boolean;
   /** Intensità dello scuotimento dello schermo (0–1). */
   shake: number;
@@ -113,7 +116,7 @@ export function newProfile(now = 0): Profile {
   return {
     version: PROFILE_VERSION, created: now, echi: 0, echiTotal: 0, runs: 0, wins: 0, deaths: 0, bestBiome: 0, bestWinTicks: null,
     unlocks: [], debut: 0, seen: emptySeen(), killedBy: {}, bossKills: {}, weaponRuns: {}, characterRuns: {},
-    dialogue: { seen: [], flags: [] }, settings: { lang: 'it', volume: 0.7, muted: false, shake: 1, flash: 1, palette: 'normal', speed: 1, bold: false, aim: 28, hints: true },
+    dialogue: { seen: [], flags: [] }, settings: { lang: 'it', volume: 0.7, music: 1, sfx: 1, muted: false, shake: 1, flash: 1, palette: 'normal', speed: 1, bold: false, aim: 28, hints: true },
     last: { character: 'corifea', weapon: 'diapason', arrangement: '' }, history: [], heat: {}, heatBest: {},
     challenges: { daily: {}, weekly: {} }, bestLoop: 0, endings: [], tutorial: [],
   };

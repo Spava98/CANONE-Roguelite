@@ -38,6 +38,7 @@ import { dailyChallenge, resultCode, weeklyChallenge, type Challenge } from './m
 import { MUTATOR_BY_ID, mutatorRules } from './data/mutators';
 import { HINTS, HINT_SECONDS } from './game/tutorial';
 import { TitleScene } from './game/titleScene';
+import { UNLOCK_BY_ID } from './data/unlocks';
 import { HEAT_ECHI_PER_LEVEL, HEAT_MAX, HEAT_MODS, clampHeat, heatLevel } from './data/contrappunto';
 
 const STEP = 1 / 60;
@@ -64,6 +65,8 @@ let profile = loadProfile();
 setLang(profile.settings.lang);
 audio.setMuted(profile.settings.muted);
 T.masterVolume = profile.settings.volume;
+audio.setBusVolume('music', profile.settings.music);
+audio.setBusVolume('sfx', profile.settings.sfx);
 view.shakeScale = profile.settings.shake;
 applyAccessibility();
 
@@ -363,9 +366,9 @@ const arrDesc = (id: string) => (ARRANGEMENT_BY_ID[id].unlock ? t(`unlock.arr_${
 /** Disegna il Leggio con le scelte correnti. */
 function showSetup(): void {
   const wcol = WEAPONS[weaponId].color;
-  const chars = CHARACTERS.map((c) => ({ id: c.id, name: charName(c.id), color: c.tint ?? '#f1e6c0', locked: !charUnlocked(c.id) }));
+  const chars = CHARACTERS.map((c) => ({ id: c.id, name: charName(c.id), color: c.tint ?? '#f1e6c0', locked: !charUnlocked(c.id), lockNote: lockNote(c.unlock) }));
   const weapons = WEAPON_IDS.map((id) => ({ id, name: t(WEAPONS[id].nameKey), color: WEAPONS[id].color, locked: false }));
-  const arrs = ARRANGEMENTS.filter((a) => a.weapon === weaponId).map((a) => ({ id: a.id, name: arrName(a.id), color: wcol, locked: !arrUnlocked(a.id) }));
+  const arrs = ARRANGEMENTS.filter((a) => a.weapon === weaponId).map((a) => ({ id: a.id, name: arrName(a.id), color: wcol, locked: !arrUnlocked(a.id), lockNote: lockNote(a.unlock) }));
   const desc = setupRow === 0 ? charDesc(setupChar) : setupRow === 1 ? t(WEAPONS[weaponId].descKey) : arrDesc(setupArr);
   const descColor = setupRow === 0 ? CHARACTERS.find((c) => c.id === setupChar)?.tint ?? '#f1e6c0' : wcol;
   const code = typedSeed ? decodeRun(typedSeed) : null;
@@ -398,6 +401,14 @@ function showSetup(): void {
     },
     () => startRun(typedSeed ?? '', weaponId),
   );
+}
+
+/** Come si sblocca una carta del Leggio: costo all'Organo ed eventuale sblocco che serve prima. */
+function lockNote(unlock: string | null | undefined): string | undefined {
+  const u = unlock ? UNLOCK_BY_ID[unlock] : undefined;
+  if (!u) return undefined;
+  const missing = (u.requires ?? []).find((r) => !profile.unlocks.includes(r));
+  return `${t('setup.lockedCost', { n: u.cost })}${missing ? `<br>${t('setup.lockedAfter', { name: t(`unlock.${missing}.name`) })}` : ''}`;
 }
 
 function pickSetup(row: number, id: string): void {
@@ -521,10 +532,11 @@ function showScreen(select = 0): void {
   if (screen === 'main') {
     const info = t('menu.profile', { echi: profile.echi, runs: profile.runs, wins: profile.wins });
     const labels: Record<(typeof MAIN_IDS)[number], string> = {
-      sagrato: t('menu.sagrato'), newrun: t('menu.newrun'), seedrun: t('menu.seedrun'), challenges: t('menu.challenges'),
+      sagrato: t('menu.play'), newrun: t('menu.newrun'), seedrun: t('menu.seedrun'), challenges: t('menu.challenges'),
       codex: t('codex.title'), options: t('menu.options'), save: t('menu.save'), controls: t('menu.controls'),
     };
-    ui.showMenu(MAIN_IDS.map((id) => ({ id, label: labels[id] })), onMenu, { info, message: menuMessage, select, compact: true });
+    // "Gioca" (il Sagrato) è la voce principale; ogni voce spiega cosa fa.
+    ui.showMenu(MAIN_IDS.map((id) => ({ id, label: labels[id], desc: t(`menu.${id}.desc`), primary: id === 'sagrato' })), onMenu, { info, message: menuMessage, select, compact: true });
   } else if (screen === 'challenges') {
     const now = new Date();
     const d = dailyChallenge(now);
@@ -537,7 +549,10 @@ function showScreen(select = 0): void {
   } else if (screen === 'controls') {
     ui.showMenu([{ id: 'back', label: t('menu.back') }], onMenu, { title: t('menu.controls'), info: controlsInfo(), select });
   } else if (screen === 'options') {
-    ui.showMenu(optionItems(), onMenu, { title: t('menu.options'), hint: t('options.hint'), select, compact: true, grid: false });
+    ui.showMenu(optionItems(), onMenu, { title: t('menu.options'), hint: ui.keys('options.hint'), select, compact: true, grid: false, onAdjust: (id, dir) => {
+      adjustOption(id, dir);
+      showScreen(ui.menuIds.indexOf(id));
+    } });
   } else {
     ui.showMenu([
       { id: 'export', label: t('save.export') },
@@ -554,14 +569,16 @@ function controlsInfo(): string {
 }
 
 /** Voci delle Opzioni (dal menu principale e dalla pausa). */
-function optionItems(): { id: string; label: string; desc?: string }[] {
+function optionItems(): { id: string; label: string; desc?: string; meter?: number }[] {
   const s = profile.settings;
   return [
     { id: 'lang', label: `${t('options.lang')}: ${t(`options.lang.${s.lang}`)}` },
-    { id: 'volume', label: `${t('options.volume')}: ${pct(s.volume)}` },
+    { id: 'volume', label: `${t('options.volume')}: ${pct(s.volume)}`, meter: s.volume },
+    { id: 'music', label: `${t('options.music')}: ${pct(s.music)}`, meter: s.music },
+    { id: 'sfx', label: `${t('options.sfx')}: ${pct(s.sfx)}`, meter: s.sfx },
     { id: 'muted', label: `${t('options.audio')}: ${t(s.muted ? 'options.off' : 'options.on')}` },
-    { id: 'shake', label: `${t('options.shake')}: ${pct(s.shake)}`, desc: t('options.shake.desc') },
-    { id: 'flash', label: `${t('options.flash')}: ${pct(s.flash)}`, desc: t('options.flash.desc') },
+    { id: 'shake', label: `${t('options.shake')}: ${pct(s.shake)}`, desc: t('options.shake.desc'), meter: s.shake },
+    { id: 'flash', label: `${t('options.flash')}: ${pct(s.flash)}`, desc: t('options.flash.desc'), meter: s.flash },
     { id: 'palette', label: `${t('options.palette')}: ${t(`options.palette.${s.palette}`)}`, desc: t('options.palette.desc') },
     { id: 'speed', label: `${t('options.speed')}: ${pct(s.speed)}`, desc: t('options.speed.desc') },
     { id: 'bold', label: `${t('options.bold')}: ${t(s.bold ? 'options.on' : 'options.off')}`, desc: t('options.bold.desc') },
@@ -576,6 +593,8 @@ function persistSettings(): void {
   T.masterVolume = profile.settings.volume;
   audio.setVolume(T.masterVolume);
   audio.setMuted(profile.settings.muted);
+  audio.setBusVolume('music', profile.settings.music);
+  audio.setBusVolume('sfx', profile.settings.sfx);
   view.shakeScale = profile.settings.shake;
   applyAccessibility();
 }
@@ -598,17 +617,23 @@ const cycle = <T,>(list: readonly T[], cur: T, dir: number): T => list[(list.ind
 function adjustOption(id: string, dir: number): void {
   const s = profile.settings;
   const step = dir === 0 ? 1 : dir;
+  // Valori numerici: Invio e clic alzano fino al massimo (niente salto da 100% a 0%); per scendere, freccia sinistra.
+  const num = (v: number, by: number) => Math.round(Math.min(1, Math.max(0, v + by * step)) * 100) / 100;
   if (id === 'lang') {
     s.lang = s.lang === 'it' ? 'en' : 'it';
     setLang(s.lang);
   } else if (id === 'volume') {
-    s.volume = Math.round(Math.min(1, Math.max(0, dir === 0 ? (s.volume >= 1 ? 0 : s.volume + 0.1) : s.volume + 0.1 * step)) * 10) / 10;
+    s.volume = num(s.volume, 0.1);
+  } else if (id === 'music') {
+    s.music = num(s.music, 0.1);
+  } else if (id === 'sfx') {
+    s.sfx = num(s.sfx, 0.1);
   } else if (id === 'muted') {
     s.muted = !s.muted;
   } else if (id === 'shake') {
-    s.shake = Math.round(Math.min(1, Math.max(0, dir === 0 ? (s.shake >= 1 ? 0 : s.shake + 0.25) : s.shake + 0.25 * step)) * 100) / 100;
+    s.shake = num(s.shake, 0.25);
   } else if (id === 'flash') {
-    s.flash = Math.round(Math.min(1, Math.max(0, dir === 0 ? (s.flash >= 1 ? 0 : s.flash + 0.25) : s.flash + 0.25 * step)) * 100) / 100;
+    s.flash = num(s.flash, 0.25);
   } else if (id === 'palette') {
     s.palette = cycle(PALETTES, s.palette, dir);
   } else if (id === 'speed') {
@@ -832,7 +857,7 @@ function showEncore(select = 0): void {
       { id: 'fine', label: t('encore.fine'), desc: t('encore.fine.desc') },
     ],
     onEncore,
-    { header: false, title: t(world.loop > 0 ? 'encore.title.loop' : 'encore.title', { n: world.loop }), info: t('encore.info'), hint: t('encore.hint'), select },
+    { header: false, title: t(world.loop > 0 ? 'encore.title.loop' : 'encore.title', { n: world.loop }), info: t('encore.info'), hint: ui.keys('encore.hint'), select },
   );
 }
 
@@ -888,7 +913,23 @@ function challengeLine(): string {
 }
 
 function showSummary(): void {
-  ui.showSummary(world, outcome, lastEchi, profile.echi, lastUnlock, lastLore, lastHeatRecord, { code: runCode(), ranked: runRanked, challenge: challengeLine() });
+  ui.showSummary(world, outcome, lastEchi, profile.echi, lastUnlock, lastLore, lastHeatRecord, { code: runCode(), ranked: runRanked, challenge: challengeLine() }, summaryAction);
+}
+
+/** Azioni del riepilogo (tasti, gamepad e pulsanti). */
+function summaryAction(id: string): void {
+  if (id === 'replay') replayRun();
+  else if (id === 'new') startRun('');
+  else if (id === 'hub') enterHub();
+  else if (id === 'copy') {
+    const code = runCode();
+    // L'avviso dice com'è andata davvero: il browser può rifiutare gli appunti (scheda senza focus, permessi).
+    const done = navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject(new Error('no clipboard'));
+    done.then(
+      () => ui.toast(t('summary.copied'), code, '#ffcf5c'),
+      () => ui.toast(t('save.exportFail'), code, '#ff8a8a'),
+    );
+  }
 }
 
 /** Schermata aperta nella pausa, e abbandono armato (serve una seconda conferma). */
@@ -898,7 +939,10 @@ const PAUSE_IDS = ['resume', 'options', 'controls', 'abandon'] as const;
 
 function showPauseScreen(select = 0): void {
   if (pauseScreen === 'options') {
-    ui.showMenu(optionItems(), onPause, { header: false, title: t('menu.options'), hint: t('options.hint'), select, compact: true, grid: false });
+    ui.showMenu(optionItems(), onPause, { header: false, title: t('menu.options'), hint: ui.keys('options.hint'), select, compact: true, grid: false, onAdjust: (id, dir) => {
+      adjustOption(id, dir);
+      showPauseScreen(ui.menuIds.indexOf(id));
+    } });
   } else if (pauseScreen === 'controls') {
     ui.showMenu([{ id: 'back', label: t('menu.back') }], onPause, { header: false, title: t('menu.controls'), info: controlsInfo(), select });
   } else {
@@ -1177,8 +1221,10 @@ window.addEventListener('keydown', (e) => {
       setupRow = (setupRow + 1) % 4;
       showSetup();
     } else if (typedSeed === null) {
-      const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
-      if (n >= 0) pickSetup(1, WEAPON_IDS[n]);
+      // 1–9: la carta n della riga attiva (personaggio, Strumento o Arrangiamento).
+      const n = e.code.startsWith('Digit') ? Number(e.code.slice(5)) - 1 : -1;
+      const row: string[] = setupRow === 0 ? CHARACTERS.map((c) => c.id) : setupRow === 1 ? [...WEAPON_IDS] : setupRow === 2 ? ARRANGEMENTS.filter((a) => a.weapon === weaponId).map((a) => a.id) : [];
+      if (n >= 0 && n < row.length) pickSetup(setupRow, row[n]);
     } else if (e.code === 'Backspace') {
       typedSeed = typedSeed.slice(0, -1);
       showSetup();
@@ -1205,14 +1251,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (mode === 'summary') {
-    if (e.code === 'KeyR') replayRun();
-    else if (e.code === 'KeyN') startRun('');
-    else if (e.code === 'KeyT' || e.code === 'Escape') enterHub();
-    else if (e.code === 'KeyC') {
-      const code = runCode();
-      void navigator.clipboard?.writeText(code);
-      ui.toast(t('summary.copied'), code, '#ffcf5c');
-    }
+    if (e.code === 'KeyR') summaryAction('replay');
+    else if (e.code === 'KeyN') summaryAction('new');
+    else if (e.code === 'KeyT' || e.code === 'Escape') summaryAction('hub');
+    else if (e.code === 'KeyC') summaryAction('copy');
     return;
   }
 
@@ -1332,9 +1374,10 @@ function handlePad(): void {
     else if (has(PAD.B)) pauseBack();
     else if (has(PAD.START)) setPaused(false);
   } else if (mode === 'summary') {
-    if (has(PAD.A)) replayRun();
-    else if (has(PAD.Y)) startRun('');
-    else if (has(PAD.START)) enterHub();
+    if (has(PAD.A)) summaryAction('replay');
+    else if (has(PAD.Y)) summaryAction('new');
+    else if (has(PAD.X)) summaryAction('copy');
+    else if (has(PAD.START)) summaryAction('hub');
   } else if (ui.view === 'choice' || ui.view === 'event') {
     if (nav) ui.moveCard(nav.dx, nav.dy);
     if (has(PAD.A)) pick(ui.selected);
@@ -1350,6 +1393,11 @@ function frame(now: number): void {
 
   input.pollPad();
   handlePad();
+  // Gli aiuti dei comandi seguono il dispositivo: cambiando da tastiera a gamepad si ridisegna la schermata.
+  if (ui.pad !== input.usingPad) {
+    ui.pad = input.usingPad;
+    if (ui.view !== 'none' && ui.view !== 'choice' && ui.view !== 'event') refreshOverlay();
+  }
 
   if (mode === 'hub') {
     acc += dt;

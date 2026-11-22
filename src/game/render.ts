@@ -9,7 +9,7 @@ import { PIT_WARN, chimeWarn, organWarn } from './sim/environment';
 import { Renderer, VIEW_H, VIEW_W, makeCanvas } from '../engine/renderer';
 import { buildSprite, tinted, type Sprite } from '../engine/sprites';
 import { drawPassage } from './passage';
-import { drawText, drawTextShadow } from '../engine/font';
+import { drawText, drawTextShadow, textWidth } from '../engine/font';
 import { Rng, hashString } from '../engine/rng';
 import { TAU, clamp, lerp } from '../engine/math';
 import { SPRITES } from '../data/sprites';
@@ -54,6 +54,8 @@ const ICONS: Record<string, string[]> = {
   score: ['#######', '#.....#', '#.###.#', '#.....#', '#.###.#', '#.....#', '#######'],
   event: ['.#####.', '##...##', '.....##', '...###.', '...#...', '.......', '...#...'],
   flame: ['.#.', '##.', '###', '.#.'],
+  dash: ['..#..', '...#.', '#####', '...#.', '..#..'],
+  breath: ['###..', '...#.', '####.', '.....', '##.#.'],
 };
 
 function makeGlow(size: number, color: string): HTMLCanvasElement {
@@ -134,6 +136,21 @@ function buildOrgan(): HTMLCanvasElement {
   g.fillRect(0, 30, 20, 4);
   return cv;
 }
+
+/** Bordo rosso della vita bassa. */
+function buildLowHpVignette(): HTMLCanvasElement {
+  const cv = makeCanvas(VIEW_W, VIEW_H);
+  const g = cv.getContext('2d')!;
+  const grad = g.createRadialGradient(VIEW_W / 2, VIEW_H / 2, 80, VIEW_W / 2, VIEW_H / 2, 280);
+  grad.addColorStop(0, 'rgba(220,30,60,0)');
+  grad.addColorStop(1, 'rgba(220,30,60,0.65)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, VIEW_W, VIEW_H);
+  return cv;
+}
+
+/** Sotto questa frazione di vita l'HUD avverte (bordo rosso, barra che lampeggia). */
+export const LOW_HP = 0.25;
 
 function buildVignette(): HTMLCanvasElement {
   const cv = makeCanvas(VIEW_W, VIEW_H);
@@ -281,6 +298,25 @@ function nodeIcon(n: MapNode): { icon: string; color: string } {
   }
 }
 
+const mapIconCache = new Map<string, HTMLCanvasElement>();
+
+/** Icona di una stanza per la mappa della run (stesse icone delle porte), con l'ombra. */
+export function mapNodeIcon(n: MapNode): HTMLCanvasElement {
+  const { icon, color } = nodeIcon(n);
+  const key = `${icon}|${color}`;
+  let c = mapIconCache.get(key);
+  if (c) return c;
+  const rows = ICONS[icon] ?? ICONS.relic;
+  c = makeCanvas(rows[0].length + 1, rows.length + 1);
+  const g = c.getContext('2d')!;
+  for (const [col, off] of [['#05060c', 1], [color, 0]] as const) {
+    g.fillStyle = col;
+    for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[0].length; x++) if (rows[y][x] === '#') g.fillRect(x + off, y + off, 1, 1);
+  }
+  mapIconCache.set(key, c);
+  return c;
+}
+
 interface DrawItem {
   y: number;
   kind: number;
@@ -299,6 +335,10 @@ export class GameView {
   boldTelegraphs = false;
   private chime = buildChime();
   private vignette = buildVignette();
+  private lowHpVignette = buildLowHpVignette();
+  /** Scatto pronto al frame precedente, e lampo della barra quando torna pronto. */
+  private dashWasReady = true;
+  private dashFlash = 0;
   private glowWarm = makeGlow(120, 'rgba(255,220,150,0.22)');
   private glowShot = makeGlow(16, 'rgba(255,70,110,0.75)');
   private glowGold = makeGlow(16, 'rgba(255,207,92,0.8)');
@@ -325,6 +365,16 @@ export class GameView {
     }
     this.iconCache.set(key, c);
     return c;
+  }
+
+  /** Barra sottile dell'HUD (alta 3 pixel) con il bordo scuro. */
+  private drawBar(c: CanvasRenderingContext2D, x: number, y: number, wid: number, k: number, color: string): void {
+    c.fillStyle = '#05060c';
+    c.fillRect(x - 1, y - 1, wid + 2, 5);
+    c.fillStyle = '#1a2440';
+    c.fillRect(x, y, wid, 3);
+    c.fillStyle = color;
+    c.fillRect(x, y, Math.round(wid * clamp(k, 0, 1)), 3);
   }
 
   /** Icona unica di un oggetto, centrata. */
@@ -1658,6 +1708,15 @@ export class GameView {
     }
     const p = w.player;
 
+    // Vita bassa: bordo rosso che pulsa a tempo, sotto l'HUD.
+    const lowHp = p.hp > 0 && p.hp / p.maxHp <= LOW_HP;
+    if (lowHp) {
+      const k = 0.5 + 0.5 * Math.sin((w.tick / T.beatTicks) * TAU);
+      c.globalAlpha = (0.35 + 0.35 * k) * (0.4 + 0.6 * T.flashScale);
+      c.drawImage(this.lowHpVignette, 0, 0);
+      c.globalAlpha = 1;
+    }
+
     // Vita, con barra di ritardo che mostra il danno appena subito.
     const bw = 92;
     c.fillStyle = '#05060c';
@@ -1666,67 +1725,89 @@ export class GameView {
     c.fillRect(8, 5, bw, 5);
     c.fillStyle = '#ffffff';
     c.fillRect(8, 5, Math.round(bw * clamp(fx.hpLag / p.maxHp, 0, 1)), 5);
-    c.fillStyle = '#e0566f';
+    c.fillStyle = lowHp && (w.tick >> 4) % 2 ? '#ff2a4a' : '#e0566f';
     c.fillRect(8, 5, Math.round(bw * clamp(p.hp / p.maxHp, 0, 1)), 5);
     c.fillStyle = '#ff9db0';
     c.fillRect(8, 5, Math.round(bw * clamp(p.hp / p.maxHp, 0, 1)), 1);
-    drawTextShadow(c, `${Math.ceil(p.hp)}/${p.maxHp}`, bw + 14, 5, '#f1e6c0');
+    drawTextShadow(c, `${Math.ceil(p.hp)}/${p.maxHp}`, bw + 14, 5, lowHp ? '#ff5a7a' : '#f1e6c0');
 
-    // Ricarica dello scatto.
+    // Seconda riga: scatto e Fiato, ognuno con la sua icona.
     const ready = p.dashCd <= 0 && p.state !== 'dash';
-    c.fillStyle = '#05060c';
-    c.fillRect(6, 13, 30, 4);
-    c.fillStyle = ready ? '#6fd6ff' : '#2d5a78';
-    c.fillRect(7, 14, Math.round(28 * (ready ? 1 : 1 - p.dashCd / Math.max(1, w.stats.dashCooldown))), 2);
-
-    // Fiato e Partitura.
-    c.fillStyle = '#05060c';
-    c.fillRect(6, 18, 30, 4);
-    c.fillStyle = '#1a2440';
-    c.fillRect(7, 19, 28, 2);
+    if (ready && !this.dashWasReady) this.dashFlash = 10;
+    this.dashWasReady = ready;
+    this.drawIcon(c, 'dash', ready ? '#6fd6ff' : '#2d5a78', 9, 16);
+    this.drawBar(c, 14, 15, 30, ready ? 1 : 1 - p.dashCd / Math.max(1, w.stats.dashCooldown), ready ? '#6fd6ff' : '#2d5a78');
+    if (this.dashFlash > 0) {
+      c.globalAlpha = this.dashFlash / 10;
+      c.fillStyle = '#ffffff';
+      c.fillRect(13, 14, 32, 5);
+      c.globalAlpha = 1;
+      this.dashFlash--;
+    }
     const part = w.partitura ? PARTITURA_BY_ID[w.partitura] : null;
     const cost = part ? part.cost * w.stats.partituraCost : 100;
     const scoreReady = part !== null && p.fiato >= cost;
-    c.fillStyle = scoreReady ? (w.tick >> 3) % 2 ? '#ffffff' : '#9be7ff' : '#4a86b0';
-    c.fillRect(7, 19, Math.round(28 * clamp(p.fiato / 100, 0, 1)), 2);
+    const fiatoCol = scoreReady ? (w.tick >> 3) % 2 ? '#ffffff' : '#9be7ff' : '#4a86b0';
+    this.drawIcon(c, 'breath', scoreReady ? '#9be7ff' : '#4a86b0', 53, 16);
+    this.drawBar(c, 58, 15, 30, p.fiato / 100, fiatoCol);
     if (part) {
       c.fillStyle = '#f1e6c0';
-      c.fillRect(7 + Math.round(28 * clamp(cost / 100, 0, 1)), 18, 1, 4);
+      c.fillRect(58 + Math.round(30 * clamp(cost / 100, 0, 1)), 14, 1, 5);
       this.drawIcon(c, 'score', part.color, 150, 7);
       drawTextShadow(c, t(`hud.partitura.${part.id}`), 157, 5, scoreReady ? part.color : '#6b7299');
       if (scoreReady) drawTextShadow(c, info.pad ? 'LB' : 'Q', 145, 13, '#ffffff', 1, 1);
     }
-    for (const b of w.buffs) {
-      const kind = b.kind === 'damage' ? 'crescendo' : b.kind === 'unison' ? 'unisono' : b.kind === 'voice' ? 'coda' : 'tremolo';
-      drawTextShadow(c, t(`hud.partitura.${kind}`), VIEW_W / 2, 30, PARTITURA_BY_ID[kind].color, 1, 1);
+
+    // Partiture attive: affiancate, ognuna con la durata che resta.
+    if (w.buffs.length > 0) {
+      const list = w.buffs.map((b) => {
+        const kind = b.kind === 'damage' ? 'crescendo' : b.kind === 'unison' ? 'unisono' : b.kind === 'voice' ? 'coda' : 'tremolo';
+        const def = PARTITURA_BY_ID[kind];
+        const label = t(`hud.partitura.${kind}`);
+        return { label, color: def.color, k: b.t / ((def.buff?.beats ?? 4) * T.beatTicks), wid: textWidth(label) };
+      });
+      let x = VIEW_W / 2 - (list.reduce((a, b) => a + b.wid, 0) + 10 * (list.length - 1)) / 2;
+      for (const b of list) {
+        drawTextShadow(c, b.label, x, 30, b.color);
+        c.fillStyle = '#1a2440';
+        c.fillRect(Math.round(x), 37, b.wid, 1);
+        c.fillStyle = b.color;
+        c.fillRect(Math.round(x), 37, Math.round(b.wid * clamp(b.k, 0, 1)), 1);
+        x += b.wid + 10;
+      }
     }
 
-    // Voci, Note, reliquie e doni.
-    drawTextShadow(c, t('hud.voices'), 40, 13, '#8c95bd');
+    // Terza riga: Note e Voci.
+    this.drawIcon(c, 'note', '#ffd27a', 9, 25);
+    drawTextShadow(c, String(w.notes), 14, 23, '#ffd27a');
+    drawTextShadow(c, t('hud.voices'), 40, 23, '#8c95bd');
     for (let i = 0; i < w.voices.length; i++) {
       c.fillStyle = w.voices[i].active ? VOICE_COLORS[i % VOICE_COLORS.length] : '#2a2f4d';
-      c.fillRect(42 + t('hud.voices').length * 4 + i * 6, 13, 4, 5);
+      c.fillRect(42 + t('hud.voices').length * 4 + i * 6, 23, 4, 5);
     }
-    this.drawIcon(c, 'note', '#ffd27a', 9, 23);
-    drawTextShadow(c, String(w.notes), 14, 21, '#ffd27a');
-    // Inventario: lo sprite di ogni dono (con i livelli) e di ogni reliquia.
+
+    // Inventario compatto: una riga di doni e una di reliquie; oltre lo spazio, "+N" (l'elenco completo è nella pausa).
+    // Si fa trasparente quando la Corifea ci passa sotto.
     const PER_ROW = 12;
     const STEP = 14;
-    const boonRows = Math.ceil(w.boons.length / PER_ROW);
-    w.boons.forEach((b, i) => {
-      const gx = 4 + (i % PER_ROW) * STEP;
-      const gy = 27 + Math.floor(i / PER_ROW) * STEP;
-      c.drawImage(itemIcon('boon', b.id), gx, gy);
-      for (let l = 1; l < b.level; l++) {
-        c.fillStyle = '#ffffff';
-        c.fillRect(gx + 12, gy + 13 - l * 2, 2, 1);
+    const INV_Y = 31;
+    const near = p.x < 4 + PER_ROW * STEP + 12 && p.y < INV_Y + 2 * STEP + 18;
+    c.globalAlpha = near ? 0.3 : 1;
+    const row = (ids: string[], kind: 'boon' | 'relic', y: number, levels?: number[]) => {
+      const fits = ids.length > PER_ROW ? PER_ROW - 1 : ids.length;
+      for (let i = 0; i < fits; i++) {
+        const gx = 4 + i * STEP;
+        c.drawImage(itemIcon(kind, ids[i]), gx, y);
+        for (let l = 1; l < (levels?.[i] ?? 1); l++) {
+          c.fillStyle = '#ffffff';
+          c.fillRect(gx + 12, y + 13 - l * 2, 2, 1);
+        }
       }
-    });
-    w.relics.forEach((id, i) => {
-      const gx = 4 + (i % PER_ROW) * STEP;
-      const gy = 27 + (boonRows + Math.floor(i / PER_ROW)) * STEP;
-      c.drawImage(itemIcon('relic', id), gx, gy);
-    });
+      if (fits < ids.length) drawTextShadow(c, `+${ids.length - fits}`, 4 + fits * STEP + 1, y + 4, '#f1e6c0');
+    };
+    row(w.boons.map((b) => b.id), 'boon', INV_Y, w.boons.map((b) => b.level));
+    row(w.relics, 'relic', w.boons.length > 0 ? INV_Y + STEP : INV_Y);
+    c.globalAlpha = 1;
 
     // Statistiche.
     drawTextShadow(c, `${t(`hud.biome.${w.biome.id}`)}  ${t('hud.room')} ${w.node.layer + 1}/${w.totalRooms}`, VIEW_W - 8, 4, '#f1e6c0', 1, 2);

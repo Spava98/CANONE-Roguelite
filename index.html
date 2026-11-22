@@ -94,6 +94,26 @@
       .mitem { background: #0d1020ee; border: 1px solid #2a2f4d; border-left: 4px solid #2a2f4d; border-radius: 4px; padding: 6px 16px; display: flex; justify-content: center; }
       .mitem.sel, .mitem:hover { border-color: #6fd6ff; border-left-color: #ffcf5c; box-shadow: 0 0 14px #6fd6ff33; }
       .mitem.off { opacity: 0.45; cursor: not-allowed; }
+      .mitem { align-items: center; gap: 8px; }
+      .mitem.primary { grid-column: 1 / -1; border-left-color: #ffcf5c; padding: 8px 16px; }
+      .madj { width: 0; height: 0; border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-left: 8px solid #6b7299; padding: 0; margin: 0 4px; flex: none; }
+      .madj.l { border-left: 0; border-right: 8px solid #6b7299; }
+      .mitem .madj:hover { border-left-color: #ffcf5c; }
+      .mitem .madj.l:hover { border-right-color: #ffcf5c; }
+      .meter { display: inline-block; width: 64px; height: 6px; background: #1a2440; border: 1px solid #343a5c; flex: none; }
+      .meter i { display: block; height: 100%; background: #6fd6ff; }
+      .sumbtns .mitem { padding: 6px 12px; }
+      .runmapbox { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 12px; background: #0d1020cc; border: 1px solid #2a2f4d; border-radius: 6px; }
+      .runmap { display: flex; align-items: center; gap: 4px; }
+      .mcol { display: flex; flex-direction: column; gap: 4px; }
+      .mlink { width: 6px; height: 1px; background: #343a5c; }
+      .mnode { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; background: #0b0d18; border: 1px solid #1c2140; border-radius: 3px; opacity: 0.5; }
+      .mnode img { width: 16px; height: 16px; image-rendering: pixelated; }
+      .mnode.past { opacity: 0.2; }
+      .mnode.done { opacity: 1; border-color: #6b7299; }
+      .mnode.next { opacity: 1; border-color: #6fd6ff; }
+      .mnode.here { opacity: 1; border-color: #ffcf5c; box-shadow: 0 0 8px #ffcf5c88; }
+      .mnode.cursed { outline: 1px dashed #b05cff; outline-offset: 1px; }
       .seedfield { min-width: 320px; min-height: 40px; padding: 6px 12px; border: 1px solid #ffcf5c88; border-radius: 4px; background: #0b0d18; display: flex; justify-content: center; }
       #overlay.talk { justify-content: flex-end; padding-bottom: 24px; }
       .dialogue { display: flex; gap: 14px; align-items: flex-start; width: min(640px, 92%); padding: 12px 16px; background: #0b0d18f2; border: 1px solid #343a5c; border-top: 3px solid #6fd6ff88; border-radius: 6px; text-align: left; cursor: pointer; }

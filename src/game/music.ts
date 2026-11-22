@@ -57,7 +57,7 @@ export class Music {
       this.root = chord.root;
       this.triad = chord.triad;
       const beat = n % 4;
-      a.play(SFX.kick, intensity > 1 ? 0.85 : 1, intensity > 0 ? 1 : 0.55);
+      a.play(SFX.kick, intensity > 1 ? 0.85 : 1, intensity > 0 ? 1 : 0.55, 'music');
       if (beat === 0) {
         a.tone(midiToFreq(this.root - 12), 1.7, th.bass === 'sawtooth' ? 'triangle' : th.bass, 0.13);
         a.tone(midiToFreq(this.root), 1.9, th.pad, th.padVol);
@@ -71,9 +71,9 @@ export class Music {
           this.triad.forEach((tr, i) => a.tone(midiToFreq(this.root + 12 + tr), 0.18, 'sawtooth', 0.03, i * 0.01));
         }
       }
-      if (intensity > 0 && (th.snare.includes(beat) || bp >= 3)) a.play(SFX.snare);
+      if (intensity > 0 && (th.snare.includes(beat) || bp >= 3)) a.play(SFX.snare, 1, 1, 'music');
     } else if (intensity > 0) {
-      if (th.hats || intensity > 1) a.play(SFX.hat);
+      if (th.hats || intensity > 1) a.play(SFX.hat, 1, 1, 'music');
       // Contro il boss il basso pulsa anche in levare.
       if (intensity > 1) a.tone(midiToFreq(this.root - 12), 0.22, th.bass, 0.05);
     }
