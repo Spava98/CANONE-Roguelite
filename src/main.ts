@@ -39,6 +39,7 @@ import { MUTATOR_BY_ID, mutatorRules } from './data/mutators';
 import { HINTS, HINT_SECONDS } from './game/tutorial';
 import { TitleScene } from './game/titleScene';
 import { UNLOCK_BY_ID } from './data/unlocks';
+import { clearRunSave, readRunSave, writeRunSave } from './meta/runsave';
 import { HEAT_ECHI_PER_LEVEL, HEAT_MAX, HEAT_MODS, clampHeat, heatLevel } from './data/contrappunto';
 
 const STEP = 1 / 60;
@@ -100,8 +101,10 @@ let mode: Mode = 'title';
 /** Schermata del menu aperta. */
 type Screen = 'main' | 'options' | 'save' | 'controls' | 'challenges';
 /** Voci del menu principale, in ordine. */
-const MAIN_IDS = ['sagrato', 'newrun', 'seedrun', 'challenges', 'codex', 'options', 'save', 'controls'] as const;
-const mainAt = (id: (typeof MAIN_IDS)[number]): number => MAIN_IDS.indexOf(id);
+const MAIN_IDS = ['continue', 'sagrato', 'newrun', 'seedrun', 'challenges', 'codex', 'options', 'save', 'controls'] as const;
+/** Voci del menu principale adesso: Continua solo se c'è una run salvata. */
+const mainIds = (): (typeof MAIN_IDS)[number][] => MAIN_IDS.filter((id) => id !== 'continue' || readRunSave() !== null);
+const mainAt = (id: (typeof MAIN_IDS)[number]): number => Math.max(0, mainIds().indexOf(id));
 let screen: Screen = 'main';
 let menuMessage = '';
 let resetArmed = false;
@@ -531,12 +534,20 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 function showScreen(select = 0): void {
   if (screen === 'main') {
     const info = t('menu.profile', { echi: profile.echi, runs: profile.runs, wins: profile.wins });
+    const saved = readRunSave();
     const labels: Record<(typeof MAIN_IDS)[number], string> = {
-      sagrato: t('menu.play'), newrun: t('menu.newrun'), seedrun: t('menu.seedrun'), challenges: t('menu.challenges'),
+      continue: t('menu.continue'), sagrato: t('menu.play'), newrun: t('menu.newrun'), seedrun: t('menu.seedrun'), challenges: t('menu.challenges'),
       codex: t('codex.title'), options: t('menu.options'), save: t('menu.save'), controls: t('menu.controls'),
     };
-    // "Gioca" (il Sagrato) è la voce principale; ogni voce spiega cosa fa.
-    ui.showMenu(MAIN_IDS.map((id) => ({ id, label: labels[id], desc: t(`menu.${id}.desc`), primary: id === 'sagrato' })), onMenu, { info, message: menuMessage, select, compact: true });
+    // "Continua" e "Gioca" (il Sagrato) sono le voci principali; ogni voce spiega cosa fa.
+    const desc = (id: (typeof MAIN_IDS)[number]): string => {
+      if (id !== 'continue' || !saved) return t(`menu.${id}.desc`);
+      return t('menu.continue.desc', {
+        biome: t(`biome.${saved.info.biome}`), room: saved.info.layer + 1, rooms: saved.info.rooms,
+        char: charName(saved.cfg.character), weapon: t(WEAPONS[saved.cfg.weapon].nameKey),
+      });
+    };
+    ui.showMenu(mainIds().map((id) => ({ id, label: labels[id], desc: desc(id), primary: id === 'continue' || id === 'sagrato' })), onMenu, { info, message: menuMessage, select, compact: true });
   } else if (screen === 'challenges') {
     const now = new Date();
     const d = dailyChallenge(now);
@@ -655,6 +666,10 @@ function onMenu(id: string): void {
   const keep = ui.selected;
   if (screen === 'main') {
     menuMessage = '';
+    if (id === 'continue') {
+      continueRun();
+      return;
+    }
     if (id === 'sagrato') {
       enterHub();
       return;
@@ -826,7 +841,35 @@ function launchChallenge(c: Challenge): void {
   launch(c.cfg, true, c);
 }
 
-function launch(cfg: RunConfig, ranked: boolean, challenge: Challenge | null = null): void {
+/** Mondo di una run con la sua configurazione. */
+function runWorld(cfg: RunConfig, trueFinal: boolean): World {
+  return new World(cfg.seed, {
+    weapon: cfg.weapon, unlocks: cfg.pool, character: cfg.character, arrangement: cfg.arrangement, heat: cfg.heat, rules: mutatorRules(cfg.mutator),
+    trueFinal,
+  });
+}
+
+/**
+ * Una run salvata e lasciata a metà, quando se ne comincia un'altra, conta come abbandonata:
+ * il profilo riceve il suo esito (metà degli Echi) invece di perderla in silenzio.
+ */
+function settleSavedRun(): void {
+  const s = readRunSave();
+  if (!s) return;
+  clearRunSave();
+  try {
+    const w = runWorld(s.cfg, s.trueFinal);
+    w.restore(s.cp);
+    const r = applyRun(profile, { ...w.runResult('abandon'), ranked: s.ranked, ...(s.challenge ? { challenge: { kind: s.challenge.kind, id: s.challenge.id } } : {}) });
+    profile = r.profile;
+    saveProfile(profile);
+  } catch {
+    // Salvataggio di una versione incompatibile: si lascia perdere.
+  }
+}
+
+function launch(cfg: RunConfig, ranked: boolean, challenge: Challenge | null = null, resume = false): void {
+  if (!resume) settleSavedRun();
   fx.passage.clear();
   audio.init();
   audio.setVolume(T.masterVolume);
@@ -835,16 +878,42 @@ function launch(cfg: RunConfig, ranked: boolean, challenge: Challenge | null = n
   runChallenge = challenge;
   seed = cfg.seed;
   weaponId = cfg.weapon;
-  world = new World(cfg.seed, {
-    weapon: cfg.weapon, unlocks: cfg.pool, character: cfg.character, arrangement: cfg.arrangement, heat: cfg.heat, rules: mutatorRules(cfg.mutator),
-    trueFinal: ranked && !challenge && trueFinalReady(),
-  });
+  world = runWorld(cfg, ranked && !challenge && trueFinalReady());
   fx = new Fx();
   history.replaceState(null, '', `?arma=${cfg.weapon}`);
   input.clearEdges();
   acc = 0;
   mode = 'play';
   ui.hide();
+}
+
+/** Riprende la run salvata dall'ingresso della stanza in cui era. */
+function continueRun(): void {
+  const s = readRunSave();
+  if (!s) {
+    showScreen(0);
+    return;
+  }
+  try {
+    launch(s.cfg, s.ranked, s.challenge, true);
+    world = runWorld(s.cfg, s.trueFinal);
+    world.restore(s.cp);
+    ui.toast(t('continue.toast'), t('continue.toast.desc'), '#9be7ff');
+  } catch {
+    // Salvataggio illeggibile o di una versione incompatibile.
+    clearRunSave();
+    menuMessage = t('menu.continue.fail');
+    showTitle();
+  }
+}
+
+/** Salva la run all'ingresso di ogni stanza (lo stato è quello di prima che la stanza parta). */
+function saveRunNow(): void {
+  if (world.mode !== 'run' || !world.checkpoint || !runCfg) return;
+  writeRunSave({
+    cfg: runCfg, ranked: runRanked, challenge: runChallenge, trueFinal: world.trueFinal, cp: world.checkpoint,
+    info: { biome: world.biome.id, layer: world.node.layer, rooms: world.totalRooms, loop: world.loop },
+  });
 }
 
 /** Dopo il Silenzio: concludere la run o ricominciare da capo (endless). */
@@ -874,6 +943,7 @@ function onEncore(id: string): void {
 
 function endRun(o: 'victory' | 'dead' | 'abandon'): void {
   clearHints();
+  clearRunSave();
   // Nell'endless il Silenzio è già battuto: il riepilogo è quello di una vittoria.
   if (world.loop > 0) o = 'victory';
   outcome = o;
@@ -935,7 +1005,7 @@ function summaryAction(id: string): void {
 /** Schermata aperta nella pausa, e abbandono armato (serve una seconda conferma). */
 let pauseScreen: 'main' | 'options' | 'controls' = 'main';
 let abandonArmed = false;
-const PAUSE_IDS = ['resume', 'options', 'controls', 'abandon'] as const;
+const PAUSE_IDS = ['resume', 'options', 'controls', 'saveexit', 'abandon'] as const;
 
 function showPauseScreen(select = 0): void {
   if (pauseScreen === 'options') {
@@ -952,6 +1022,7 @@ function showPauseScreen(select = 0): void {
         { id: 'resume', label: t('pause.resume') },
         { id: 'options', label: t('menu.options') },
         { id: 'controls', label: t('menu.controls') },
+        { id: 'saveexit', label: t('pause.saveexit'), desc: t('pause.saveexit.desc') },
         { id: 'abandon', label: t(abandonArmed ? 'pause.abandon.confirm' : 'pause.abandon'), desc: t('pause.abandon.desc') },
       ],
       onPause,
@@ -969,6 +1040,11 @@ function onPause(id: string): void {
       pauseScreen = id;
       abandonArmed = false;
       showPauseScreen();
+    } else if (id === 'saveexit') {
+      // La run è già salvata all'ingresso della stanza: si esce e basta.
+      clearHints();
+      menuMessage = t('pause.saveexit.done');
+      showTitle();
     } else if (id === 'abandon') {
       if (abandonArmed) endRun('abandon');
       else {
@@ -1041,6 +1117,8 @@ function handleUiEvents(): void {
     } else if (ev.type === 'relicLost') {
       const r = relicText(ev.relic);
       ui.toast(r.name, t('toast.lost'), '#8c95bd', ['relic', ev.relic], true);
+    } else if (ev.type === 'roomEnter') {
+      saveRunNow();
     } else if (ev.type === 'talk' && mode === 'hub') {
       startTalk(ev.npc);
     } else if (ev.type === 'hubPortal' && mode === 'hub') {
@@ -1459,13 +1537,6 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) autoPause();
 });
 
-// Chiudere o ricaricare la scheda a run in corso la perde: il browser chiede conferma.
-window.addEventListener('beforeunload', (e) => {
-  if (!DEBUG && (mode === 'play' || mode === 'pause' || mode === 'encore')) {
-    e.preventDefault();
-    e.returnValue = '';
-  }
-});
 showSplash();
 requestAnimationFrame(frame);
 

@@ -1341,4 +1341,12 @@ export const en: Record<string, string> = {
   'menu.controls.desc': 'Keys and gamepad buttons.',
   'map.title': 'Map · {biome}',
   'map.legend': 'Gold: you are here · bright: rooms done · blue border: open doors',
+  'menu.continue': 'Continue run',
+  'menu.continue.desc': '{biome} · room {room}/{rooms} · {char} with {weapon}. You restart at the room entrance. Starting a new run abandons this one.',
+  'menu.continue.fail': 'The saved run cannot be resumed (different version or damaged data).',
+  'continue.toast': 'Run resumed',
+  'continue.toast.desc': 'Back at the room entrance.',
+  'pause.saveexit': 'Save and quit',
+  'pause.saveexit.desc': 'Back to the menu. Continue restarts the run at the entrance of this room.',
+  'pause.saveexit.done': 'Run saved: pick it up with Continue.',
 };

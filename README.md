@@ -69,6 +69,8 @@ Nelle **Opzioni** trovi lingua (italiano/inglese), volume, scossa dello schermo,
 
 Il profilo (sblocchi, codex, Contrappunto) si salva nel browser, nel `localStorage`, alla voce `canone.profile`. È legato al browser e all'indirizzo usato: con un altro browser o un'altra porta si parte da zero. Per spostarlo usa **Salvataggio → Esporta negli appunti / Importa** dal menu principale.
 
+La **run in corso** si salva da sola all'ingresso di ogni stanza (chiave `canone.run`). Se chiudi la scheda, o scegli *Salva ed esci* dalla pausa, la ritrovi in **Continua la run** nel menu principale: riparte dall'ingresso della stanza in cui eri. Se inizi una run nuova, quella salvata conta come abbandonata (tieni metà degli Echi).
+
 ## Altri comandi
 
 | Comando | A cosa serve |

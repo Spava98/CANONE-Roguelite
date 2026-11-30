@@ -35,6 +35,15 @@ export class Rng {
     return t >>> 0;
   }
 
+  /** Stato interno (salvataggio della run). */
+  getState(): [number, number, number, number] {
+    return [this.a, this.b, this.c, this.d];
+  }
+
+  setState(s: readonly number[]): void {
+    [this.a, this.b, this.c, this.d] = s;
+  }
+
   /** Float in [0, 1). */
   next(): number {
     return this.nextU32() / 4294967296;

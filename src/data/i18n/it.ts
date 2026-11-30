@@ -1344,4 +1344,12 @@ export const it: Record<string, string> = {
   'menu.controls.desc': 'Tasti e pulsanti del gamepad.',
   'map.title': 'Mappa · {biome}',
   'map.legend': 'Oro: sei qui · chiare: stanze fatte · bordo azzurro: porte aperte',
+  'menu.continue': 'Continua la run',
+  'menu.continue.desc': '{biome} · stanza {room}/{rooms} · {char} con {weapon}. Riparti dall’ingresso della stanza. Una run nuova chiude questa come abbandonata.',
+  'menu.continue.fail': 'La run salvata non si può riprendere (versione diversa o dati rovinati).',
+  'continue.toast': 'Run ripresa',
+  'continue.toast.desc': 'Si riparte dall’ingresso della stanza.',
+  'pause.saveexit': 'Salva ed esci',
+  'pause.saveexit.desc': 'Torni al menu. Con Continua la run riparte dall’ingresso di questa stanza.',
+  'pause.saveexit.done': 'Run salvata: la trovi in Continua.',
 };

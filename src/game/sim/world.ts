@@ -42,6 +42,48 @@ import {
 } from './types';
 
 export type WorldMode = 'run' | 'sandbox' | 'hub';
+
+/** Campi del giocatore che passano da una stanza all'altra (il resto lo azzera `enterNode`). */
+const PLAYER_KEEP = ['hp', 'maxHp', 'fiato', 'nextMult', 'nextBurst', 'aimX', 'aimY', 'face', 'stillTicks', 'moveIdle', 'focusId', 'focusStreak'] as const;
+
+/**
+ * Stato della run all'ingresso di una stanza, prima che la stanza parta. Basta per ricominciare da lì:
+ * la stanza dipende solo dal suo seed e da questo stato. Dati semplici, serializzabili in JSON.
+ */
+export interface RunCheckpoint {
+  v: 1;
+  node: number;
+  biomeIndex: number;
+  loop: number;
+  tick: number;
+  path: number[];
+  rng: Record<keyof RngStreams, number[]>;
+  player: Record<(typeof PLAYER_KEEP)[number], number | boolean>;
+  relics: string[];
+  boons: OwnedBoon[];
+  /** Contatori delle fonti (reliquie e doni che contano qualcosa nel corso della run), nello stesso ordine. */
+  counters: number[][];
+  notes: number;
+  partitura: string | null;
+  maxHpBonus: number;
+  nextId: number;
+  kills: number;
+  chords: number;
+  roomsCleared: number;
+  heat: Heat;
+  seenEnemies: string[];
+  seenEvents: string[];
+  boonsTaken: string[];
+  bossesKilled: string[];
+  minibossesKilled: string[];
+  lastDamageBy: string | null;
+  offerLog: string[];
+  firstWinTicks: number | null;
+  trueEnding: boolean;
+  biomeTimer: number;
+  finalTimer: number;
+  victoryTimer: number;
+}
 export type Phase = 'room' | 'choice' | 'event' | 'victory' | 'dead';
 
 export interface WorldOptions {
@@ -208,6 +250,8 @@ export class World {
   trueFinal = false;
   trueEnding = false;
   private finalTimer = 0;
+  /** Stato della run all'ingresso della stanza corrente (salvataggio a metà run). */
+  checkpoint: RunCheckpoint | null = null;
 
   constructor(seed: string, opts: WorldOptions = {}) {
     this.seed = seed;
@@ -581,7 +625,78 @@ export class World {
     return { x, y };
   }
 
+  /** Fotografia della run adesso, prima di entrare in `node`. */
+  private makeCheckpoint(node: MapNode): RunCheckpoint {
+    const p = this.player;
+    const rng = {} as RunCheckpoint['rng'];
+    for (const k of Object.keys(this.rng) as (keyof RngStreams)[]) rng[k] = this.rng[k].getState();
+    const player = {} as RunCheckpoint['player'];
+    for (const k of PLAYER_KEEP) player[k] = p[k];
+    return {
+      v: 1, node: node.id, biomeIndex: this.biomeIndex, loop: this.loop, tick: this.tick, path: this.path.slice(), rng, player,
+      relics: this.relics.slice(), boons: this.boons.map((b) => ({ ...b })), counters: this.sources.map((src) => src.counters.slice()),
+      notes: this.notes, partitura: this.partitura, maxHpBonus: this.maxHpBonus, nextId: this.nextId,
+      kills: this.kills, chords: this.chords, roomsCleared: this.roomsCleared, heat: { ...this.heat },
+      seenEnemies: [...this.seenEnemies], seenEvents: [...this.seenEvents], boonsTaken: [...this.boonsTaken],
+      bossesKilled: this.bossesKilled.slice(), minibossesKilled: this.minibossesKilled.slice(), lastDamageBy: this.lastDamageBy,
+      offerLog: this.offerLog.slice(), firstWinTicks: this.firstWinTicks, trueEnding: this.trueEnding,
+      biomeTimer: this.biomeTimer, finalTimer: this.finalTimer, victoryTimer: this.victoryTimer,
+    };
+  }
+
+  /**
+   * Riprende una run salvata: il mondo va creato con la stessa configurazione (seed, personaggio, Strumento,
+   * Contrappunto, sblocchi), poi si rimette lo stato della run e si rientra nella stanza dall'ingresso.
+   */
+  restore(cp: RunCheckpoint): void {
+    if (cp.v !== 1 || this.mode !== 'run') throw new Error('checkpoint non valido');
+    this.events.length = 0;
+    this.loop = cp.loop;
+    this.biomeIndex = cp.biomeIndex;
+    this.map = generateMap(this.mapSeed, this.biome);
+    const node = this.map.nodes.find((n) => n.id === cp.node);
+    if (!node) throw new Error('stanza del salvataggio non trovata');
+    this.tick = cp.tick;
+    this.path = cp.path.slice();
+    for (const k of Object.keys(this.rng) as (keyof RngStreams)[]) this.rng[k].setState(cp.rng[k]);
+    this.heat = clampHeat(cp.heat);
+    this.heatLevel = heatLevel(this.heat);
+    this.rules = sanitizeRules(applyHeat(this.startRules, this.heat));
+    this.relics = cp.relics.slice();
+    this.boons = cp.boons.map((b) => ({ ...b }));
+    this.maxHpBonus = cp.maxHpBonus;
+    this.partitura = cp.partitura;
+    this.buffs = [];
+    this.extraVoices = 0;
+    rebuildSources(this);
+    if (cp.counters.length === this.sources.length) this.sources.forEach((src, i) => (src.counters = cp.counters[i].slice()));
+    const p = this.player as unknown as Record<string, number | boolean>;
+    for (const k of PLAYER_KEEP) p[k] = cp.player[k];
+    this.notes = cp.notes;
+    this.nextId = cp.nextId;
+    this.kills = cp.kills;
+    this.chords = cp.chords;
+    this.roomsCleared = cp.roomsCleared;
+    this.seenEnemies = new Set(cp.seenEnemies);
+    this.seenEvents = new Set(cp.seenEvents);
+    this.boonsTaken = new Set(cp.boonsTaken);
+    this.bossesKilled = cp.bossesKilled.slice();
+    this.minibossesKilled = cp.minibossesKilled.slice();
+    this.lastDamageBy = cp.lastDamageBy;
+    this.offerLog = cp.offerLog.slice();
+    this.firstWinTicks = cp.firstWinTicks;
+    this.trueEnding = cp.trueEnding;
+    this.biomeTimer = cp.biomeTimer;
+    this.finalTimer = cp.finalTimer;
+    this.victoryTimer = cp.victoryTimer;
+    this.phase = 'room';
+    this.overTicks = 0;
+    this.choice = null;
+    this.enterNode(node);
+  }
+
   enterNode(node: MapNode): void {
+    if (this.mode === 'run') this.checkpoint = this.makeCheckpoint(node);
     // Stanze attraversate nel bioma (mappa della pausa): si riparte dall'ingresso di ogni bioma.
     if (node.layer === 0) this.path = [];
     this.path.push(node.id);
