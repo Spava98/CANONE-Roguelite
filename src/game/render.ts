@@ -38,6 +38,8 @@ export interface HudInfo {
   echi?: number;
   /** Modalità sviluppo (`?debug`): seed e FPS a schermo. */
   debug?: boolean;
+  /** Nomi dei tasti scelti nei Comandi (font dell'HUD). */
+  keys?: { interact: string; partitura: string };
 }
 
 /** Icone 7x7 disegnate da codice. */
@@ -298,6 +300,9 @@ function nodeIcon(n: MapNode): { icon: string; color: string } {
   }
 }
 
+/** Tasto per interagire da mostrare nei prompt: quello scelto, o Y col gamepad. */
+const interactKey = (info: HudInfo): string => (info.pad ? 'Y' : info.keys?.interact ?? 'E');
+
 const mapIconCache = new Map<string, HTMLCanvasElement>();
 
 /** Icona di una stanza per la mappa della run (stesse icone delle porte), con l'ombra. */
@@ -336,6 +341,8 @@ export class GameView {
   private chime = buildChime();
   private vignette = buildVignette();
   private lowHpVignette = buildLowHpVignette();
+  /** Informazioni dell'HUD del frame in corso (anche per i prompt disegnati con le entità). */
+  private info: HudInfo = { fps: 0, pad: false };
   /** Scatto pronto al frame precedente, e lampo della barra quando torna pronto. */
   private dashWasReady = true;
   private dashFlash = 0;
@@ -417,6 +424,7 @@ export class GameView {
   }
 
   draw(w: World, fx: Fx, alpha: number, info: HudInfo): void {
+    this.info = info;
     const key = `${w.seed}:${w.layoutVersion}`;
     if (key !== this.floorKey || !this.floor) {
       this.floor = buildFloor(w);
@@ -784,7 +792,7 @@ export class GameView {
       else if (sp) this.blit(c, sp.img, n.x, n.y + 5, face, 1, 1);
     }
     drawTextShadow(c, t(`hud.npc.${id}`), n.x, n.y - 30, n.color, 1, 1);
-    if (w.nearNpc() === id) this.drawPrompt(c, 'E', n.x, n.y - 38);
+    if (w.nearNpc() === id) this.drawPrompt(c, interactKey(this.info), n.x, n.y - 38);
   }
 
   /**
@@ -833,7 +841,7 @@ export class GameView {
     }
     c.globalCompositeOperation = 'source-over';
     drawTextShadow(c, t('hud.portal'), x, y + 22, '#9be7ff', 1, 1);
-    if (w.nearPortal()) this.drawPrompt(c, 'E', x, y - 26);
+    if (w.nearPortal()) this.drawPrompt(c, interactKey(this.info), x, y - 26);
   }
 
   /** Campana: oscilla e si illumina nel battito prima del rintocco. */
@@ -1057,7 +1065,7 @@ export class GameView {
   private drawProps(c: CanvasRenderingContext2D, w: World, info: HudInfo): void {
     const p = w.player;
     const bob = Math.round(Math.sin(w.tick * 0.08) * 1.5);
-    const key = info.pad ? 'Y' : 'E';
+    const key = interactKey(info);
 
     const f = w.fountain;
     if (f) {
@@ -1703,7 +1711,7 @@ export class GameView {
     if (w.mode === 'hub') {
       drawTextShadow(c, t('hud.biome.sagrato'), VIEW_W - 8, 4, '#f1e6c0', 1, 2);
       drawTextShadow(c, `${t('hud.echi')} ${info.echi ?? 0}`, 8, 4, '#c4a6ff');
-      drawTextShadow(c, t(info.pad ? 'hud.hub.pad' : 'hud.hub.keys'), VIEW_W / 2, VIEW_H - 10, '#8c95bd', 1, 1);
+      drawTextShadow(c, t(info.pad ? 'hud.hub.pad' : 'hud.hub.keys', { interact: info.keys?.interact ?? 'E' }), VIEW_W / 2, VIEW_H - 10, '#8c95bd', 1, 1);
       return;
     }
     const p = w.player;
@@ -1755,7 +1763,7 @@ export class GameView {
       c.fillRect(58 + Math.round(30 * clamp(cost / 100, 0, 1)), 14, 1, 5);
       this.drawIcon(c, 'score', part.color, 150, 7);
       drawTextShadow(c, t(`hud.partitura.${part.id}`), 157, 5, scoreReady ? part.color : '#6b7299');
-      if (scoreReady) drawTextShadow(c, info.pad ? 'LB' : 'Q', 145, 13, '#ffffff', 1, 1);
+      if (scoreReady) drawTextShadow(c, info.pad ? 'LB' : info.keys?.partitura ?? 'Q', 145, 13, '#ffffff', 1, 1);
     }
 
     // Partiture attive: affiancate, ognuna con la durata che resta.

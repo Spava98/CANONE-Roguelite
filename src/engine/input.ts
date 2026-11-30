@@ -1,10 +1,10 @@
 import type { InputFrame } from '../game/sim/types';
 import { T } from '../game/tuning';
 import { angDiff } from './math';
+import { ACTIONS, DEFAULT_KEYS, actionOf, cloneKeys, type KeyMap } from './keymap';
 
 const MOVE_DEADZONE = 0.22;
 const AIM_DEADZONE = 0.35;
-const GAME_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'KeyE', 'KeyF', 'KeyQ', 'ShiftLeft', 'Tab']);
 
 /** Pulsanti standard del gamepad. */
 export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
@@ -41,19 +41,38 @@ export class Input {
   private navNext = 0;
   /** True se l'ultimo dispositivo usato è il gamepad. */
   usingPad = false;
+  /** Tasti assegnati alle azioni (personalizzabili nei Comandi). */
+  private map: KeyMap = cloneKeys(DEFAULT_KEYS);
+  /** Tasti di cui il browser non deve fare l'azione predefinita (scorrere la pagina, cambiare focus). */
+  private gameKeys = new Set<string>();
+
+  /** Cambia i tasti delle azioni. */
+  setKeys(m: KeyMap): void {
+    this.map = cloneKeys(m);
+    this.gameKeys = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', ...ACTIONS.flatMap((a) => this.map[a])]);
+    this.keys.clear();
+  }
+
+  /** Un tasto dell'azione è tenuto premuto. */
+  private down(a: (typeof ACTIONS)[number]): boolean {
+    for (const c of this.map[a]) if (this.keys.has(c)) return true;
+    return false;
+  }
 
   constructor(canvas: HTMLCanvasElement, toView: (cx: number, cy: number) => { x: number; y: number }) {
+    this.setKeys(DEFAULT_KEYS);
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
-      if (GAME_KEYS.has(e.code)) e.preventDefault();
+      if (this.gameKeys.has(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
       this.usingPad = false;
-      if (e.code === 'KeyJ') this.attackEdge = true;
-      if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'KeyK') this.dashEdge = true;
-      if (e.code === 'KeyE') this.interactEdge = true;
-      if (e.code === 'KeyF') this.specialEdge = true;
-      if (e.code === 'KeyQ') this.partituraEdge = true;
+      const a = actionOf(this.map, e.code);
+      if (a === 'attack') this.attackEdge = true;
+      else if (a === 'dash') this.dashEdge = true;
+      else if (a === 'interact') this.interactEdge = true;
+      else if (a === 'special') this.specialEdge = true;
+      else if (a === 'partitura') this.partituraEdge = true;
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => {
@@ -219,17 +238,16 @@ export class Input {
         }
       }
     } else {
-      const k = this.keys;
-      if (k.has('KeyA') || k.has('ArrowLeft')) moveX -= 1;
-      if (k.has('KeyD') || k.has('ArrowRight')) moveX += 1;
-      if (k.has('KeyW') || k.has('ArrowUp')) moveY -= 1;
-      if (k.has('KeyS') || k.has('ArrowDown')) moveY += 1;
+      if (this.down('left')) moveX -= 1;
+      if (this.down('right')) moveX += 1;
+      if (this.down('up')) moveY -= 1;
+      if (this.down('down')) moveY += 1;
       const m = Math.hypot(moveX, moveY);
       if (m > 1) {
         moveX /= m;
         moveY /= m;
       }
-      held = this.mouseAttack || k.has('KeyJ');
+      held = this.mouseAttack || this.down('attack');
       const dx = this.mouseX - px;
       const dy = this.mouseY - py;
       const d = Math.hypot(dx, dy);

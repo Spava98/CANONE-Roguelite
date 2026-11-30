@@ -309,7 +309,7 @@ export class Ui {
   }
 
   /** Menu verticale con intestazione e messaggio facoltativi; `onPick` riceve l'id della voce. */
-  showMenu(items: MenuItem[], onPick: (id: string) => void, opts: { title?: string; info?: string; message?: string; hint?: string; select?: number; header?: boolean; compact?: boolean; grid?: boolean; extra?: string; onAdjust?: (id: string, dir: number) => void } = {}): void {
+  showMenu(items: MenuItem[], onPick: (id: string) => void, opts: { title?: string; info?: string; message?: string; hint?: string; select?: number; header?: boolean; compact?: boolean; grid?: boolean; extra?: string; onAdjust?: (id: string, dir: number) => void; infoBelow?: boolean } = {}): void {
     this.menuIds = items.map((i) => i.id);
     this.menuDescs = items.map((i) => i.desc ?? '');
     // Opzioni: frecce cliccabili ai lati per diminuire e aumentare.
@@ -323,12 +323,13 @@ export class Ui {
       .join('');
     this.show(
       `${opts.header === false ? '' : this.header()}
-       ${opts.info ? `<p>${px(opts.info, { color: '#c4a6ff', align: 'center', max: 360 })}</p>` : ''}
+       ${opts.info && !opts.infoBelow ? `<p>${px(opts.info, { color: '#c4a6ff', align: 'center', max: 360 })}</p>` : ''}
        ${opts.title ? `<h2>${px(opts.title, { color: '#ffcf5c', scale: 3 })}</h2>` : ''}
        <div class="menu${opts.grid ?? opts.compact ? ' grid' : ''}">${list}</div>
        <p id="mdesc"></p>
        ${opts.message ? `<p class="msg">${px(opts.message, { color: '#9dff9a', align: 'center', max: 360 })}</p>` : ''}
        <p class="small">${px(opts.hint ?? this.keys('menu.hint'), { color: '#8c95bd', align: 'center', max: 360 })}</p>
+       ${opts.info && opts.infoBelow ? `<p class="small">${px(opts.info, { color: '#8c95bd', align: 'center', max: 400 })}</p>` : ''}
        ${opts.extra ?? ''}`,
       'menu',
     );

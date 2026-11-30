@@ -57,13 +57,15 @@ Per aggiornare a una versione nuova: `git pull`, poi di nuovo `npm install` e `n
 | Muoversi | WASD o frecce | Levetta sinistra |
 | Mirare | Mouse | Levetta destra (mira assistita regolabile) |
 | Attaccare | Click sinistro o J | RT o X |
-| Scatto | Spazio, Shift sinistro o K | A, RB o LT |
+| Scatto | Spazio o Shift sinistro | A, RB o LT |
 | Speciale | Click destro o F | B |
 | Partitura (attivo) | Q | LB |
 | Interagire | E | Y |
-| Pausa / indietro | Esc | Start / B |
+| Pausa / indietro | Esc o P | Start / B |
 
-Nelle **Opzioni** trovi lingua (italiano/inglese), volume, scossa dello schermo, lampi, colori per il daltonismo, velocità del gioco, telegrafi marcati e ampiezza della mira assistita.
+I tasti della tastiera si cambiano in **Comandi** (menu principale o pausa): scegli l'azione, premi il tasto nuovo. Ogni azione ha due tasti; un tasto già usato passa all'azione nuova. Esc, Invio, P, Tab e i tasti F restano ai menu e non si assegnano. Il mouse e il gamepad hanno i comandi fissi.
+
+Nelle **Opzioni** trovi lingua (italiano/inglese), volume generale, di musica ed effetti, scossa dello schermo, lampi, colori per il daltonismo, velocità del gioco, telegrafi marcati e ampiezza della mira assistita.
 
 ## Salvataggi
 

@@ -1,6 +1,7 @@
 import { hashString } from '../engine/rng';
 import { HEAT_ECHI_PER_LEVEL, HEAT_RECORD_ECHI, LOOP_ECHI, clampHeat } from '../data/contrappunto';
 import { challengeScore } from './challenges';
+import { DEFAULT_KEYS, cloneKeys, sanitizeKeys, type KeyMap } from '../engine/keymap';
 
 /**
  * Profilo del giocatore: tutto ciò che sopravvive tra una run e l'altra.
@@ -70,6 +71,8 @@ export interface Settings {
   aim: number;
   /** Suggerimenti del tutorial durante le run. */
   hints: boolean;
+  /** Tasti della tastiera assegnati alle azioni. */
+  keys: KeyMap;
 }
 
 export interface Profile {
@@ -116,7 +119,7 @@ export function newProfile(now = 0): Profile {
   return {
     version: PROFILE_VERSION, created: now, echi: 0, echiTotal: 0, runs: 0, wins: 0, deaths: 0, bestBiome: 0, bestWinTicks: null,
     unlocks: [], debut: 0, seen: emptySeen(), killedBy: {}, bossKills: {}, weaponRuns: {}, characterRuns: {},
-    dialogue: { seen: [], flags: [] }, settings: { lang: 'it', volume: 0.7, music: 1, sfx: 1, muted: false, shake: 1, flash: 1, palette: 'normal', speed: 1, bold: false, aim: 28, hints: true },
+    dialogue: { seen: [], flags: [] }, settings: { lang: 'it', volume: 0.7, music: 1, sfx: 1, muted: false, shake: 1, flash: 1, palette: 'normal', speed: 1, bold: false, aim: 28, hints: true, keys: cloneKeys(DEFAULT_KEYS) },
     last: { character: 'corifea', weapon: 'diapason', arrangement: '' }, history: [], heat: {}, heatBest: {},
     challenges: { daily: {}, weekly: {} }, bestLoop: 0, endings: [], tutorial: [],
   };
@@ -161,6 +164,7 @@ export function migrate(raw: unknown): Profile {
   const out = { ...d, ...p } as Profile;
   out.seen = { ...emptySeen(), ...(p.seen as Partial<Seen> | undefined) };
   out.settings = { ...d.settings, ...(p.settings as Partial<Settings> | undefined) };
+  out.settings.keys = sanitizeKeys(out.settings.keys);
   out.last = { ...d.last, ...(p.last as Partial<Profile['last']> | undefined) };
   out.dialogue = { ...d.dialogue, ...(p.dialogue as Partial<Profile['dialogue']> | undefined) };
   for (const k of ['echi', 'echiTotal', 'runs', 'wins', 'deaths', 'bestBiome', 'debut', 'bestLoop'] as const) {

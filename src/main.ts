@@ -40,6 +40,7 @@ import { HINTS, HINT_SECONDS } from './game/tutorial';
 import { TitleScene } from './game/titleScene';
 import { UNLOCK_BY_ID } from './data/unlocks';
 import { clearRunSave, readRunSave, writeRunSave } from './meta/runsave';
+import { ACTIONS, DEFAULT_KEYS, actionOf, bindKey, clearSecondary, cloneKeys, keyName, reservedKey, unboundActions, type Action } from './engine/keymap';
 import { HEAT_ECHI_PER_LEVEL, HEAT_MAX, HEAT_MODS, clampHeat, heatLevel } from './data/contrappunto';
 
 const STEP = 1 / 60;
@@ -69,6 +70,7 @@ T.masterVolume = profile.settings.volume;
 audio.setBusVolume('music', profile.settings.music);
 audio.setBusVolume('sfx', profile.settings.sfx);
 view.shakeScale = profile.settings.shake;
+input.setKeys(profile.settings.keys);
 applyAccessibility();
 
 function loadWeapon(): WeaponId {
@@ -558,7 +560,7 @@ function showScreen(select = 0): void {
       { id: 'back', label: t('menu.back') },
     ], onMenu, { title: t('menu.challenges'), info: t('chal.info'), select });
   } else if (screen === 'controls') {
-    ui.showMenu([{ id: 'back', label: t('menu.back') }], onMenu, { title: t('menu.controls'), info: controlsInfo(), select });
+    showControls(onMenu, select, true);
   } else if (screen === 'options') {
     ui.showMenu(optionItems(), onMenu, { title: t('menu.options'), hint: ui.keys('options.hint'), select, compact: true, grid: false, onAdjust: (id, dir) => {
       adjustOption(id, dir);
@@ -574,9 +576,96 @@ function showScreen(select = 0): void {
   }
 }
 
-/** Testo della schermata Comandi (gli strumenti di sviluppo solo con `?debug`). */
+/** Testo della schermata Comandi sotto i tasti: mouse, gamepad, scorciatoie (gli strumenti di sviluppo solo con `?debug`). */
 function controlsInfo(): string {
-  return `${t('title.controls')}<br><br>${t('title.pad')}<br><br>${t(DEBUG ? 'title.tools' : 'title.misc')}`;
+  return `${t('controls.mouse')}<br>${t('title.pad')}<br>${t(DEBUG ? 'title.tools' : 'title.misc')}`;
+}
+
+/** Nome di un tasto per i testi: `plain` per il font dell'HUD (solo lettere e cifre). */
+const keyLabel = (code: string | undefined, plain = false): string => (code ? keyName(code, { plain, space: t(plain ? 'key.space.plain' : 'key.space') }) : '—');
+
+/** Nomi dei tasti principali delle azioni, per i suggerimenti e l'HUD. */
+function keyParams(plain = false): Record<string, string> {
+  const k = profile.settings.keys;
+  const out: Record<string, string> = {};
+  for (const a of ACTIONS) out[a] = keyLabel(k[a][0], plain);
+  const dirs = [k.up[0], k.left[0], k.down[0], k.right[0]].map((c) => keyLabel(c, plain));
+  out.move = dirs.every((d) => d.length === 1) ? dirs.join('') : dirs.join('/');
+  return out;
+}
+
+/** Azione che si sta riassegnando (si aspetta un tasto) e messaggio della schermata Comandi. */
+let capturing: Action | null = null;
+let controlsMsg = '';
+
+/** Schermata Comandi: un'azione per riga con i suoi tasti; Invio o clic per cambiarli. */
+function showControls(onPick: (id: string) => void, select: number, header: boolean): void {
+  const k = profile.settings.keys;
+  const items = ACTIONS.map((a) => ({
+    id: `key:${a}`,
+    label: `${t(`act.${a}`)}: ${k[a].length ? k[a].map((c) => keyLabel(c)).join(' / ') : t('controls.none')}`,
+    desc: t('controls.row.desc'),
+  }));
+  items.push({ id: 'keysreset', label: t('controls.reset'), desc: '' }, { id: 'back', label: t('menu.back'), desc: '' });
+  const missing = unboundActions(k);
+  const message = capturing
+    ? t('controls.press', { action: t(`act.${capturing}`) })
+    : controlsMsg || (missing.length ? t('controls.missing', { list: missing.map((a) => t(`act.${a}`)).join(', ') }) : '');
+  ui.showMenu(items, onPick, { header, title: t('menu.controls'), info: controlsInfo(), infoBelow: true, message, hint: ui.keys('controls.hint'), select, compact: true, grid: false });
+}
+
+/** Voce della schermata Comandi scelta (true se gestita: tutto tranne Indietro). */
+function onControls(id: string): boolean {
+  if (id.startsWith('key:')) {
+    capturing = id.slice(4) as Action;
+    controlsMsg = '';
+    return true;
+  }
+  if (id === 'keysreset') {
+    profile.settings.keys = cloneKeys(DEFAULT_KEYS);
+    persistSettings();
+    capturing = null;
+    controlsMsg = t('controls.resetDone');
+    return true;
+  }
+  capturing = null;
+  controlsMsg = '';
+  return false;
+}
+
+/** Ridisegna la schermata Comandi aperta (dal menu o dalla pausa). */
+function redrawControls(): void {
+  if (mode === 'pause') showPauseScreen(ui.selected);
+  else showScreen(ui.selected);
+}
+
+/** Tasto premuto mentre si riassegna un'azione. */
+function captureKey(code: string): void {
+  const a = capturing;
+  if (!a) return;
+  if (code === 'Escape') {
+    capturing = null;
+  } else if (reservedKey(code)) {
+    controlsMsg = t('controls.reserved', { key: keyLabel(code) });
+    capturing = null;
+  } else {
+    const prev = actionOf(profile.settings.keys, code);
+    profile.settings.keys = bindKey(profile.settings.keys, a, code);
+    persistSettings();
+    controlsMsg = prev && prev !== a ? t('controls.moved', { key: keyLabel(code), from: t(`act.${prev}`), to: t(`act.${a}`) }) : '';
+    capturing = null;
+  }
+  redrawControls();
+}
+
+/** Toglie il tasto secondario della riga selezionata nei Comandi. */
+function clearSelectedSecondary(): void {
+  const id = ui.menuIds[ui.selected] ?? '';
+  if (!id.startsWith('key:')) return;
+  profile.settings.keys = clearSecondary(profile.settings.keys, id.slice(4) as Action);
+  persistSettings();
+  controlsMsg = '';
+  redrawControls();
 }
 
 /** Voci delle Opzioni (dal menu principale e dalla pausa). */
@@ -607,6 +696,7 @@ function persistSettings(): void {
   audio.setBusVolume('music', profile.settings.music);
   audio.setBusVolume('sfx', profile.settings.sfx);
   view.shakeScale = profile.settings.shake;
+  input.setKeys(profile.settings.keys);
   applyAccessibility();
 }
 
@@ -698,6 +788,10 @@ function onMenu(id: string): void {
     showScreen(mainAt('challenges'));
     return;
   } else if (screen === 'controls') {
+    if (onControls(id)) {
+      showScreen(keep);
+      return;
+    }
     screen = 'main';
     showScreen(mainAt('controls'));
     return;
@@ -1014,7 +1108,7 @@ function showPauseScreen(select = 0): void {
       showPauseScreen(ui.menuIds.indexOf(id));
     } });
   } else if (pauseScreen === 'controls') {
-    ui.showMenu([{ id: 'back', label: t('menu.back') }], onPause, { header: false, title: t('menu.controls'), info: controlsInfo(), select });
+    showControls(onPause, select, false);
   } else {
     ui.showPause(
       world,
@@ -1052,6 +1146,10 @@ function onPause(id: string): void {
         showPauseScreen(keep);
       }
     }
+    return;
+  }
+  if (pauseScreen === 'controls' && onControls(id)) {
+    showPauseScreen(keep);
     return;
   }
   if (id === 'back') {
@@ -1150,7 +1248,7 @@ function updateHints(): void {
   if (hintUntil === 0 && hintQueue.length > 0 && world.phase === 'room') {
     const id = hintQueue.shift()!;
     const def = HINTS.find((h) => h.id === id);
-    ui.showHint(t(def?.pad && input.usingPad ? `tut.${id}.pad` : `tut.${id}`));
+    ui.showHint(t(def?.pad && input.usingPad ? `tut.${id}.pad` : `tut.${id}`, keyParams()));
     hintUntil = now + HINT_SECONDS * 1000;
     profile.tutorial = [...profile.tutorial, id];
     saveProfile(profile);
@@ -1180,6 +1278,12 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  // Riassegnazione di un tasto: il prossimo tasto premuto va all'azione scelta.
+  if (capturing) {
+    e.preventDefault();
+    captureKey(e.code);
+    return;
+  }
   if (e.code === 'F1' && DEBUG) {
     e.preventDefault();
     panel.toggle();
@@ -1195,7 +1299,9 @@ window.addEventListener('keydown', (e) => {
     refreshOverlay();
     return;
   }
-  if (e.code === 'KeyM' && !typing) {
+  // M (audio) non scatta se in gioco quel tasto è assegnato a un'azione.
+  const gameKey = (mode === 'play' || mode === 'hub') && actionOf(profile.settings.keys, e.code) !== null;
+  if (e.code === 'KeyM' && !typing && !gameKey) {
     audio.setMuted(!audio.muted);
     profile.settings.muted = audio.muted;
     saveProfile(profile);
@@ -1207,12 +1313,14 @@ window.addEventListener('keydown', (e) => {
     const dir = keyDir(e.code);
     if (dir && !(screen === 'options' && dir.dx !== 0)) ui.moveMenu(dir.dx, dir.dy);
     else if (e.code === 'Enter' || e.code === 'Space') onMenu(ui.menuIds[ui.selected]);
-    else if ((e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD') && screen === 'options') {
+    else if (dir && dir.dx !== 0 && screen === 'options') {
       const id = ui.menuIds[ui.selected];
       if (id !== 'back') {
-        adjustOption(id, e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
+        adjustOption(id, dir.dx);
         showScreen(ui.selected);
       }
+    } else if ((e.code === 'Backspace' || e.code === 'Delete') && screen === 'controls') {
+      clearSelectedSecondary();
     } else if (e.code === 'Escape' && screen !== 'main') onMenu('back');
     e.preventDefault();
     return;
@@ -1324,6 +1432,7 @@ window.addEventListener('keydown', (e) => {
         showPauseScreen(ui.selected);
       }
     } else if (e.code === 'Enter' || e.code === 'Space') onPause(ui.menuIds[ui.selected]);
+    else if ((e.code === 'Backspace' || e.code === 'Delete') && pauseScreen === 'controls') clearSelectedSecondary();
     else if (e.code === 'Escape' || e.code === 'KeyP') pauseBack();
     e.preventDefault();
     return;
@@ -1370,12 +1479,13 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-/** Frecce e WASD come direzione dei menu. */
+/** Frecce e tasti di movimento scelti nei Comandi come direzione dei menu. */
 function keyDir(code: string): { dx: number; dy: number } | null {
-  if (code === 'ArrowUp' || code === 'KeyW') return { dx: 0, dy: -1 };
-  if (code === 'ArrowDown' || code === 'KeyS') return { dx: 0, dy: 1 };
-  if (code === 'ArrowLeft' || code === 'KeyA') return { dx: -1, dy: 0 };
-  if (code === 'ArrowRight' || code === 'KeyD') return { dx: 1, dy: 0 };
+  const k = profile.settings.keys;
+  if (code === 'ArrowUp' || k.up.includes(code)) return { dx: 0, dy: -1 };
+  if (code === 'ArrowDown' || k.down.includes(code)) return { dx: 0, dy: 1 };
+  if (code === 'ArrowLeft' || k.left.includes(code)) return { dx: -1, dy: 0 };
+  if (code === 'ArrowRight' || k.right.includes(code)) return { dx: 1, dy: 0 };
   return null;
 }
 
@@ -1522,7 +1632,7 @@ function frame(now: number): void {
       titleBeat = b;
       if (mode !== 'splash' && audio.ctx) music.titleBeat(b);
     }
-  } else view.draw(world, fx, mode === 'play' || mode === 'hub' ? acc / STEP : 1, { fps, pad: input.usingPad, echi: profile.echi, debug: DEBUG });
+  } else view.draw(world, fx, mode === 'play' || mode === 'hub' ? acc / STEP : 1, { fps, pad: input.usingPad, echi: profile.echi, debug: DEBUG, keys: { interact: keyParams(true).interact, partitura: keyParams(true).partitura } });
   requestAnimationFrame(frame);
 }
 
