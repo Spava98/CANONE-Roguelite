@@ -1,3 +1,8 @@
 node_modules
 dist
 *.log
+
+# Godot
+godot/.godot/
+godot/build/
+*.translation
