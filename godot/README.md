@@ -8,6 +8,26 @@ Porting del gioco su Godot 4.6 (GDScript) per l'uscita su Steam. Piano completo 
 2. Scegli *Importa*, poi seleziona `godot/project.godot`.
 3. Premi **F5** per avviare il gioco.
 
+## Dati e arte dalla versione TS
+
+Dalla radice del repo, dopo una modifica a `src/data` o all'arte:
+
+```powershell
+npm run export-data
+```
+
+```powershell
+npm run bake-art
+```
+
+## Verifica a vista
+
+Il gioco accetta argomenti dopo `--`: `seed=XXXX`, `weapon=arco`, `boss`, `choice=archi`, `bot` (gioca da solo) e `shot=<file.png> frames=<n>` (salva uno screenshot ed esce).
+
+```powershell
+& "$env:USERPROFILE\Desktop\Godot_v4.6.2-stable_win64.exe\Godot_v4.6.2-stable_win64_console.exe" --path . -- seed=NAVATA1 bot shot=shot.png frames=420
+```
+
 ## Test
 
 I test girano senza finestra e confrontano il codice GDScript con la versione TypeScript.
@@ -41,7 +61,9 @@ Poi, dalla cartella `godot/`:
 | Cartella | Contenuto |
 |---|---|
 | `core/` | RNG, matematica, tuning, azioni di input. Porting 1:1 dalla versione TS. |
-| `sim/` | Simulazione deterministica, senza nodi (da G1). |
-| `view/`, `ui/` | Grafica e interfaccia (da G1). |
-| `assets/` | Sprite dipinti, shader, font, audio. Unità di disegno: 4 px per unità di simulazione. |
+| `sim/` | Simulazione deterministica, senza nodi: World, sistemi, armi, mappa, direttore, inventario. |
+| `data/json/` | Dati di gioco esportati da `src/data` con `npm run export-data`. |
+| `view/` | Resa in pixel art a 480×270: `world_view.gd` (porting di render.ts), `fx.gd`, `pixel_art.gd` (atlanti e font). |
+| `game/` | Scena di gioco (`game.tscn`), input, HUD e pannelli. |
+| `assets/art/` | Pixel art cotta dal codice TS con `npm run bake-art` (sprite, boss, oggetti, glifi). |
 | `tests/` | Runner headless, test e `golden/` (vettori generati da `npm run golden`). |

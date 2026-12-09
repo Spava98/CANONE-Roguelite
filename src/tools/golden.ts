@@ -5,6 +5,12 @@
  */
 import { Rng, hashString, makeStreams } from '../engine/rng';
 import { T } from '../game/tuning';
+import { generateMap, mapHash } from '../game/run/map';
+import { planEnemyWaves } from '../game/run/director';
+import { BIOMES } from '../data/biomes';
+import { World } from '../game/sim/world';
+import type { InputFrame } from '../game/sim/types';
+import { WEAPON_IDS } from '../data/weapons';
 
 // Come in sim.ts: niente @types/node, si dichiara solo quello che serve. I percorsi partono dalla radice (npm run).
 declare function require(id: 'node:fs'): {
@@ -56,5 +62,69 @@ const write = (name: string, data: unknown) => {
   console.log(`scritto godot/tests/golden/${name}`);
 };
 
+/** 50 seed × 4 biomi: impronta della mappa (stessa funzione mapHash della versione TS). */
+function mapVectors() {
+  const out: { seed: string; biome: string; hash: string }[] = [];
+  for (let i = 0; i < 50; i++) {
+    const seed = `MAP${i.toString(36).toUpperCase()}${(i * 7919) % 1000}`;
+    for (const b of BIOMES) out.push({ seed, biome: b.id, hash: mapHash(generateMap(seed, b)) });
+  }
+  return out;
+}
+
+/** Ondate pianificate dal direttore per profondità 0..11, con e senza stanza élite. */
+function waveVectors() {
+  const out: { seed: string; depth: number; elite: boolean; waves: string[][] }[] = [];
+  for (const seed of ['W1', 'W2', 'CANONE', 'K7PQ2MZX']) {
+    for (let depth = 0; depth < 12; depth++) {
+      for (const elite of [false, true]) {
+        const rng = new Rng(hashString(`${seed}::${depth}::${elite}`));
+        const waves = planEnemyWaves(depth, rng, elite);
+        out.push({ seed, depth, elite, waves: waves.map((wv) => wv.map((e) => (e.elite ? `${e.def.id}+${e.elite}` : e.def.id))) });
+      }
+    }
+  }
+  return out;
+}
+
+/** Otto direzioni con valori esatti, uguali in GDScript: niente seni e coseni negli input. */
+const D = Math.SQRT1_2;
+const DIRS: [number, number][] = [[1, 0], [D, D], [0, 1], [-D, D], [-1, 0], [-D, -D], [0, -1], [D, -D]];
+
+/** Input scritti a tempo: lo stesso copione gira anche in tests/test_replay.gd. */
+export function scriptedInput(w: World, t: number): InputFrame {
+  const m = DIRS[Math.floor(t / 45) % 8];
+  const a = DIRS[Math.floor(t / 20) % 8];
+  // A stanza libera si sale verso la porta centrale.
+  const up = w.cleared && w.phase === 'room';
+  return {
+    moveX: up ? 0 : m[0], moveY: up ? -1 : m[1], aimX: a[0], aimY: a[1],
+    attackPressed: t % 9 === 0, attackHeld: true, dashPressed: t % 70 === 0, interactPressed: t % 30 === 0,
+    specialPressed: t % 200 === 0, partituraPressed: t % 600 === 0, aimDist: 60,
+    choose: w.phase === 'choice' || w.phase === 'event' ? 0 : -1,
+  };
+}
+
+/** Run con input a copione: impronta dello stato ogni 60 tick e registro delle offerte. */
+function replayVectors() {
+  const out: { seed: string; weapon: string; hashes: string[]; offers: string[] }[] = [];
+  for (const seed of ['G1', 'CANONE']) {
+    for (const weapon of WEAPON_IDS) {
+      const w = new World(seed, { weapon });
+      const hashes: string[] = [];
+      for (let t = 0; t < 3600 && !w.over; t++) {
+        w.step(scriptedInput(w, t));
+        w.events.length = 0;
+        if (t % 60 === 59) hashes.push(w.hash());
+      }
+      out.push({ seed, weapon, hashes, offers: w.offerLog.slice() });
+    }
+  }
+  return out;
+}
+
 write('rng.json', rngVectors());
+write('replay.json', replayVectors());
+write('maps.json', mapVectors());
+write('waves.json', waveVectors());
 write('tuning.json', T);

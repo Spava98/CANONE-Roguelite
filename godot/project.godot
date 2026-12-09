@@ -1,5 +1,10 @@
 ; Engine configuration file.
-; Impostazioni di CANONE (porting Godot). Vedi docs/plan/godot-porting.md.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
 
 config_version=5
 
@@ -8,7 +13,7 @@ config_version=5
 config/name="CANONE"
 config/description="Roguelite d'azione top-down: ogni tua azione viene ripetuta dalle tue Voci."
 config/version="0.1.0"
-run/main_scene="res://main.tscn"
+run/main_scene="res://game/game.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 
 [autoload]
@@ -17,19 +22,19 @@ Actions="*res://core/actions.gd"
 
 [display]
 
-window/size/viewport_width=1920
-window/size/viewport_height=1080
-window/size/window_width_override=1600
-window/size/window_height_override=900
-window/stretch/mode="canvas_items"
-window/stretch/aspect="expand"
+window/size/viewport_width=480
+window/size/viewport_height=270
+window/size/window_width_override=1440
+window/size/window_height_override=810
+window/stretch/mode="viewport"
+window/stretch/aspect="keep"
+window/stretch/scale_mode="integer"
 
 [physics]
 
-common/physics_ticks_per_second=60
 common/max_physics_steps_per_frame=5
 
 [rendering]
 
-textures/canvas_textures/default_texture_filter=3
-anti_aliasing/quality/msaa_2d=2
+textures/canvas_textures/default_texture_filter=0
+2d/snap/snap_2d_transforms_to_pixel=true

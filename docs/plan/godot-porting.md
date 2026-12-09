@@ -2,11 +2,11 @@
 
 ## Obiettivo
 
-Portare CANONE su **Godot 4.6** in **GDScript**, con tutte le funzionalità della versione browser e una **grafica nuova** fatta durante il porting. L'obiettivo finale è l'uscita su Steam.
+Portare CANONE su **Godot 4.6** in **GDScript**, con tutte le funzionalità e la stessa pixel art della versione browser, potenziata con gli strumenti di Godot. L'obiettivo finale è l'uscita su Steam.
 
 **Decisioni prese**
 - Linguaggio: GDScript (tipizzato dove possibile).
-- Grafica: nuova da subito. Non si converte la pixel art generata dal codice.
+- Grafica: la pixel art della versione browser (decisione del 2026-12-09, dopo aver provato lo stile dipinto HD). Gli sprite si cuociono in PNG dal codice TS con `npm run bake-art`.
 - Repository: il progetto vive in `godot/` dentro questo repo. La versione TypeScript resta il **riferimento** di regole e bilanciamento, insieme a simulazioni e test.
 - Ordine: prima un vertical slice giocabile, poi il resto. Ogni milestone termina giocabile, con test e commit.
 
@@ -69,36 +69,27 @@ godot/
 2. **Checklist delle funzionalità** in `docs/plan/godot-checklist.md`, ricavata dal README e da M1–M7. Ogni voce si spunta solo quando è giocabile in Godot.
 3. **Bilanciamento.** Il bot (`src/tools/bot.ts`) si porta in Godot, così si possono far girare in modalità headless le stesse simulazioni di `npm run sim` e confrontare tassi di vittoria e tempi.
 
-## 4. Grafica nuova
+## 4. Grafica: la pixel art della versione browser
 
-**Cosa posso fare io con il codice**
-- Luci 2D: candele, raggi dall'acqua, bagliori degli Accordi.
-- Shader: acqua, caustiche, distorsione delle onde, flash dei colpi, dissolvenze, outline e palette per il daltonismo.
-- Particelle GPU, camera con scossa e zoom, transizioni, UI animata.
-- Tilemap delle stanze, sprite a strati e animazioni con `AnimationPlayer`.
+**Resa**
+- Viewport 480×270, scalatura `viewport` con fattore intero e filtro nearest: un'unità della simulazione è un pixel, come nel browser.
+- La vista è il porting di `render.ts` e `fx.ts` (`godot/view/world_view.gd`, `fx.gd`); HUD e pannelli usano i due font pixel (`hud.gd`).
 
-**Cosa serve da fuori:** sprite sheet e illustrazioni finali. Fonti possibili:
-- un artista su commissione;
-- asset pack con licenza commerciale valida per Steam;
-- sprite fatti da te.
+**Asset**
+- `npm run bake-art` (`src/tools/bake-art.ts`) esegue i moduli d'arte TS con un canvas finto e scrive `godot/assets/art/`: atlante degli sprite a caratteri, fotogrammi dei boss (posa × fase × 8, più le sagome bianche), eventi, personaggi del Sagrato, icone 16×16 degli oggetti, glifi del font delle schermate e l'indice `art.json`.
+- I PNG si possono ritoccare in un editor pixel art; rilanciando `bake-art` si sovrascrivono, quindi le modifiche definitive vanno nei dati TS oppure si smette di cuocere quel file.
+- Pilastri, canne d'organo, campane e icone 7×7 sono disegnati in GDScript come in `render.ts`.
 
-Il progetto si prepara in modo che gli asset si sostituiscano senza toccare il codice:
-- ogni entità carica `assets/sprites/<id>/` (ad esempio `assets/sprites/sordina/idle.png`, `walk.png`, `windup.png`, `hit.png`) con dimensioni e numero di frame fissati da una convenzione;
-- finché il file manca, si usa un **placeholder** generato, leggibile e di colore distinto.
-
-**Stile scelto: 2D dipinto ad alta risoluzione.**
-- Base di disegno 1920×1080. Scalatura `canvas_items` con aspetto `expand`, così 16:10 (Steam Deck) e ultrawide mostrano più bordo invece di bande nere.
-- **La simulazione resta nelle sue unità** (arena 480×270, valori di `tuning` invariati).
-- La vista moltiplica per `WORLD_SCALE = 4`: un'unità della sim corrisponde a 4 pixel a schermo. Così il bilanciamento non cambia e la grafica ha una risoluzione piena.
-- Gli sprite si disegnano a 4× la dimensione logica: un nemico di raggio 6 occupa circa 48–64 px. Filtro lineare con mipmap, non nearest.
-- Font vettoriali (TTF/OTF) al posto del font pixel.
+**Potenziamento con Godot (da G2 in poi)**
+- Luci 2D sopra la pixel art (candele, Accordi, acqua), shader per acqua e flash, particelle GPU, transizioni.
+- Restano fedeli alla griglia di pixel: si disegnano nel viewport a 480×270.
 
 ## 5. Milestone
 
 Ogni milestone termina giocabile, con test verdi e commit.
 
 ### G0 — Fondamenta
-- Progetto `godot/`: risoluzione e scalatura secondo §4, loop a passo fisso, `InputMap` con tastiera e gamepad.
+- Progetto `godot/`: loop a passo fisso, loop a passo fisso, `InputMap` con tastiera e gamepad.
 - Porting di `rng`, `math` e `tuning`. Runner dei test headless.
 - Script `golden.ts` e primo test di confronto dell'RNG.
 - Esportazione Windows funzionante.
@@ -108,7 +99,7 @@ Ogni milestone termina giocabile, con test verdi e commit.
 - Simulazione di giocatore, scatto, Diapason, Voci ed eco (`Recorder`), Accordi.
 - Primi nemici della Navata, stati Bruciatura e Carica, bus degli effetti, una manciata di reliquie e doni.
 - Mappa del bioma, stanze, direttore degli spawn, correnti e onde, un boss (Organaro).
-- Prima grafica nuova: arena allagata con acqua, luci e caustiche, Corifea, Voci, nemici e boss animati.
+- Grafica: porting della resa pixel art (arena, Corifea, Voci, nemici, boss animati, effetti) con gli sprite cotti da TS.
 - HUD essenziale e audio esportato.
 - **Accettazione:** una run della Navata dall'ingresso al boss; mappe e ricompense uguali alla versione TS per 50 seed.
 
@@ -148,6 +139,6 @@ Ogni milestone termina giocabile, con test verdi e commit.
 
 ## 6. Rischi
 
-- **Arte:** è il collo di bottiglia vero. Senza una fonte di sprite definita, G1 esce con i placeholder curati più luci e shader.
+- **Arte:** si riusa la pixel art esistente; il rischio si sposta sulla rifinitura (luci e shader che non tradiscano la griglia di pixel).
 - **Determinismo cross-engine:** coincidenza esatta solo per RNG, mappa e ricompense. Per le partite si usa la tolleranza (§3).
 - **Doppia manutenzione:** dopo G0 le novità di gameplay si fanno solo in Godot. La versione TS si congela come riferimento.

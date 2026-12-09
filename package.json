@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "sim": "vite-node src/tools/sim.ts",
-    "golden": "vite-node src/tools/golden.ts"
+    "golden": "vite-node src/tools/golden.ts",
+    "export-data": "vite-node src/tools/export-data.ts",
+    "bake-art": "vite-node src/tools/bake-art.ts"
   },
   "devDependencies": {
     "typescript": "^5.6.0",

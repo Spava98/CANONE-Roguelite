@@ -1,0 +1,3145 @@
+[
+ {
+  "seed": "W1",
+  "depth": 0,
+  "elite": false,
+  "waves": [
+   [
+    "lancetta",
+    "copista",
+    "campanella",
+    "rintocco",
+    "rintocco"
+   ],
+   [
+    "tromba",
+    "cornetta",
+    "goccia",
+    "tromba",
+    "goccia",
+    "lancetta",
+    "lancetta"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 0,
+  "elite": true,
+  "waves": [
+   [
+    "pagina+rapido",
+    "stonatore",
+    "cornetta",
+    "ottavino"
+   ],
+   [
+    "rintocco",
+    "sordina",
+    "tromba",
+    "pagina",
+    "lancetta",
+    "copista"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 1,
+  "elite": false,
+  "waves": [
+   [
+    "rintocco",
+    "lancetta",
+    "campanella",
+    "lancetta",
+    "lancetta",
+    "ottavino",
+    "lancetta",
+    "ottavino"
+   ],
+   [
+    "pagina",
+    "cornetta",
+    "rintocco",
+    "stonatore",
+    "tarlo",
+    "pagina"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 1,
+  "elite": true,
+  "waves": [
+   [
+    "chierico+rapido",
+    "pagina",
+    "ottavino",
+    "sordina",
+    "lancetta",
+    "sordina",
+    "tromba",
+    "goccia"
+   ],
+   [
+    "goccia",
+    "lancetta",
+    "tromba",
+    "rintocco",
+    "rintocco",
+    "cornetta",
+    "stonatore",
+    "chierico"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 2,
+  "elite": false,
+  "waves": [
+   [
+    "campanella",
+    "rintocco",
+    "goccia",
+    "sordina",
+    "copista",
+    "pagina",
+    "lancetta"
+   ],
+   [
+    "copista",
+    "ottavino",
+    "campanella",
+    "campanella",
+    "ottavino",
+    "sordina",
+    "chierico",
+    "goccia"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 2,
+  "elite": true,
+  "waves": [
+   [
+    "rintocco+vampiro",
+    "tarlo",
+    "ottavino",
+    "chierico",
+    "copista",
+    "tromba",
+    "cornetta",
+    "tromba"
+   ],
+   [
+    "cornetta",
+    "goccia",
+    "basso",
+    "stonatore",
+    "annegato",
+    "lancetta"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 3,
+  "elite": false,
+  "waves": [
+   [
+    "annegato",
+    "tromba",
+    "annegato",
+    "ottavino",
+    "goccia",
+    "tarlo"
+   ],
+   [
+    "ottavino",
+    "annegato",
+    "pagina",
+    "anguilla",
+    "chierico"
+   ],
+   [
+    "annegato",
+    "chierico",
+    "stonatore",
+    "mantice",
+    "ottavino"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 3,
+  "elite": true,
+  "waves": [
+   [
+    "copista+gemello",
+    "lancetta",
+    "ottavino",
+    "basso",
+    "goccia"
+   ],
+   [
+    "campanella",
+    "corista",
+    "tarlo",
+    "lancetta",
+    "annegato"
+   ],
+   [
+    "cornetta",
+    "chierico",
+    "lancetta",
+    "goccia",
+    "mantice",
+    "chierico"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 4,
+  "elite": false,
+  "waves": [
+   [
+    "lancetta",
+    "goccia",
+    "corista",
+    "tarlo",
+    "tromba",
+    "basso"
+   ],
+   [
+    "risacca",
+    "corista",
+    "rintocco",
+    "goccia",
+    "risacca",
+    "chierico"
+   ],
+   [
+    "copista",
+    "ottavino",
+    "corista",
+    "anguilla",
+    "basso"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 4,
+  "elite": true,
+  "waves": [
+   [
+    "stonatore+corazzato",
+    "annegato",
+    "annegato",
+    "chierico",
+    "lancetta",
+    "tarlo"
+   ],
+   [
+    "basso",
+    "anguilla",
+    "basso",
+    "rintocco"
+   ],
+   [
+    "mantice",
+    "goccia",
+    "sordina",
+    "lancetta",
+    "anguilla",
+    "tromba",
+    "goccia"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 5,
+  "elite": false,
+  "waves": [
+   [
+    "corista",
+    "piatti",
+    "ottavino",
+    "tromba",
+    "mantice",
+    "chierico"
+   ],
+   [
+    "basso",
+    "cappellano",
+    "zampillo",
+    "annegato"
+   ],
+   [
+    "risacca",
+    "tromba",
+    "campanella",
+    "cappellano",
+    "zampillo",
+    "goccia"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 5,
+  "elite": true,
+  "waves": [
+   [
+    "annegato+corazzato",
+    "tarlo",
+    "sassofono",
+    "sordina",
+    "sassofono",
+    "sassofono"
+   ],
+   [
+    "cornetta",
+    "cappellano",
+    "sassofono",
+    "basso"
+   ],
+   [
+    "goccia",
+    "stonatore",
+    "anguilla",
+    "stonatore",
+    "anguilla",
+    "cornetta"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 6,
+  "elite": false,
+  "waves": [
+   [
+    "lancetta",
+    "sordina",
+    "campanella",
+    "ottavino",
+    "sassofono",
+    "trombone",
+    "stonatore"
+   ],
+   [
+    "ottavino",
+    "sassofono",
+    "goccia",
+    "goccia",
+    "sassofono",
+    "sordina",
+    "campanella",
+    "sordina"
+   ],
+   [
+    "sordina",
+    "corista",
+    "mantice",
+    "ottavino",
+    "campanella",
+    "tarlo",
+    "piatti"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 6,
+  "elite": true,
+  "waves": [
+   [
+    "tuba+esplosivo",
+    "zampillo+gemello",
+    "mantice",
+    "stonatore",
+    "chierico"
+   ],
+   [
+    "rintocco",
+    "copista",
+    "flicorno",
+    "tarlo",
+    "trombone",
+    "risacca",
+    "tarlo"
+   ],
+   [
+    "goccia",
+    "sordina",
+    "tuba",
+    "lancetta",
+    "rintocco",
+    "pagina",
+    "pagina",
+    "lancetta"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 7,
+  "elite": false,
+  "waves": [
+   [
+    "tarlo",
+    "tromba",
+    "cappellano",
+    "annegato",
+    "chierico",
+    "piatti"
+   ],
+   [
+    "rintocco",
+    "rintocco",
+    "sassofono",
+    "flicorno",
+    "risacca",
+    "leggio"
+   ],
+   [
+    "pagina",
+    "tromba",
+    "trombone",
+    "trombone",
+    "tuba"
+   ],
+   [
+    "zampillo",
+    "piatti",
+    "ottavino",
+    "trombone",
+    "pagina",
+    "piatti"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 7,
+  "elite": true,
+  "waves": [
+   [
+    "chierico+rapido",
+    "stonatore+esplosivo",
+    "mantice",
+    "rintocco",
+    "ottavino",
+    "chierico",
+    "chierico"
+   ],
+   [
+    "anguilla",
+    "chierico",
+    "cornetta",
+    "corista",
+    "tuba"
+   ],
+   [
+    "sordina",
+    "risacca",
+    "rintocco",
+    "leggio",
+    "basso",
+    "rintocco"
+   ],
+   [
+    "cornetta",
+    "chierico",
+    "ottavino",
+    "basso",
+    "copista",
+    "sassofono"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 8,
+  "elite": false,
+  "waves": [
+   [
+    "piatti",
+    "sordina",
+    "stonatore",
+    "leggio",
+    "trombone",
+    "rintocco"
+   ],
+   [
+    "cappellano",
+    "fagotto",
+    "anguilla",
+    "sassofono"
+   ],
+   [
+    "rintocco",
+    "cornetta",
+    "anguilla",
+    "cappellano",
+    "anguilla"
+   ],
+   [
+    "rintocco",
+    "cimbasso",
+    "ottavino",
+    "copista",
+    "tromba",
+    "rintocco",
+    "annegato"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 8,
+  "elite": true,
+  "waves": [
+   [
+    "ottavino+esplosivo",
+    "pagina+gemello",
+    "basso",
+    "lancetta",
+    "flicorno",
+    "lancetta"
+   ],
+   [
+    "sordina",
+    "basso",
+    "anguilla",
+    "rintocco",
+    "mantice"
+   ],
+   [
+    "corista",
+    "annegato",
+    "cappellano",
+    "piatti",
+    "goccia"
+   ],
+   [
+    "campanella",
+    "lancetta",
+    "piatti",
+    "chierico",
+    "stonatore",
+    "tromba",
+    "copista"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 9,
+  "elite": false,
+  "waves": [
+   [
+    "trombone",
+    "ottavino",
+    "mantice",
+    "bombarda",
+    "ottavino"
+   ],
+   [
+    "cornetta",
+    "cornetta",
+    "tarlo",
+    "tromba",
+    "trombone",
+    "tarlo",
+    "piatti"
+   ],
+   [
+    "goccia",
+    "zampillo",
+    "tromba",
+    "basso",
+    "anguilla",
+    "copista"
+   ],
+   [
+    "stonatore+esplosivo",
+    "piatti",
+    "copista",
+    "bombarda",
+    "piatti"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 9,
+  "elite": true,
+  "waves": [
+   [
+    "bombarda+gemello",
+    "anguilla+furioso",
+    "sassofono",
+    "fagotto"
+   ],
+   [
+    "campanella",
+    "annegato",
+    "ottavino",
+    "ottavino",
+    "piatti",
+    "cornetta",
+    "sordina"
+   ],
+   [
+    "corista",
+    "anguilla",
+    "sassofono",
+    "basso",
+    "trombone"
+   ],
+   [
+    "sordina",
+    "copista",
+    "goccia",
+    "lancetta",
+    "chierico",
+    "rintocco",
+    "basso",
+    "pagina"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 10,
+  "elite": false,
+  "waves": [
+   [
+    "campanella",
+    "copista",
+    "stonatore",
+    "chierico",
+    "zampillo",
+    "risacca",
+    "ottavino"
+   ],
+   [
+    "corista",
+    "basso",
+    "anguilla",
+    "rintocco",
+    "mantice",
+    "goccia"
+   ],
+   [
+    "zampillo",
+    "copista",
+    "stonatore",
+    "campanella",
+    "trombone",
+    "anguilla"
+   ],
+   [
+    "zampillo+corazzato",
+    "goccia",
+    "basso",
+    "sassofono",
+    "cimbasso",
+    "tromba",
+    "lancetta"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 10,
+  "elite": true,
+  "waves": [
+   [
+    "leggio+gemello",
+    "basso+vampiro",
+    "zampillo",
+    "annegato",
+    "ottavino",
+    "goccia",
+    "lancetta"
+   ],
+   [
+    "copista",
+    "cimbasso",
+    "zampillo",
+    "risacca",
+    "piatti",
+    "sordina"
+   ],
+   [
+    "goccia",
+    "anguilla",
+    "lancetta",
+    "bombarda",
+    "ottavino",
+    "ottavino",
+    "cornetta"
+   ],
+   [
+    "annegato",
+    "tuba",
+    "zampillo",
+    "trombone",
+    "bombarda"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 11,
+  "elite": false,
+  "waves": [
+   [
+    "cappellano",
+    "flicorno",
+    "corista",
+    "chierico",
+    "ceralacca",
+    "sassofono",
+    "rintocco"
+   ],
+   [
+    "campanella",
+    "lancetta",
+    "leggio",
+    "bombarda",
+    "segnalibro",
+    "goccia",
+    "lancetta"
+   ],
+   [
+    "mantice",
+    "ottavino",
+    "sordina",
+    "ceralacca",
+    "zampillo",
+    "annegato",
+    "copista"
+   ],
+   [
+    "bombarda",
+    "sassofono",
+    "piatti",
+    "tomo",
+    "zampillo",
+    "goccia"
+   ]
+  ]
+ },
+ {
+  "seed": "W1",
+  "depth": 11,
+  "elite": true,
+  "waves": [
+   [
+    "inchiostro+vampiro",
+    "flicorno+vampiro",
+    "campanella",
+    "ceralacca",
+    "segnalibro",
+    "risacca",
+    "lancetta"
+   ],
+   [
+    "bombarda",
+    "sassofono",
+    "rintocco",
+    "risacca",
+    "trombone",
+    "copista"
+   ],
+   [
+    "segnalibro",
+    "trombone",
+    "segnalibro",
+    "inchiostro",
+    "pagina",
+    "ceralacca",
+    "tromba"
+   ],
+   [
+    "leggio",
+    "lancetta",
+    "ceralacca",
+    "cappellano",
+    "stonatore",
+    "risacca",
+    "copista"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 0,
+  "elite": false,
+  "waves": [
+   [
+    "campanella",
+    "rintocco",
+    "tromba",
+    "ottavino",
+    "tromba",
+    "rintocco"
+   ],
+   [
+    "ottavino",
+    "tarlo",
+    "pagina",
+    "lancetta",
+    "sordina",
+    "tromba",
+    "tromba"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 0,
+  "elite": true,
+  "waves": [
+   [
+    "rintocco+esplosivo",
+    "pagina",
+    "pagina",
+    "copista"
+   ],
+   [
+    "pagina",
+    "lancetta",
+    "tarlo",
+    "sordina",
+    "copista",
+    "lancetta"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 1,
+  "elite": false,
+  "waves": [
+   [
+    "pagina",
+    "campanella",
+    "tromba",
+    "cornetta",
+    "tarlo",
+    "chierico"
+   ],
+   [
+    "ottavino",
+    "tromba",
+    "lancetta",
+    "tarlo",
+    "stonatore",
+    "cornetta",
+    "goccia",
+    "ottavino"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 1,
+  "elite": true,
+  "waves": [
+   [
+    "tromba+furioso",
+    "sordina",
+    "copista",
+    "campanella",
+    "copista",
+    "ottavino"
+   ],
+   [
+    "rintocco",
+    "ottavino",
+    "pagina",
+    "sordina",
+    "copista",
+    "rintocco",
+    "tromba",
+    "chierico"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 2,
+  "elite": false,
+  "waves": [
+   [
+    "basso",
+    "lancetta",
+    "chierico",
+    "stonatore",
+    "sordina",
+    "campanella"
+   ],
+   [
+    "sordina",
+    "copista",
+    "copista",
+    "sordina",
+    "chierico",
+    "cornetta",
+    "rintocco",
+    "lancetta"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 2,
+  "elite": true,
+  "waves": [
+   [
+    "ottavino+furioso",
+    "copista",
+    "sordina",
+    "campanella",
+    "copista",
+    "cornetta"
+   ],
+   [
+    "goccia",
+    "pagina",
+    "pagina",
+    "pagina",
+    "rintocco",
+    "rintocco",
+    "ottavino",
+    "ottavino"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 3,
+  "elite": false,
+  "waves": [
+   [
+    "copista",
+    "campanella",
+    "tromba",
+    "stonatore",
+    "ottavino"
+   ],
+   [
+    "tarlo",
+    "tromba",
+    "corista",
+    "tarlo",
+    "ottavino",
+    "copista"
+   ],
+   [
+    "basso",
+    "tromba",
+    "cornetta",
+    "cornetta",
+    "tromba"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 3,
+  "elite": true,
+  "waves": [
+   [
+    "copista+gemello",
+    "campanella",
+    "cornetta",
+    "tromba",
+    "tromba"
+   ],
+   [
+    "annegato",
+    "basso",
+    "sordina",
+    "pagina"
+   ],
+   [
+    "cornetta",
+    "anguilla",
+    "tarlo",
+    "anguilla",
+    "sordina",
+    "chierico"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 4,
+  "elite": false,
+  "waves": [
+   [
+    "goccia",
+    "stonatore",
+    "sordina",
+    "ottavino",
+    "cornetta",
+    "risacca"
+   ],
+   [
+    "mantice",
+    "annegato",
+    "basso",
+    "rintocco"
+   ],
+   [
+    "anguilla",
+    "chierico",
+    "corista",
+    "rintocco",
+    "cornetta",
+    "sordina",
+    "chierico"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 4,
+  "elite": true,
+  "waves": [
+   [
+    "sordina+gemello",
+    "tromba",
+    "pagina",
+    "sordina",
+    "anguilla",
+    "anguilla"
+   ],
+   [
+    "zampillo",
+    "lancetta",
+    "cornetta",
+    "risacca",
+    "campanella"
+   ],
+   [
+    "corista",
+    "ottavino",
+    "campanella",
+    "stonatore",
+    "mantice"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 5,
+  "elite": false,
+  "waves": [
+   [
+    "piatti",
+    "campanella",
+    "corista",
+    "piatti",
+    "risacca"
+   ],
+   [
+    "campanella",
+    "ottavino",
+    "campanella",
+    "annegato",
+    "campanella",
+    "tarlo"
+   ],
+   [
+    "stonatore",
+    "cappellano",
+    "rintocco",
+    "tromba",
+    "sordina",
+    "sordina",
+    "cornetta"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 5,
+  "elite": true,
+  "waves": [
+   [
+    "anguilla+furioso",
+    "mantice",
+    "campanella",
+    "tarlo",
+    "sassofono"
+   ],
+   [
+    "cornetta",
+    "tromba",
+    "basso",
+    "annegato",
+    "rintocco",
+    "lancetta"
+   ],
+   [
+    "tromba",
+    "risacca",
+    "tromba",
+    "chierico",
+    "zampillo",
+    "copista",
+    "ottavino",
+    "chierico"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 6,
+  "elite": false,
+  "waves": [
+   [
+    "goccia",
+    "pagina",
+    "lancetta",
+    "tuba",
+    "pagina",
+    "campanella"
+   ],
+   [
+    "tarlo",
+    "ottavino",
+    "zampillo",
+    "cornetta",
+    "copista",
+    "lancetta",
+    "risacca"
+   ],
+   [
+    "cappellano",
+    "campanella",
+    "annegato",
+    "pagina",
+    "piatti",
+    "tromba"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 6,
+  "elite": true,
+  "waves": [
+   [
+    "corista+vampiro",
+    "stonatore+esplosivo",
+    "ottavino",
+    "cappellano",
+    "ottavino",
+    "campanella"
+   ],
+   [
+    "tromba",
+    "campanella",
+    "corista",
+    "piatti",
+    "stonatore",
+    "annegato"
+   ],
+   [
+    "trombone",
+    "annegato",
+    "mantice",
+    "annegato",
+    "ottavino",
+    "chierico",
+    "goccia"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 7,
+  "elite": false,
+  "waves": [
+   [
+    "stonatore",
+    "leggio",
+    "tuba",
+    "tuba"
+   ],
+   [
+    "tarlo",
+    "anguilla",
+    "campanella",
+    "tarlo",
+    "trombone",
+    "tromba",
+    "tromba"
+   ],
+   [
+    "chierico",
+    "tromba",
+    "tuba",
+    "basso",
+    "corista"
+   ],
+   [
+    "copista",
+    "stonatore",
+    "zampillo",
+    "fagotto",
+    "campanella"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 7,
+  "elite": true,
+  "waves": [
+   [
+    "stonatore+gemello",
+    "mantice+furioso",
+    "basso",
+    "risacca"
+   ],
+   [
+    "cappellano",
+    "piatti",
+    "sassofono",
+    "flicorno",
+    "goccia"
+   ],
+   [
+    "stonatore",
+    "lancetta",
+    "sassofono",
+    "sassofono",
+    "cornetta",
+    "tromba"
+   ],
+   [
+    "copista",
+    "pagina",
+    "anguilla",
+    "basso",
+    "stonatore"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 8,
+  "elite": false,
+  "waves": [
+   [
+    "bombarda",
+    "flicorno",
+    "basso",
+    "lancetta"
+   ],
+   [
+    "basso",
+    "tromba",
+    "cimbasso",
+    "mantice"
+   ],
+   [
+    "cimbasso",
+    "trombone",
+    "tarlo",
+    "chierico",
+    "stonatore",
+    "chierico"
+   ],
+   [
+    "flicorno",
+    "tuba",
+    "goccia",
+    "copista",
+    "pagina",
+    "rintocco"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 8,
+  "elite": true,
+  "waves": [
+   [
+    "stonatore+corazzato",
+    "annegato+gemello",
+    "stonatore",
+    "annegato",
+    "cornetta"
+   ],
+   [
+    "pagina",
+    "tromba",
+    "campanella",
+    "tuba",
+    "trombone"
+   ],
+   [
+    "campanella",
+    "stonatore",
+    "campanella",
+    "sordina",
+    "flicorno",
+    "lancetta"
+   ],
+   [
+    "cappellano",
+    "corista",
+    "annegato",
+    "lancetta",
+    "cimbasso"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 9,
+  "elite": false,
+  "waves": [
+   [
+    "trombone",
+    "tromba",
+    "trombone",
+    "fagotto",
+    "cappellano"
+   ],
+   [
+    "campanella",
+    "cornetta",
+    "annegato",
+    "flicorno",
+    "campanella",
+    "tarlo"
+   ],
+   [
+    "anguilla",
+    "risacca",
+    "goccia",
+    "ottavino",
+    "piatti",
+    "ottavino",
+    "tarlo",
+    "tromba"
+   ],
+   [
+    "tuba",
+    "corista",
+    "cappellano",
+    "lancetta",
+    "cappellano"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 9,
+  "elite": true,
+  "waves": [
+   [
+    "copista+rapido",
+    "pagina+rapido",
+    "tuba",
+    "sordina",
+    "fagotto"
+   ],
+   [
+    "ottavino",
+    "chierico",
+    "lancetta",
+    "copista",
+    "annegato",
+    "tromba",
+    "lancetta",
+    "leggio"
+   ],
+   [
+    "risacca",
+    "cappellano",
+    "anguilla",
+    "anguilla",
+    "flicorno"
+   ],
+   [
+    "zampillo",
+    "rintocco",
+    "flicorno",
+    "rintocco",
+    "risacca",
+    "tromba",
+    "tromba",
+    "sordina",
+    "lancetta"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 10,
+  "elite": false,
+  "waves": [
+   [
+    "tromba",
+    "bombarda",
+    "tuba",
+    "annegato",
+    "stonatore"
+   ],
+   [
+    "fagotto",
+    "tuba",
+    "flicorno",
+    "stonatore",
+    "flicorno"
+   ],
+   [
+    "annegato",
+    "copista",
+    "corista",
+    "goccia",
+    "anguilla",
+    "cornetta",
+    "lancetta"
+   ],
+   [
+    "lancetta+corazzato",
+    "campanella",
+    "cimbasso",
+    "basso",
+    "rintocco",
+    "sordina",
+    "tromba",
+    "rintocco"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 10,
+  "elite": true,
+  "waves": [
+   [
+    "leggio+furioso",
+    "ottavino+rapido",
+    "cappellano",
+    "tarlo",
+    "annegato",
+    "flicorno",
+    "goccia"
+   ],
+   [
+    "tarlo",
+    "annegato",
+    "lancetta",
+    "anguilla",
+    "zampillo",
+    "rintocco",
+    "goccia",
+    "tarlo",
+    "lancetta"
+   ],
+   [
+    "chierico",
+    "tarlo",
+    "cimbasso",
+    "stonatore",
+    "basso",
+    "zampillo"
+   ],
+   [
+    "rintocco",
+    "leggio",
+    "copista",
+    "ottavino",
+    "sordina",
+    "sassofono",
+    "sordina",
+    "anguilla",
+    "tromba"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 11,
+  "elite": false,
+  "waves": [
+   [
+    "ottavino",
+    "lettore",
+    "campanella",
+    "trombone",
+    "campanella",
+    "cimbasso",
+    "tromba"
+   ],
+   [
+    "cappellano",
+    "tromba",
+    "cimbasso",
+    "ottavino",
+    "tarlo",
+    "basso",
+    "sordina"
+   ],
+   [
+    "trombone",
+    "segnalibro",
+    "leggio",
+    "inchiostro",
+    "sordina",
+    "pagina",
+    "anguilla"
+   ],
+   [
+    "inchiostro",
+    "segnalibro",
+    "campanella",
+    "tuba",
+    "risacca",
+    "flicorno",
+    "chierico"
+   ]
+  ]
+ },
+ {
+  "seed": "W2",
+  "depth": 11,
+  "elite": true,
+  "waves": [
+   [
+    "piatti+gemello",
+    "ottavino+esplosivo",
+    "lancetta",
+    "lettore",
+    "mantice",
+    "cimbasso",
+    "goccia"
+   ],
+   [
+    "trombone",
+    "tromba",
+    "rintocco",
+    "copista",
+    "ceralacca",
+    "flicorno",
+    "rintocco",
+    "campanella"
+   ],
+   [
+    "sassofono",
+    "ceralacca",
+    "cornetta",
+    "cimbasso",
+    "inchiostro",
+    "leggio"
+   ],
+   [
+    "pagina",
+    "tarlo",
+    "tarlo",
+    "tuba",
+    "sassofono",
+    "campanella",
+    "tomo"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 0,
+  "elite": false,
+  "waves": [
+   [
+    "rintocco",
+    "campanella",
+    "campanella",
+    "cornetta"
+   ],
+   [
+    "sordina",
+    "cornetta",
+    "sordina",
+    "tarlo",
+    "rintocco",
+    "stonatore"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 0,
+  "elite": true,
+  "waves": [
+   [
+    "cornetta+gemello",
+    "tromba",
+    "ottavino",
+    "tarlo",
+    "cornetta"
+   ],
+   [
+    "copista",
+    "stonatore",
+    "tromba",
+    "ottavino",
+    "tromba",
+    "sordina"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 1,
+  "elite": false,
+  "waves": [
+   [
+    "tarlo",
+    "stonatore",
+    "ottavino",
+    "copista",
+    "lancetta",
+    "cornetta"
+   ],
+   [
+    "ottavino",
+    "cornetta",
+    "rintocco",
+    "stonatore",
+    "goccia",
+    "lancetta",
+    "goccia",
+    "tromba"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 1,
+  "elite": true,
+  "waves": [
+   [
+    "sordina+corazzato",
+    "sordina",
+    "chierico",
+    "copista",
+    "cornetta",
+    "copista"
+   ],
+   [
+    "sordina",
+    "cornetta",
+    "tarlo",
+    "rintocco",
+    "chierico",
+    "tarlo",
+    "campanella",
+    "lancetta"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 2,
+  "elite": false,
+  "waves": [
+   [
+    "tarlo",
+    "annegato",
+    "annegato",
+    "tarlo",
+    "ottavino",
+    "pagina",
+    "ottavino"
+   ],
+   [
+    "tromba",
+    "lancetta",
+    "rintocco",
+    "basso",
+    "copista",
+    "chierico",
+    "campanella"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 2,
+  "elite": true,
+  "waves": [
+   [
+    "annegato+rapido",
+    "tarlo",
+    "annegato",
+    "sordina",
+    "ottavino",
+    "lancetta",
+    "sordina",
+    "sordina"
+   ],
+   [
+    "sordina",
+    "chierico",
+    "tromba",
+    "ottavino",
+    "annegato",
+    "sordina",
+    "rintocco",
+    "goccia",
+    "ottavino",
+    "tarlo"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 3,
+  "elite": false,
+  "waves": [
+   [
+    "goccia",
+    "cornetta",
+    "corista",
+    "ottavino",
+    "chierico",
+    "tromba"
+   ],
+   [
+    "stonatore",
+    "goccia",
+    "anguilla",
+    "sordina",
+    "copista"
+   ],
+   [
+    "campanella",
+    "tarlo",
+    "tromba",
+    "tarlo",
+    "anguilla",
+    "rintocco",
+    "sordina"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 3,
+  "elite": true,
+  "waves": [
+   [
+    "anguilla+corazzato",
+    "rintocco",
+    "rintocco",
+    "tromba",
+    "chierico",
+    "lancetta",
+    "ottavino"
+   ],
+   [
+    "annegato",
+    "chierico",
+    "annegato",
+    "ottavino",
+    "tarlo",
+    "goccia"
+   ],
+   [
+    "mantice",
+    "stonatore",
+    "stonatore",
+    "anguilla"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 4,
+  "elite": false,
+  "waves": [
+   [
+    "sordina",
+    "cornetta",
+    "mantice",
+    "tarlo",
+    "tarlo",
+    "lancetta"
+   ],
+   [
+    "goccia",
+    "risacca",
+    "campanella",
+    "rintocco",
+    "ottavino",
+    "lancetta",
+    "ottavino"
+   ],
+   [
+    "anguilla",
+    "sordina",
+    "ottavino",
+    "risacca",
+    "anguilla",
+    "sordina",
+    "chierico"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 4,
+  "elite": true,
+  "waves": [
+   [
+    "risacca+vampiro",
+    "ottavino",
+    "tarlo",
+    "copista",
+    "cornetta",
+    "tarlo"
+   ],
+   [
+    "ottavino",
+    "stonatore",
+    "corista",
+    "sordina",
+    "rintocco",
+    "copista"
+   ],
+   [
+    "tromba",
+    "mantice",
+    "goccia",
+    "annegato",
+    "tarlo",
+    "pagina"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 5,
+  "elite": false,
+  "waves": [
+   [
+    "copista",
+    "basso",
+    "sassofono",
+    "sordina",
+    "lancetta",
+    "lancetta"
+   ],
+   [
+    "anguilla",
+    "lancetta",
+    "rintocco",
+    "copista",
+    "rintocco",
+    "mantice"
+   ],
+   [
+    "ottavino",
+    "copista",
+    "corista",
+    "cornetta",
+    "goccia",
+    "stonatore",
+    "chierico"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 5,
+  "elite": true,
+  "waves": [
+   [
+    "zampillo+gemello",
+    "copista",
+    "sordina",
+    "campanella",
+    "chierico",
+    "corista"
+   ],
+   [
+    "mantice",
+    "rintocco",
+    "sordina",
+    "risacca",
+    "piatti",
+    "tromba"
+   ],
+   [
+    "lancetta",
+    "basso",
+    "cappellano",
+    "zampillo",
+    "goccia",
+    "tromba"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 6,
+  "elite": false,
+  "waves": [
+   [
+    "campanella",
+    "campanella",
+    "mantice",
+    "trombone",
+    "tromba",
+    "tromba"
+   ],
+   [
+    "copista",
+    "tuba",
+    "cornetta",
+    "cappellano",
+    "tromba"
+   ],
+   [
+    "chierico",
+    "campanella",
+    "zampillo",
+    "piatti",
+    "chierico",
+    "risacca",
+    "campanella"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 6,
+  "elite": true,
+  "waves": [
+   [
+    "corista+vampiro",
+    "trombone+corazzato",
+    "rintocco",
+    "mantice",
+    "rintocco",
+    "copista"
+   ],
+   [
+    "anguilla",
+    "flicorno",
+    "zampillo",
+    "trombone",
+    "rintocco",
+    "ottavino",
+    "tromba"
+   ],
+   [
+    "tarlo",
+    "tuba",
+    "tuba",
+    "cornetta",
+    "risacca",
+    "sordina"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 7,
+  "elite": false,
+  "waves": [
+   [
+    "corista",
+    "tarlo",
+    "stonatore",
+    "risacca",
+    "ottavino",
+    "piatti"
+   ],
+   [
+    "basso",
+    "tromba",
+    "anguilla",
+    "lancetta",
+    "stonatore",
+    "chierico"
+   ],
+   [
+    "corista",
+    "trombone",
+    "cappellano",
+    "fagotto"
+   ],
+   [
+    "ottavino",
+    "goccia",
+    "cappellano",
+    "rintocco",
+    "annegato",
+    "zampillo",
+    "goccia"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 7,
+  "elite": true,
+  "waves": [
+   [
+    "ottavino+corazzato",
+    "chierico+esplosivo",
+    "stonatore",
+    "zampillo",
+    "cappellano",
+    "rintocco"
+   ],
+   [
+    "risacca",
+    "goccia",
+    "basso",
+    "trombone",
+    "rintocco",
+    "tarlo"
+   ],
+   [
+    "copista",
+    "tromba",
+    "annegato",
+    "mantice",
+    "annegato"
+   ],
+   [
+    "rintocco",
+    "tuba",
+    "ottavino",
+    "trombone",
+    "lancetta",
+    "piatti",
+    "rintocco"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 8,
+  "elite": false,
+  "waves": [
+   [
+    "basso",
+    "cimbasso",
+    "cimbasso",
+    "ottavino"
+   ],
+   [
+    "mantice",
+    "rintocco",
+    "anguilla",
+    "anguilla",
+    "flicorno"
+   ],
+   [
+    "leggio",
+    "chierico",
+    "copista",
+    "zampillo",
+    "cornetta",
+    "tarlo"
+   ],
+   [
+    "cimbasso",
+    "goccia",
+    "zampillo",
+    "tromba",
+    "basso",
+    "ottavino"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 8,
+  "elite": true,
+  "waves": [
+   [
+    "sordina+rapido",
+    "cappellano+vampiro",
+    "goccia",
+    "stonatore",
+    "sassofono",
+    "ottavino"
+   ],
+   [
+    "cornetta",
+    "annegato",
+    "rintocco",
+    "campanella",
+    "copista",
+    "sordina"
+   ],
+   [
+    "lancetta",
+    "sassofono",
+    "basso",
+    "cappellano",
+    "lancetta"
+   ],
+   [
+    "risacca",
+    "trombone",
+    "cimbasso",
+    "leggio",
+    "annegato"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 9,
+  "elite": false,
+  "waves": [
+   [
+    "cimbasso",
+    "annegato",
+    "rintocco",
+    "copista",
+    "chierico",
+    "rintocco",
+    "rintocco"
+   ],
+   [
+    "campanella",
+    "tuba",
+    "chierico",
+    "piatti",
+    "ottavino",
+    "trombone"
+   ],
+   [
+    "leggio",
+    "tromba",
+    "campanella",
+    "tromba",
+    "flicorno",
+    "basso"
+   ],
+   [
+    "pagina",
+    "rintocco",
+    "bombarda",
+    "campanella",
+    "cornetta",
+    "tromba"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 9,
+  "elite": true,
+  "waves": [
+   [
+    "fagotto+vampiro",
+    "flicorno+gemello",
+    "bombarda",
+    "risacca"
+   ],
+   [
+    "anguilla",
+    "anguilla",
+    "tuba",
+    "annegato",
+    "stonatore"
+   ],
+   [
+    "sordina",
+    "tarlo",
+    "risacca",
+    "rintocco",
+    "flicorno",
+    "leggio",
+    "flicorno"
+   ],
+   [
+    "lancetta",
+    "annegato",
+    "corista",
+    "tarlo",
+    "bombarda",
+    "piatti"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 10,
+  "elite": false,
+  "waves": [
+   [
+    "flicorno",
+    "anguilla",
+    "cornetta",
+    "tarlo",
+    "rintocco",
+    "leggio",
+    "trombone"
+   ],
+   [
+    "copista",
+    "anguilla",
+    "risacca",
+    "ottavino",
+    "anguilla",
+    "basso"
+   ],
+   [
+    "piatti",
+    "risacca",
+    "sordina",
+    "piatti",
+    "pagina",
+    "chierico",
+    "pagina"
+   ],
+   [
+    "lancetta+rapido",
+    "campanella",
+    "leggio",
+    "annegato",
+    "trombone",
+    "cornetta",
+    "anguilla"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 10,
+  "elite": true,
+  "waves": [
+   [
+    "trombone+vampiro",
+    "leggio+corazzato",
+    "trombone",
+    "annegato",
+    "ottavino",
+    "basso"
+   ],
+   [
+    "sordina",
+    "annegato",
+    "cornetta",
+    "leggio",
+    "mantice",
+    "sordina",
+    "tarlo"
+   ],
+   [
+    "chierico",
+    "tromba",
+    "bombarda",
+    "bombarda",
+    "lancetta",
+    "tarlo"
+   ],
+   [
+    "sassofono",
+    "cappellano",
+    "tarlo",
+    "ottavino",
+    "cornetta",
+    "annegato",
+    "chierico",
+    "tromba"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 11,
+  "elite": false,
+  "waves": [
+   [
+    "annegato",
+    "trombone",
+    "cornetta",
+    "anguilla",
+    "fagotto",
+    "rintocco",
+    "sordina"
+   ],
+   [
+    "ottavino",
+    "cimbasso",
+    "tromba",
+    "copista",
+    "basso",
+    "lettore",
+    "sordina"
+   ],
+   [
+    "inchiostro",
+    "segnalibro",
+    "cornetta",
+    "flicorno",
+    "piatti",
+    "tarlo",
+    "annegato"
+   ],
+   [
+    "ceralacca",
+    "rintocco",
+    "piatti",
+    "stonatore",
+    "basso",
+    "anguilla",
+    "segnalibro"
+   ]
+  ]
+ },
+ {
+  "seed": "CANONE",
+  "depth": 11,
+  "elite": true,
+  "waves": [
+   [
+    "risacca+corazzato",
+    "ottavino+esplosivo",
+    "copista",
+    "anguilla",
+    "zampillo",
+    "tarlo",
+    "piatti",
+    "sordina"
+   ],
+   [
+    "lancetta",
+    "rintocco",
+    "tuba",
+    "flicorno",
+    "corista",
+    "cappellano",
+    "sordina"
+   ],
+   [
+    "tomo",
+    "tarlo",
+    "corista",
+    "fagotto",
+    "ceralacca",
+    "campanella"
+   ],
+   [
+    "inchiostro",
+    "tuba",
+    "ceralacca",
+    "tromba",
+    "campanella",
+    "stonatore",
+    "anguilla"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 0,
+  "elite": false,
+  "waves": [
+   [
+    "tarlo",
+    "tarlo",
+    "copista",
+    "cornetta",
+    "lancetta"
+   ],
+   [
+    "cornetta",
+    "tromba",
+    "goccia",
+    "ottavino",
+    "rintocco",
+    "goccia",
+    "tarlo"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 0,
+  "elite": true,
+  "waves": [
+   [
+    "copista+corazzato",
+    "cornetta",
+    "copista",
+    "goccia"
+   ],
+   [
+    "rintocco",
+    "rintocco",
+    "pagina",
+    "sordina",
+    "rintocco",
+    "tromba",
+    "sordina"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 1,
+  "elite": false,
+  "waves": [
+   [
+    "copista",
+    "chierico",
+    "copista",
+    "tromba",
+    "tromba",
+    "stonatore"
+   ],
+   [
+    "ottavino",
+    "tarlo",
+    "tromba",
+    "chierico",
+    "pagina",
+    "lancetta",
+    "tarlo",
+    "stonatore"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 1,
+  "elite": true,
+  "waves": [
+   [
+    "pagina+gemello",
+    "sordina",
+    "cornetta",
+    "rintocco",
+    "tromba",
+    "ottavino",
+    "rintocco"
+   ],
+   [
+    "lancetta",
+    "rintocco",
+    "cornetta",
+    "stonatore",
+    "cornetta",
+    "sordina",
+    "tromba"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 2,
+  "elite": false,
+  "waves": [
+   [
+    "chierico",
+    "copista",
+    "copista",
+    "copista",
+    "tromba",
+    "tarlo",
+    "lancetta"
+   ],
+   [
+    "annegato",
+    "basso",
+    "pagina",
+    "chierico",
+    "tarlo",
+    "stonatore"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 2,
+  "elite": true,
+  "waves": [
+   [
+    "stonatore+furioso",
+    "stonatore",
+    "annegato",
+    "ottavino",
+    "stonatore",
+    "rintocco"
+   ],
+   [
+    "goccia",
+    "sordina",
+    "copista",
+    "basso",
+    "annegato",
+    "stonatore"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 3,
+  "elite": false,
+  "waves": [
+   [
+    "goccia",
+    "annegato",
+    "annegato",
+    "corista",
+    "sordina"
+   ],
+   [
+    "sordina",
+    "ottavino",
+    "cornetta",
+    "anguilla",
+    "campanella"
+   ],
+   [
+    "chierico",
+    "tarlo",
+    "goccia",
+    "tromba",
+    "lancetta",
+    "tromba",
+    "tarlo",
+    "tarlo",
+    "ottavino"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 3,
+  "elite": true,
+  "waves": [
+   [
+    "tromba+vampiro",
+    "tarlo",
+    "goccia",
+    "tarlo",
+    "copista",
+    "stonatore"
+   ],
+   [
+    "campanella",
+    "tromba",
+    "tarlo",
+    "stonatore",
+    "sordina",
+    "goccia"
+   ],
+   [
+    "basso",
+    "campanella",
+    "mantice",
+    "tarlo"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 4,
+  "elite": false,
+  "waves": [
+   [
+    "lancetta",
+    "pagina",
+    "sordina",
+    "cornetta",
+    "risacca",
+    "chierico"
+   ],
+   [
+    "mantice",
+    "campanella",
+    "campanella",
+    "stonatore"
+   ],
+   [
+    "basso",
+    "goccia",
+    "basso",
+    "basso"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 4,
+  "elite": true,
+  "waves": [
+   [
+    "goccia+esplosivo",
+    "anguilla",
+    "tromba",
+    "rintocco",
+    "chierico",
+    "annegato",
+    "sordina"
+   ],
+   [
+    "tarlo",
+    "mantice",
+    "campanella",
+    "risacca",
+    "goccia"
+   ],
+   [
+    "lancetta",
+    "goccia",
+    "stonatore",
+    "tarlo",
+    "sordina",
+    "copista",
+    "stonatore"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 5,
+  "elite": false,
+  "waves": [
+   [
+    "tarlo",
+    "annegato",
+    "chierico",
+    "copista",
+    "piatti",
+    "flicorno"
+   ],
+   [
+    "mantice",
+    "piatti",
+    "copista",
+    "annegato",
+    "chierico"
+   ],
+   [
+    "stonatore",
+    "stonatore",
+    "tarlo",
+    "cornetta",
+    "basso",
+    "sordina"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 5,
+  "elite": true,
+  "waves": [
+   [
+    "goccia+esplosivo",
+    "chierico",
+    "stonatore",
+    "cornetta",
+    "cappellano",
+    "ottavino"
+   ],
+   [
+    "cappellano",
+    "corista",
+    "lancetta",
+    "tromba",
+    "sordina",
+    "chierico",
+    "lancetta"
+   ],
+   [
+    "rintocco",
+    "pagina",
+    "risacca",
+    "flicorno",
+    "cappellano",
+    "tromba"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 6,
+  "elite": false,
+  "waves": [
+   [
+    "trombone",
+    "campanella",
+    "tarlo",
+    "lancetta",
+    "cappellano",
+    "flicorno"
+   ],
+   [
+    "pagina",
+    "cappellano",
+    "cornetta",
+    "lancetta",
+    "trombone",
+    "chierico"
+   ],
+   [
+    "tuba",
+    "tuba",
+    "lancetta",
+    "goccia",
+    "cappellano",
+    "lancetta"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 6,
+  "elite": true,
+  "waves": [
+   [
+    "cornetta+furioso",
+    "pagina+gemello",
+    "cappellano",
+    "trombone",
+    "stonatore"
+   ],
+   [
+    "sassofono",
+    "zampillo",
+    "rintocco",
+    "rintocco",
+    "anguilla",
+    "ottavino",
+    "goccia",
+    "rintocco"
+   ],
+   [
+    "risacca",
+    "tuba",
+    "cornetta",
+    "cornetta",
+    "cappellano"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 7,
+  "elite": false,
+  "waves": [
+   [
+    "trombone",
+    "sordina",
+    "sassofono",
+    "mantice",
+    "goccia",
+    "ottavino"
+   ],
+   [
+    "cappellano",
+    "sassofono",
+    "trombone",
+    "piatti",
+    "chierico"
+   ],
+   [
+    "rintocco",
+    "chierico",
+    "zampillo",
+    "tromba",
+    "tuba",
+    "ottavino",
+    "goccia"
+   ],
+   [
+    "stonatore",
+    "trombone",
+    "anguilla",
+    "ottavino",
+    "lancetta",
+    "piatti",
+    "ottavino"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 7,
+  "elite": true,
+  "waves": [
+   [
+    "stonatore+gemello",
+    "annegato+vampiro",
+    "pagina",
+    "sordina",
+    "tuba"
+   ],
+   [
+    "ottavino",
+    "annegato",
+    "tarlo",
+    "tarlo",
+    "lancetta",
+    "stonatore",
+    "piatti"
+   ],
+   [
+    "chierico",
+    "leggio",
+    "chierico",
+    "zampillo",
+    "ottavino",
+    "tarlo",
+    "annegato"
+   ],
+   [
+    "risacca",
+    "anguilla",
+    "anguilla",
+    "basso",
+    "tromba",
+    "rintocco"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 8,
+  "elite": false,
+  "waves": [
+   [
+    "risacca",
+    "bombarda",
+    "risacca",
+    "flicorno"
+   ],
+   [
+    "basso",
+    "leggio",
+    "fagotto",
+    "zampillo"
+   ],
+   [
+    "ottavino",
+    "tromba",
+    "sassofono",
+    "annegato",
+    "sordina",
+    "anguilla",
+    "sordina"
+   ],
+   [
+    "piatti",
+    "campanella",
+    "sassofono",
+    "bombarda",
+    "lancetta"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 8,
+  "elite": true,
+  "waves": [
+   [
+    "lancetta+furioso",
+    "campanella+furioso",
+    "mantice",
+    "risacca",
+    "stonatore"
+   ],
+   [
+    "chierico",
+    "tuba",
+    "corista",
+    "basso",
+    "sordina"
+   ],
+   [
+    "zampillo",
+    "tromba",
+    "piatti",
+    "campanella",
+    "piatti",
+    "sordina"
+   ],
+   [
+    "bombarda",
+    "anguilla",
+    "corista",
+    "piatti",
+    "ottavino"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 9,
+  "elite": false,
+  "waves": [
+   [
+    "piatti",
+    "cornetta",
+    "tuba",
+    "corista",
+    "tarlo",
+    "rintocco"
+   ],
+   [
+    "cappellano",
+    "mantice",
+    "copista",
+    "anguilla",
+    "goccia"
+   ],
+   [
+    "tromba",
+    "stonatore",
+    "goccia",
+    "campanella",
+    "piatti",
+    "sordina",
+    "copista"
+   ],
+   [
+    "sordina",
+    "tarlo",
+    "tuba",
+    "cimbasso",
+    "cappellano",
+    "tarlo"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 9,
+  "elite": true,
+  "waves": [
+   [
+    "sassofono+corazzato",
+    "tuba+corazzato",
+    "rintocco",
+    "bombarda",
+    "tromba"
+   ],
+   [
+    "tromba",
+    "mantice",
+    "tromba",
+    "stonatore",
+    "campanella",
+    "pagina"
+   ],
+   [
+    "anguilla",
+    "ottavino",
+    "cappellano",
+    "piatti",
+    "corista",
+    "rintocco"
+   ],
+   [
+    "flicorno",
+    "risacca",
+    "risacca",
+    "trombone",
+    "anguilla",
+    "goccia",
+    "sordina"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 10,
+  "elite": false,
+  "waves": [
+   [
+    "tarlo",
+    "rintocco",
+    "tromba",
+    "campanella",
+    "corista",
+    "zampillo",
+    "copista",
+    "rintocco"
+   ],
+   [
+    "corista",
+    "copista",
+    "flicorno",
+    "anguilla",
+    "zampillo",
+    "lancetta",
+    "sordina"
+   ],
+   [
+    "corista",
+    "sassofono",
+    "annegato",
+    "risacca",
+    "sassofono",
+    "goccia",
+    "tarlo"
+   ],
+   [
+    "stonatore",
+    "risacca",
+    "goccia",
+    "corista",
+    "ottavino",
+    "fagotto",
+    "sassofono"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 10,
+  "elite": true,
+  "waves": [
+   [
+    "flicorno+corazzato",
+    "ottavino+furioso",
+    "flicorno",
+    "chierico",
+    "anguilla",
+    "cappellano",
+    "sordina"
+   ],
+   [
+    "copista",
+    "piatti",
+    "goccia",
+    "zampillo",
+    "sordina",
+    "flicorno",
+    "campanella"
+   ],
+   [
+    "leggio",
+    "basso",
+    "zampillo",
+    "bombarda",
+    "tarlo"
+   ],
+   [
+    "zampillo",
+    "cappellano",
+    "leggio",
+    "chierico",
+    "flicorno",
+    "sordina",
+    "sassofono"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 11,
+  "elite": false,
+  "waves": [
+   [
+    "flicorno",
+    "bombarda",
+    "tomo",
+    "zampillo",
+    "segnalibro"
+   ],
+   [
+    "cimbasso",
+    "segnalibro",
+    "lettore",
+    "basso",
+    "fagotto"
+   ],
+   [
+    "zampillo",
+    "zampillo",
+    "tomo",
+    "leggio",
+    "lettore",
+    "anguilla"
+   ],
+   [
+    "copista",
+    "tuba",
+    "stonatore",
+    "stonatore",
+    "tomo",
+    "flicorno"
+   ]
+  ]
+ },
+ {
+  "seed": "K7PQ2MZX",
+  "depth": 11,
+  "elite": true,
+  "waves": [
+   [
+    "lettore+vampiro",
+    "risacca+corazzato",
+    "goccia",
+    "pagina",
+    "tomo",
+    "goccia",
+    "annegato"
+   ],
+   [
+    "corista",
+    "tomo",
+    "annegato",
+    "cimbasso",
+    "sassofono",
+    "tarlo"
+   ],
+   [
+    "sassofono",
+    "pagina",
+    "flicorno",
+    "tarlo",
+    "chierico",
+    "trombone",
+    "flicorno",
+    "tarlo"
+   ],
+   [
+    "basso",
+    "basso",
+    "flicorno",
+    "ottavino",
+    "ottavino",
+    "tuba",
+    "chierico"
+   ]
+  ]
+ }
+]

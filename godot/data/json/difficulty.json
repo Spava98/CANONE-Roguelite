@@ -1,0 +1,1 @@
+{"DIFFICULTY":{"budgetBase":13,"budgetPerLayer":3.5,"budgetSoftCap":10,"budgetPerLayerLate":1.5,"wavesByLayer":[2,2,2,3,3,3,3,4,4],"hpPerLayer":0.1,"nextWaveAlive":2,"nextWaveTicks":480,"reflectDamage":12}}
