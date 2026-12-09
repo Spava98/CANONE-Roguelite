@@ -22,7 +22,7 @@ npm run bake-art
 
 ## Verifica a vista
 
-Il gioco accetta argomenti dopo `--`: `seed=XXXX`, `weapon=arco`, `boss`, `choice=archi`, `bot` (gioca da solo) e `shot=<file.png> frames=<n>` (salva uno screenshot ed esce).
+Il gioco accetta argomenti dopo `--`: `seed=XXXX`, `weapon=arco`, `boss`, `room=shop` (oppure `event`, `secret`, `elite`), `choice=archi`, `bot` (gioca da solo) e `shot=<file.png> frames=<n>` (salva uno screenshot ed esce).
 
 ```powershell
 & "$env:USERPROFILE\Desktop\Godot_v4.6.2-stable_win64.exe\Godot_v4.6.2-stable_win64_console.exe" --path . -- seed=NAVATA1 bot shot=shot.png frames=420
@@ -44,7 +44,10 @@ I test girano senza finestra e confrontano il codice GDScript con la versione Ty
    & "$env:USERPROFILE\Desktop\Godot_v4.6.2-stable_win64.exe\Godot_v4.6.2-stable_win64_console.exe" --headless --path . -s res://tests/run_tests.gd
    ```
 
-Ogni metodo `test_*` dei file `tests/test_*.gd` è un test. Il codice d'uscita è 0 se passano tutti.
+Ogni metodo `test_*` dei file `tests/test_*.gd` è un test; un errore di script durante un test lo fa fallire. Il codice d'uscita è 0 se passano tutti. Con `-- only=relics` si esegue un solo file (`tests/test_relics.gd`).
+
+- `test_rng`, `test_map`, `test_replay`, `test_builds`: confronto con i vettori TS (`golden/`).
+- `test_weapons`, `test_effects`, `test_statuses`, `test_relics`, `test_synergies`: porting dei test di comportamento di `tests/*.test.ts`, con gli aiuti di `sim_case.gd`.
 
 ## Esportare per Windows
 

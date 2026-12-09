@@ -3,7 +3,7 @@ extends Node2D
 ## legge l'input, passa gli eventi a Fx e disegna vista e HUD a 480×270. Pausa con Esc, nuova run dalla schermata finale.
 ## Tasti di debug (solo build di debug): F4 libera la stanza, F8 va al boss.
 ## Riga di comando (dopo `--`): seed=XXXX, weapon=arco, boss (parte dal boss), bot (gioca da solo),
-## choice[=timbro] (apre subito la scelta di un dono), shot=<file.png> e frames=<n> (salva uno screenshot dopo n frame ed esce): servono alle verifiche.
+## room=shop|event|secret|elite (entra nella prima stanza di quel tipo), choice[=timbro] (apre subito la scelta di un dono), shot=<file.png> e frames=<n> (salva uno screenshot dopo n frame ed esce): servono alle verifiche.
 
 const STEP := 1.0 / 60.0
 const MAX_STEPS_PER_FRAME := 5
@@ -36,6 +36,15 @@ func _ready() -> void:
 	if _args.has("boss"):
 		w.debug_go_boss()
 		w.enter_node(w.map.layers[w.map.layers.size() - 1][0])
+	if _args.has("room"):
+		for n in w.map.nodes:
+			if n.kind == _args.room:
+				w.enter_node(n)
+				if w.altar != null:
+					# Davanti all'altare: con `bot` l'evento si apre al primo tasto Interagisci.
+					w.player.x = w.altar.x
+					w.player.y = w.altar.y + 16
+				break
 	if _args.has("choice"):
 		w.open_choice(_args.choice if _args.choice != "1" else "ottoni")
 
@@ -129,5 +138,6 @@ func _bot_input() -> InputFrame:
 	inp.attack_held = true
 	inp.dash_pressed = _bot_t % 80 == 0
 	inp.special_pressed = _bot_t % 200 == 0
-	inp.choose = 0 if (w.phase == "choice" or w.phase == "event") and not _args.has("choice") else -1
+	inp.interact_pressed = _bot_t % 30 == 0
+	inp.choose = 0 if (w.phase == "choice" or w.phase == "event") and not _args.has("choice") and not _args.has("room") else -1
 	return inp

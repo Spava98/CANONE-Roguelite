@@ -11,6 +11,10 @@ import { BIOMES } from '../data/biomes';
 import { World } from '../game/sim/world';
 import type { InputFrame } from '../game/sim/types';
 import { WEAPON_IDS } from '../data/weapons';
+import { RELICS } from '../data/relics';
+import { BOONS } from '../data/boons';
+import { PARTITURE } from '../data/partiture';
+import { applyBoon } from '../game/run/inventory';
 
 // Come in sim.ts: niente @types/node, si dichiara solo quello che serve. I percorsi partono dalla radice (npm run).
 declare function require(id: 'node:fs'): {
@@ -123,7 +127,35 @@ function replayVectors() {
   return out;
 }
 
+/**
+ * Una run a copione per ogni reliquia, dono e Partitura (G2): copre effetti, stati, sinergie, fusioni e Dissonanze.
+ * L'oggetto si dà al tick 0; arma propria dell'oggetto, altrimenti a rotazione.
+ */
+const BUILD_TICKS = 900;
+function buildVectors() {
+  const out: { kind: string; id: string; weapon: string; hashes: string[] }[] = [];
+  const run = (kind: string, id: string, weapon: string, give: (w: World) => void) => {
+    const w = new World('BUILD', { weapon: weapon as (typeof WEAPON_IDS)[number] });
+    give(w);
+    const hashes: string[] = [];
+    for (let t = 0; t < BUILD_TICKS && !w.over; t++) {
+      w.step(scriptedInput(w, t));
+      w.events.length = 0;
+      if (t % 60 === 59) hashes.push(w.hash());
+    }
+    out.push({ kind, id, weapon, hashes });
+  };
+  RELICS.forEach((r, i) => run('relic', r.id, r.weapon ?? WEAPON_IDS[i % WEAPON_IDS.length], (w) => w.addRelic(r.id)));
+  BOONS.forEach((b, i) => run('boon', b.id, WEAPON_IDS[i % WEAPON_IDS.length], (w) => applyBoon(w, { id: b.id, rarity: b.duo ? 'duo' : 'rare', level: 1, replaces: null })));
+  PARTITURE.forEach((p, i) => run('partitura', p.id, WEAPON_IDS[i % WEAPON_IDS.length], (w) => {
+    w.setPartitura(p.id);
+    w.player.fiato = 100;
+  }));
+  return out;
+}
+
 write('rng.json', rngVectors());
+write('builds.json', buildVectors());
 write('replay.json', replayVectors());
 write('maps.json', mapVectors());
 write('waves.json', waveVectors());

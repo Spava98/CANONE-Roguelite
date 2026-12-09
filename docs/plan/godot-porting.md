@@ -107,6 +107,7 @@ Ogni milestone termina giocabile, con test verdi e commit.
 - Le altre tre armi (Arco, Campane, Metronomo), tutti i doni e i Timbri, tutte le reliquie.
 - Fusioni, Dissonanze, Partiture e Fiato, elite, eventi, stanze segrete, negozio.
 - **Accettazione:** test portati da `weapons`, `relics`, `synergies`, `statuses` ed `effects` verdi.
+- **Stato (2026-12-09): fatto.** La simulazione portata in G1 copriva già tutto il contenuto di G2. I cinque file di test sono portati in `godot/tests/` (53 test) e `test_builds.gd` confronta con TS una run a copione per ognuna delle 150 reliquie, dei 56 doni e delle 8 Partiture (`golden/builds.json`): tutto coincide. Negozio, eventi, stanze segrete e i quattro Strumenti sono verificati a vista.
 
 ### G3 — I quattro biomi
 - Canneto, Biblioteca, Campanile con le loro meccaniche.
