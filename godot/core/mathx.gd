@@ -24,8 +24,27 @@ static func jround(v: float) -> float:
 
 
 ## Distanza euclidea senza Vector2 (che usa float a 32 bit): la simulazione resta a 64 bit.
+## Stesso algoritmo di Math.hypot in V8 (scala per il massimo e somma di Kahan), così l'ultimo bit coincide
+## con la versione TS: il bot e alcune regole confrontano distanze al limite (es. bersaglio sopra una colonna).
 static func hypot(x: float, y: float) -> float:
-	return sqrt(x * x + y * y)
+	if is_nan(x) or is_nan(y):
+		return INF if is_inf(x) or is_inf(y) else NAN
+	var ax := absf(x)
+	var ay := absf(y)
+	var mx := maxf(ax, ay)
+	if is_inf(mx):
+		return INF
+	if mx == 0.0:
+		return 0.0
+	var sum := 0.0
+	var comp := 0.0
+	for v in [ax, ay]:
+		var n: float = v / mx
+		var summand := n * n - comp
+		var prelim := sum + summand
+		comp = (prelim - sum) - summand
+		sum = prelim
+	return sqrt(sum) * mx
 
 
 static func clampf64(v: float, lo: float, hi: float) -> float:

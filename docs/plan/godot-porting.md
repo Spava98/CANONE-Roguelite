@@ -114,6 +114,7 @@ Ogni milestone termina giocabile, con test verdi e commit.
 - Tutti i boss e i mini-boss, con le revisioni di M7, e il Silenzio.
 - Grafica e luci per ogni bioma.
 - **Accettazione:** run completa; simulazioni del bot con tassi di vittoria comparabili a quelli della versione TS.
+- **Stato (2026-12-09): fatto.** Il bot è portato (`godot/sim/bot.gd`) e `test_runs.gd` confronta con TS otto run complete (quattro Strumenti, con e senza invulnerabilità): coincidono dal primo all'ultimo tick, attraverso i quattro biomi, i mini-boss, i boss e il Silenzio. Due correzioni: `MathX.hypot` ora usa lo stesso algoritmo di `Math.hypot` di V8 (l'ultimo bit decideva un confronto al limite del bot) e la spinta fuori dalle buche del Campanile non confronta più un dizionario con il giocatore. `test_bosses.gd` porta `boss.test.ts` e il finale vero. `tools/sim.gd` su 40 run dà gli stessi numeri di `npm run sim -- 40` (22,5% di vittorie). I biomi e i boss sono verificati a vista. Le luci per bioma restano al potenziamento grafico.
 
 ### G4 — Meta e menu
 - Sagrato con gli NPC, sblocchi, Organo, Leggio, codex, Contrappunto, sfide giornaliere e settimanali, codici run, mutatori.

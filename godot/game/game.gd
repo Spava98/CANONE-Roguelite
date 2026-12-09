@@ -2,7 +2,7 @@ extends Node2D
 ## Scena di gioco: fa girare World a passo fisso (60 Hz, accumulatore come in main.ts, con il rallentatore di Fx),
 ## legge l'input, passa gli eventi a Fx e disegna vista e HUD a 480×270. Pausa con Esc, nuova run dalla schermata finale.
 ## Tasti di debug (solo build di debug): F4 libera la stanza, F8 va al boss.
-## Riga di comando (dopo `--`): seed=XXXX, weapon=arco, boss (parte dal boss), bot (gioca da solo),
+## Riga di comando (dopo `--`): seed=XXXX, weapon=arco, biome=0..4, boss (parte dal boss), bot (gioca da solo),
 ## room=shop|event|secret|elite (entra nella prima stanza di quel tipo), choice[=timbro] (apre subito la scelta di un dono), shot=<file.png> e frames=<n> (salva uno screenshot dopo n frame ed esce): servono alle verifiche.
 
 const STEP := 1.0 / 60.0
@@ -18,6 +18,7 @@ var _acc := 0.0
 var _args := {}
 var _frames := 0
 var _bot_t := 0
+var _bot: Bot = null
 
 
 func _ready() -> void:
@@ -51,9 +52,10 @@ func _ready() -> void:
 
 func _new_run(seed_text := "") -> void:
 	var s := seed_text if seed_text != "" else Rng.random_seed()
-	w = World.new(s, {"weapon": _args.get("weapon", "diapason")})
+	w = World.new(s, {"weapon": _args.get("weapon", "diapason"), "biome": int(_args.get("biome", "0"))})
 	view.w = w
 	hud.w = w
+	_bot = null
 	fx.clear_all()
 	fx.hp_lag = w.player.hp
 	_consume_events()
@@ -109,35 +111,12 @@ func _process(delta: float) -> void:
 		get_tree().quit()
 
 
-## Bot per le verifiche: mira al nemico più vicino, gli gira attorno, attacca e scatta a ritmo.
+## Bot per le verifiche: lo stesso di test_runs e tools/sim.gd (sim/bot.gd). Con `choice` o `room`
+## lascia aperti i pannelli, così lo screenshot li mostra.
 func _bot_input() -> InputFrame:
-	var inp := InputFrame.new()
-	var p := w.player
-	var best: Enemy = null
-	var bd := INF
-	for e in w.enemies:
-		var d := MathX.hypot(e.x - p.x, e.y - p.y)
-		if d < bd and not e.under:
-			bd = d
-			best = e
-	if best != null:
-		var dir := Vector2(best.x - p.x, best.y - p.y).normalized()
-		inp.aim_x = dir.x
-		inp.aim_y = dir.y
-		var mv := dir.orthogonal() if bd < 34 else dir
-		inp.move_x = mv.x
-		inp.move_y = mv.y
-	elif w.cleared:
-		var target := Vector2(w.doors[0].x, SimConst.ARENA_Y0) if not w.doors.is_empty() else Vector2(p.x, p.y)
-		for pk in w.pickups:
-			target = Vector2(pk.x, pk.y)
-		var mv := (target - Vector2(p.x, p.y)).normalized()
-		inp.move_x = mv.x
-		inp.move_y = mv.y
-	inp.attack_pressed = _bot_t % 9 == 0
-	inp.attack_held = true
-	inp.dash_pressed = _bot_t % 80 == 0
-	inp.special_pressed = _bot_t % 200 == 0
-	inp.interact_pressed = _bot_t % 30 == 0
-	inp.choose = 0 if (w.phase == "choice" or w.phase == "event") and not _args.has("choice") and not _args.has("room") else -1
+	if _bot == null:
+		_bot = Bot.new()
+	var inp := _bot.input(w)
+	if _args.has("choice") or _args.has("room"):
+		inp.choose = -1
 	return inp

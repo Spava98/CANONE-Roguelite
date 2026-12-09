@@ -15,6 +15,7 @@ import { RELICS } from '../data/relics';
 import { BOONS } from '../data/boons';
 import { PARTITURE } from '../data/partiture';
 import { applyBoon } from '../game/run/inventory';
+import { botInput } from './bot';
 
 // Come in sim.ts: niente @types/node, si dichiara solo quello che serve. I percorsi partono dalla radice (npm run).
 declare function require(id: 'node:fs'): {
@@ -154,7 +155,36 @@ function buildVectors() {
   return out;
 }
 
+/**
+ * Run complete giocate dal bot (G3): coprono i quattro biomi, i boss, i mini-boss e il Silenzio.
+ * `god`: il giocatore resta invulnerabile, così la run arriva sempre in fondo.
+ * Impronta ogni RUN_EVERY tick, più esito, bioma raggiunto e registro delle offerte.
+ */
+const RUN_EVERY = 600;
+const RUN_MAX = 60 * 60 * 60;
+function runVectors() {
+  const out: { seed: string; weapon: string; god: boolean; hashes: string[]; offers: string[]; ticks: number; phase: string; biome: number }[] = [];
+  const play = (seed: string, weapon: (typeof WEAPON_IDS)[number], god: boolean) => {
+    const w = new World(seed, { weapon });
+    const hashes: string[] = [];
+    let t = 0;
+    for (; t < RUN_MAX && !w.over && w.phase !== 'victory'; t++) {
+      if (god) w.player.invuln = 1e9;
+      w.step(botInput(w));
+      w.events.length = 0;
+      if (t % RUN_EVERY === RUN_EVERY - 1) hashes.push(w.hash());
+    }
+    out.push({ seed, weapon, god, hashes, offers: w.offerLog.slice(), ticks: t, phase: w.phase, biome: w.biomeIndex });
+  };
+  for (const weapon of WEAPON_IDS) {
+    play('RUN-G3', weapon, true);
+    play('RUN-G3', weapon, false);
+  }
+  return out;
+}
+
 write('rng.json', rngVectors());
+write('runs.json', runVectors());
 write('builds.json', buildVectors());
 write('replay.json', replayVectors());
 write('maps.json', mapVectors());

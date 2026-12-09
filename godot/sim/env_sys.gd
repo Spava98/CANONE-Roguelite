@@ -296,7 +296,7 @@ static func update_pits(w: World) -> void:
 
 ## Respinge fuori da una buca aperta (il giocatore che scatta la attraversa).
 static func push_out_of_pits(w: World, o: Variant, r: float) -> void:
-	if o == w.player and w.player.state == "dash":
+	if o is Player and o == w.player and w.player.state == "dash":
 		return
 	for pt in w.pits:
 		if w.tick < pt.opensAt:
