@@ -567,7 +567,7 @@ static func _set_of(list: Array) -> Dictionary:
 ## Riprende una run salvata: il mondo va creato con la stessa configurazione, poi si rientra nella stanza.
 func restore(cp: Dictionary) -> bool:
 	if int(cp.get("v", 0)) != 1 or mode != "run":
-		push_error("checkpoint non valido")
+		push_warning("checkpoint non valido")
 		return false
 	events.clear()
 	loop = int(cp.loop)
@@ -579,7 +579,7 @@ func restore(cp: Dictionary) -> bool:
 			target = n
 			break
 	if target == null:
-		push_error("stanza del salvataggio non trovata")
+		push_warning("stanza del salvataggio non trovata")
 		return false
 	tick = int(cp.tick)
 	path = cp.path.map(func(v): return int(v))

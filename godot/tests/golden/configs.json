@@ -1,0 +1,2325 @@
+[
+ {
+  "cfg": {
+   "seed": "D20261209",
+   "character": "solista",
+   "weapon": "arco",
+   "arrangement": "arco_base",
+   "heat": {
+    "folla": 1,
+    "proiettili": 1,
+    "cronometro": 2
+   },
+   "pool": [
+    "relics_ottone",
+    "relics_biblioteca",
+    "relics_campanile",
+    "relics_rare_1",
+    "relics_rare_2",
+    "relics_leggendarie",
+    "boons_duetti",
+    "partiture_extra"
+   ]
+  },
+  "hashes": [
+   "573|0|365.8981|225.1753|100|3|9|0||4|3|goccia:221.999:158.982:20.00|stonatore:195.712:187.856:24.00|goccia:316.119:128.657:20.00|sordina:305.308:246.425:30.00",
+   "1148|1|306.6092|207.6592|100|15|17|0||2|4|stonatore:21.000:150.376:26.00|stonatore:184.468:218.860:26.00",
+   "1715|1|160.4093|154.8327|100|30|28|0||0|0",
+   "2294|4|189.3240|201.2888|100|86|35|0|polvere_di_gesso|9|4|goccia:220.230:88.557:24.00|goccia:258.292:67.301:24.00|annegato:115.284:109.466:53.00|chierico:373.900:181.348:31.00|chierico:132.008:207.672:31.00|chierico:329.740:87.799:31.00|stonatore:91.115:106.790:29.00|annegato:155.447:219.941:53.00|annegato:260.053:118.243:53.00",
+   "2863|7|323.4181|183.0732|100|165|44|0|polvere_di_gesso,corda_di_riserva|1|0|sagrestano:251.935:128.841:1318.13",
+   "3426|7|441.5496|69.8424|100|165|49|0|polvere_di_gesso,corda_di_riserva|2|0|sagrestano:454.000:32.499:355.73|sordina:381.730:80.200:27.00",
+   "4012|11|240.0000|228.2667|100|55|51|0|polvere_di_gesso,corda_di_riserva,pentagramma,feltro,lente|0|0",
+   "4582|11|370.5983|98.8994|100|60|59|0|polvere_di_gesso,corda_di_riserva,pentagramma,feltro,lente|5|1|annegato:349.947:136.152:66.00|zampillo:300.297:93.205:55.07|corista:242.398:52.241:42.00|stonatore:243.756:70.472:36.00|zampillo:241.020:128.485:120.00",
+   "5144|11|270.3406|85.5862|100|78|71|0|polvere_di_gesso,corda_di_riserva,pentagramma,feltro,lente|3|1|mantice:103.841:177.366:99.00|sordina:149.039:152.660:30.00|sordina:174.210:159.955:30.00",
+   "5723|13|144.1875|230.5477|100|164|76|0|polvere_di_gesso,corda_di_riserva,pentagramma,feltro,lente,colla_di_pesce|5|0|sordina:279.472:219.039:43.07|anguilla:248.962:210.854:150.00|stonatore:313.017:115.732:38.00|annegato:175.434:238.718:70.00|zampillo:266.237:172.070:47.31",
+   "6294|13|254.7807|229.3782|100|179|85|0|polvere_di_gesso,corda_di_riserva,pentagramma,feltro,lente,colla_di_pesce|3|2|cappellano:157.185:106.101:80.00|zampillo:283.387:136.407:128.00|goccia:216.410:118.417:32.00",
+   "6857|13|347.7401|205.1780|100|187|96|0|polvere_di_gesso,corda_di_riserva,pentagramma,feltro,lente,colla_di_pesce|3|3|mantice:267.709:245.555:21.07|basso:241.714:227.335:176.00|sordina:258.227:249.332:30.00",
+   "7443|15|295.3095|202.6648|100|98|99|0|polvere_di_gesso,corda_di_riserva,pentagramma,feltro,lente,colla_di_pesce,canone_doppio,moneta_forata,bottone_d_oro|1|1|acquasantiera:240.000:92.000:6309.07",
+   "7965|15|336.4352|43.9705|100|98|99|2|polvere_di_gesso,corda_di_riserva,pentagramma,feltro,lente,colla_di_pesce,canone_doppio,moneta_forata,bottone_d_oro|1|0|acquasantiera:240.000:92.000:3014.83",
+   "8489|15|393.9183|47.5501|100|98|100|6|polvere_di_gesso,corda_di_riserva,pentagramma,feltro,lente,colla_di_pesce,canone_doppio,moneta_forata,bottone_d_oro,voce_rubata|0|2"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:archi",
+   "choice:archi_arcata/rare/1,archi_spiccato/common/1,archi_legato/common/1",
+   "room:navata:1:combat:relic",
+   "countdown",
+   "relic:polvere_di_gesso",
+   "room:navata:4:combat:relic",
+   "countdown",
+   "relic:corda_di_riserva",
+   "room:navata:7:miniboss:relic",
+   "relic:pentagramma",
+   "shop:relic=feltro@55,relic=lente@55,boon=archi@80,heal=@35,reroll=@20",
+   "room:navata:8:shop:none",
+   "room:navata:11:combat:relic",
+   "countdown",
+   "relic:colla_di_pesce",
+   "room:navata:13:combat:relic",
+   "countdown",
+   "relic:canone_doppio",
+   "shop:relic=moneta_forata@55,relic=bottone_d_oro@55,boon=percussioni@80,heal=@35,reroll=@20",
+   "room:navata:14:shop:none",
+   "choice:perc_rullo/rare/1,perc_rintocco/rare/1,perc_cassa/rare/1",
+   "room:navata:15:boss:none",
+   "unique:voce_rubata"
+  ],
+  "result": {
+   "seed": "D20261209",
+   "weapon": "arco",
+   "character": "solista",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 7,
+   "ticks": 8489,
+   "kills": 100,
+   "loops": 0,
+   "bosses": [
+    "acquasantiera"
+   ],
+   "minibosses": [
+    "sagrestano"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "goccia",
+    "stonatore",
+    "sordina",
+    "chierico",
+    "annegato",
+    "corista",
+    "basso",
+    "zampillo",
+    "cappellano",
+    "mantice",
+    "anguilla"
+   ],
+   "relics": [
+    "polvere_di_gesso",
+    "corda_di_riserva",
+    "pentagramma",
+    "feltro",
+    "lente",
+    "colla_di_pesce",
+    "canone_doppio",
+    "moneta_forata",
+    "bottone_d_oro",
+    "voce_rubata"
+   ],
+   "boons": [
+    "archi_arcata",
+    "perc_rullo"
+   ],
+   "events": [],
+   "heat": 4,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "W2026W50",
+   "character": "muta",
+   "weapon": "arco",
+   "arrangement": "arco_arpa",
+   "heat": {
+    "boss": 1,
+    "corazza": 1
+   },
+   "pool": [
+    "relics_ottone",
+    "relics_biblioteca",
+    "relics_campanile",
+    "relics_rare_1",
+    "relics_rare_2",
+    "relics_leggendarie",
+    "boons_duetti",
+    "partiture_extra"
+   ],
+   "mutator": "borsa_piena"
+  },
+  "hashes": [
+   "558|0|325.6723|138.6199|100|156|12|0||0|2",
+   "1134|1|413.6267|235.1656|100|165|18|0||10|1|stonatore:356.908:130.877:23.00|stonatore:248.002:178.268:29.00|sordina:104.927:109.703:36.00|sordina:196.088:212.503:36.00|chierico:402.188:159.191:2.00|sordina:392.764:90.384:30.00|sordina:417.728:154.653:30.00|chierico:279.721:198.914:31.00|sordina:440.681:121.458:30.00|chierico:219.490:141.115:31.00",
+   "1696|4|240.0000|228.2667|100|184|28|1|candela|0|0",
+   "2243|4|310.6074|116.1134|100|195|34|2|candela|4|0|annegato:314.895:185.756:35.00|annegato:316.810:174.621:19.67|basso:182.384:192.303:145.00|basso:255.459:114.992:45.33",
+   "2818|8|326.6980|180.9103|100|243|38|2|candela,sordino_rotto,metronomo_rotto|1|1|cantoria:250.244:117.900:1456.67",
+   "3340|8|373.8739|41.7773|100|243|38|6|candela,sordino_rotto,metronomo_rotto|1|0|cantoria:266.992:82.774:234.73",
+   "3918|12|229.9003|146.4119|100|17|39|8|candela,sordino_rotto,metronomo_rotto,corona,chiodo,tromba_d_argento|5|0|goccia:169.421:66.832:92.00|risacca:188.966:89.835:27.67|cappellano:386.530:114.962:83.00|mantice:104.219:171.301:116.00|chierico:82.009:100.884:43.00",
+   "4467|12|330.1547|187.9209|100|20|48|8|candela,sordino_rotto,metronomo_rotto,corona,chiodo,tromba_d_argento|5|1|mantice:89.464:96.002:27.33|sordina:223.133:154.443:50.00|stonatore:193.751:158.489:40.00|basso:216.604:136.809:152.10|stonatore:401.832:232.641:1.67",
+   "5010|12|266.1190|132.6561|100|31|60|8|candela,sordino_rotto,metronomo_rotto,corona,chiodo,tromba_d_argento|1|13|cappellano:271.033:212.229:23.20",
+   "5575|16|364.0543|191.3619|100|50|67|8|candela,sordino_rotto,metronomo_rotto,corona,chiodo,tromba_d_argento,staccato|3|2|goccia:194.898:234.890:5.10|mantice:120.102:140.292:11.33|stonatore:187.660:154.495:42.00",
+   "6141|16|459.0000|30.7891|100|56|73|8|candela,sordino_rotto,metronomo_rotto,corona,chiodo,tromba_d_argento,staccato|8|6|mantice:136.114:228.753:11.33|sordina:459.000:31.333:3.10|zampillo:309.990:133.436:141.00|zampillo:431.167:51.625:49.77|annegato:455.593:30.479:77.00|sordina:276.128:92.391:33.00|sordina:328.508:100.863:33.00|risacca:95.558:139.180:70.00",
+   "6693|16|405.0761|248.6631|100|63|83|8|candela,sordino_rotto,metronomo_rotto,corona,chiodo,tromba_d_argento,staccato|6|0|risacca:435.895:222.873:1.77|stonatore:392.130:134.153:42.00|basso:285.453:177.876:194.00|goccia:319.519:195.903:35.00|basso:393.917:212.893:194.00|sordina:353.132:246.049:33.00",
+   "7254|17|225.8243|205.1901|100|84|89|9|candela,sordino_rotto,metronomo_rotto,corona,chiodo,tromba_d_argento,staccato,forchetta_d_argento|0|0",
+   "7774|18|351.9505|62.1902|100|1|89|12|candela,sordino_rotto,metronomo_rotto,corona,chiodo,tromba_d_argento,staccato,forchetta_d_argento,faretra|1|15|organaro:276.549:91.151:4889.69",
+   "8248|18|326.6155|187.3484|100|1|89|19|candela,sordino_rotto,metronomo_rotto,corona,chiodo,tromba_d_argento,staccato,forchetta_d_argento,faretra|1|34|organaro:270.176:92.069:642.93"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:organo",
+   "choice:organo_pedaliera/common/1,organo_registro/common/1,organo_scintilla/rare/1",
+   "room:navata:1:combat:relic",
+   "relic:candela",
+   "room:navata:4:combat:relic",
+   "relic:sordino_rotto",
+   "secret",
+   "relic:metronomo_rotto",
+   "room:navata:7:secret:relic",
+   "room:navata:8:miniboss:relic",
+   "relic:corona",
+   "shop:relic=chiodo@83,relic=tromba_d_argento@143,boon=archi@120,heal=@53,reroll=@30",
+   "room:navata:9:shop:none",
+   "room:navata:12:combat:relic",
+   "relic:staccato",
+   "room:navata:16:combat:relic",
+   "relic:forchetta_d_argento",
+   "shop:relic=coro_di_braci@143,relic=faretra@83,boon=percussioni@120,heal=@53,reroll=@30",
+   "room:navata:17:shop:none",
+   "room:navata:18:boss:none"
+  ],
+  "result": {
+   "seed": "W2026W50",
+   "weapon": "arco",
+   "character": "muta",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 6,
+   "ticks": 8248,
+   "kills": 89,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "cantoria"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "goccia",
+    "sordina",
+    "stonatore",
+    "chierico",
+    "basso",
+    "annegato",
+    "risacca",
+    "cappellano",
+    "mantice",
+    "anguilla",
+    "corista",
+    "zampillo"
+   ],
+   "relics": [
+    "candela",
+    "sordino_rotto",
+    "metronomo_rotto",
+    "corona",
+    "chiodo",
+    "tromba_d_argento",
+    "staccato",
+    "forchetta_d_argento",
+    "faretra"
+   ],
+   "boons": [
+    "organo_scintilla"
+   ],
+   "events": [],
+   "heat": 2,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "D20261216",
+   "character": "campanaro",
+   "weapon": "campane",
+   "arrangement": "campane_carillon",
+   "heat": {
+    "usura": 1,
+    "avarizia": 1,
+    "voci": 2
+   },
+   "pool": [
+    "relics_ottone",
+    "relics_biblioteca",
+    "relics_campanile",
+    "relics_rare_1",
+    "relics_rare_2",
+    "relics_leggendarie",
+    "boons_duetti",
+    "partiture_extra"
+   ]
+  },
+  "hashes": [
+   "522|0|147.5938|143.0410|125|5|10|9||2|3|goccia:278.687:140.116:20.00|stonatore:270.952:217.802:24.00",
+   "1070|3|242.0094|223.5951|125|16|18|13||2|8|goccia:270.433:100.212:8.56|stonatore:323.173:117.958:12.56",
+   "1601|3|110.2975|148.2570|125|26|25|17||2|0|stonatore:204.421:118.728:0.56|stonatore:197.113:61.623:14.00",
+   "2154|6|310.0743|91.8582|125|35|30|19|canone_doppio,pianissimo|3|1|stonatore:167.982:239.544:14.12|stonatore:197.217:229.202:29.00|basso:346.115:39.826:123.16",
+   "2678|6|336.9133|102.8746|125|44|35|30|canone_doppio,pianissimo|5|2|stonatore:261.552:159.542:14.12|stonatore:257.667:176.389:29.00|stonatore:293.769:185.115:26.38|goccia:225.213:199.595:24.00|goccia:222.907:136.133:2.00",
+   "3222|8|303.8501|181.0480|125|55|40|36|canone_doppio,pianissimo,pila,risonatore|1|11|cantoria:250.037:122.771:1129.80",
+   "3723|8|288.5930|140.8914|125|55|40|52|canone_doppio,pianissimo,pila,risonatore|1|0|cantoria:252.191:106.386:295.03",
+   "4273|11|247.6921|158.8967|125|55|41|57|canone_doppio,pianissimo,pila,risonatore,staccato|4|0|chierico:279.696:98.553:17.17|stonatore:149.074:60.223:36.00|corista:122.066:156.533:22.80|stonatore:51.228:132.369:36.00",
+   "4789|11|237.4259|162.8299|125|62|49|65|canone_doppio,pianissimo,pila,risonatore,staccato|3|4|stonatore:171.766:37.197:8.37|goccia:193.995:33.150:27.38|cappellano:155.109:204.384:75.00",
+   "5283|11|206.1838|27.0000|125|66|52|75|canone_doppio,pianissimo,pila,risonatore,staccato|5|12|basso:243.509:61.146:114.76|annegato:206.070:33.849:32.54|cappellano:231.611:182.265:75.00|stonatore:317.096:96.485:36.00|goccia:310.576:119.179:1.78",
+   "5816|13|287.3817|116.7368|125|92|57|80|canone_doppio,pianissimo,pila,risonatore,staccato|6|0|chierico:168.451:132.006:21.36|mantice:349.019:58.856:83.48|anguilla:342.121:131.021:37.36|risacca:312.342:198.524:64.00|anguilla:301.521:63.868:29.48|chierico:83.108:152.534:21.36",
+   "6321|13|131.8395|132.6039|125|100|69|90|canone_doppio,pianissimo,pila,risonatore,staccato|5|0|mantice:359.169:29.000:33.28|basso:267.966:139.808:176.00|zampillo:234.384:132.741:128.00|sordina:190.356:91.321:30.00|sordina:208.382:90.208:30.00",
+   "6819|13|21.0000|207.8069|125|106|77|103|canone_doppio,pianissimo,pila,risonatore,staccato|9|1|mantice:306.724:29.000:33.28|sordina:151.321:184.954:12.32|sordina:55.936:221.382:10.01|annegato:50.531:230.911:9.76|corista:351.696:60.552:45.00|zampillo:191.195:207.055:128.00|goccia:226.532:226.588:32.00|sordina:192.982:113.392:30.00|sordina:221.389:101.033:30.00",
+   "7330|13|194.1277|165.9058|125|112|87|111|canone_doppio,pianissimo,pila,risonatore,staccato|3|0|mantice:245.353:29.000:33.28|corista:306.773:43.251:45.00|sordina:267.006:130.877:3.21",
+   "7894|16|240.0000|220.1000|125|7|92|117|canone_doppio,pianissimo,pila,risonatore,staccato,assolo|1|0|corale:240.000:96.767:6000.00"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:archi",
+   "choice:archi_sforzando/common/1,archi_pizzicato/common/1,archi_martellato/epic/1",
+   "room:navata:3:combat:relic",
+   "relic:canone_doppio",
+   "room:navata:6:combat:relic",
+   "curse:pianissimo",
+   "relic:pila",
+   "relic:risonatore",
+   "room:navata:8:miniboss:relic",
+   "relic:staccato",
+   "shop:relic=mano_sinistra@119,relic=lingua_di_fuoco@119,boon=percussioni@100,heal=@44,reroll=@25",
+   "room:navata:9:shop:none",
+   "room:navata:11:combat:heal",
+   "heal",
+   "room:navata:13:combat:heal",
+   "heal",
+   "shop:relic=assolo@119,relic=pietra_focaia@69,boon=ottoni@100,heal=@44,reroll=@25",
+   "room:navata:15:shop:none",
+   "room:navata:16:boss:none"
+  ],
+  "result": {
+   "seed": "D20261216",
+   "weapon": "campane",
+   "character": "campanaro",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 6,
+   "ticks": 7894,
+   "kills": 92,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "cantoria"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "stonatore",
+    "sordina",
+    "goccia",
+    "chierico",
+    "basso",
+    "corista",
+    "cappellano",
+    "anguilla",
+    "annegato",
+    "mantice",
+    "risacca",
+    "zampillo"
+   ],
+   "relics": [
+    "canone_doppio",
+    "pianissimo",
+    "pila",
+    "risonatore",
+    "staccato",
+    "assolo"
+   ],
+   "boons": [
+    "archi_martellato"
+   ],
+   "events": [],
+   "heat": 4,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "W2026W51",
+   "character": "solista",
+   "weapon": "metronomo",
+   "arrangement": "metronomo_pendolo",
+   "heat": {
+    "voci": 1,
+    "fragilita": 1
+   },
+   "pool": [
+    "relics_ottone",
+    "relics_biblioteca",
+    "relics_campanile",
+    "relics_rare_1",
+    "relics_rare_2",
+    "relics_leggendarie",
+    "boons_duetti",
+    "partiture_extra"
+   ],
+   "mutator": "coro_doppio"
+  },
+  "hashes": [
+   "572|0|140.9706|133.1983|46|6|9|0||2|3|stonatore:152.302:53.697:24.00|stonatore:67.113:108.590:6.00",
+   "1152|2|167.5244|161.8757|46|16|17|0||10|1|stonatore:305.192:133.160:26.00|sordina:51.265:214.645:23.50|sordina:214.326:127.391:3.00|sordina:256.405:231.512:33.00|goccia:371.348:108.199:22.00|sordina:435.826:180.261:33.00|sordina:421.417:230.682:33.00|chierico:337.866:127.303:29.00|stonatore:361.477:213.249:26.00|sordina:328.398:196.025:33.00",
+   "1726|3|161.9540|126.5172|46|34|27|1|requiem|5|0|sordina:375.850:186.270:36.00|stonatore:86.598:109.522:5.00|annegato:220.079:112.703:53.00|basso:341.915:76.028:132.00|stonatore:90.120:89.393:29.00",
+   "2290|3|230.5502|147.8476|46|93|40|2|requiem|0|0",
+   "2861|6|329.1240|146.5593|46|131|40|4|requiem,pedale_di_risonanza|1|0|sagrestano:279.489:137.210:1053.82",
+   "3409|7|167.0193|76.8104|46|76|44|12|requiem,pedale_di_risonanza,coda_lunga,polvere_di_gesso|0|0",
+   "3985|9|210.9771|116.3903|46|80|51|12|requiem,pedale_di_risonanza,coda_lunga,polvere_di_gesso|8|4|mantice:442.759:151.618:105.00|anguilla:199.981:178.679:8.83|anguilla:311.414:123.972:54.00|goccia:81.467:136.881:30.00|goccia:274.055:228.357:30.00|goccia:329.723:144.422:30.00|sordina:349.279:148.696:30.00|sordina:379.832:161.758:30.00",
+   "4548|9|309.9621|227.9969|46|87|60|13|requiem,pedale_di_risonanza,coda_lunga,polvere_di_gesso|7|1|mantice:406.132:65.969:105.00|goccia:244.430:124.141:6.00|basso:295.170:172.703:67.00|stonatore:408.337:204.766:13.50|cappellano:165.283:124.003:75.00|sordina:359.986:147.309:30.00|sordina:375.558:152.344:30.00",
+   "5114|9|252.8422|133.0342|46|100|69|13|requiem,pedale_di_risonanza,coda_lunga,polvere_di_gesso|0|0",
+   "5700|12|237.2288|229.4717|46|160|73|13|requiem,pedale_di_risonanza,coda_lunga,polvere_di_gesso,chiave_di_basso,pentagramma,fortissimo|4|1|goccia:342.004:122.913:32.00|goccia:374.620:219.544:32.00|goccia:197.000:127.008:32.00|sordina:170.337:200.523:18.00",
+   "6265|12|273.4049|205.3766|46|167|82|14|requiem,pedale_di_risonanza,coda_lunga,polvere_di_gesso,chiave_di_basso,pentagramma,fortissimo|8|11|cappellano:155.111:191.230:80.00|stonatore:424.165:122.856:38.00|sordina:323.640:169.883:41.82|corista:132.921:128.683:45.00|cappellano:146.106:97.947:80.00|risacca:189.476:148.746:60.74|goccia:93.496:97.396:32.00|goccia:205.663:60.910:32.00",
+   "6829|12|228.4327|126.7792|46|185|90|14|requiem,pedale_di_risonanza,coda_lunga,polvere_di_gesso,chiave_di_basso,pentagramma,fortissimo|0|0",
+   "7415|16|130.0485|144.5804|46|246|92|14|requiem,pedale_di_risonanza,coda_lunga,polvere_di_gesso,chiave_di_basso,pentagramma,fortissimo,fermacarte|3|0|stonatore:69.687:199.693:17.00|basso:342.223:151.347:187.00|cappellano:357.186:101.102:85.00",
+   "7980|16|266.3767|156.6096|46|257|100|14|requiem,pedale_di_risonanza,coda_lunga,polvere_di_gesso,chiave_di_basso,pentagramma,fortissimo,fermacarte|7|0|goccia:327.715:228.604:10.00|corista:65.675:148.213:48.00|anguilla:169.312:162.089:61.00|risacca:97.539:190.779:68.00|zampillo:269.421:216.867:71.50|goccia:320.210:227.684:34.00|sordina:364.469:183.715:51.00",
+   "8534|16|390.1886|155.7189|46|265|111|17|requiem,pedale_di_risonanza,coda_lunga,polvere_di_gesso,chiave_di_basso,pentagramma,fortissimo,fermacarte|3|0|corista:175.380:122.610:48.00|risacca:329.309:111.915:41.84|cappellano:229.748:114.913:85.00"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:ottoni",
+   "choice:ottoni_fanfara/common/1,ottoni_brace/rare/1,ottoni_squillo/rare/1",
+   "room:navata:2:combat:relic",
+   "relic:requiem",
+   "room:navata:3:combat:notes",
+   "pile:38",
+   "secret",
+   "relic:pedale_di_risonanza",
+   "room:navata:5:secret:relic",
+   "room:navata:6:miniboss:relic",
+   "relic:coda_lunga",
+   "shop:relic=polvere_di_gesso@55,relic=sangue_freddo@95,boon=ottoni@80,heal=@35,reroll=@20",
+   "room:navata:7:shop:none",
+   "room:navata:9:combat:relic",
+   "relic:chiave_di_basso",
+   "secret",
+   "relic:pentagramma",
+   "room:navata:11:secret:relic",
+   "room:navata:12:combat:boon",
+   "curse:fortissimo",
+   "boon:legni",
+   "boon:legni",
+   "choice:legni_linfa/common/1,legni_canna/common/1,legni_radice/common/1",
+   "choice:legni_muschio/rare/1,legni_canna/rare/1,legni_linfa/common/2",
+   "secret",
+   "relic:fermacarte",
+   "room:navata:14:secret:relic",
+   "room:navata:16:combat:boon"
+  ],
+  "result": {
+   "seed": "W2026W51",
+   "weapon": "metronomo",
+   "character": "solista",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 6,
+   "ticks": 8534,
+   "kills": 111,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "sagrestano"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "goccia",
+    "stonatore",
+    "sordina",
+    "chierico",
+    "annegato",
+    "basso",
+    "risacca",
+    "mantice",
+    "anguilla",
+    "cappellano",
+    "corista",
+    "zampillo"
+   ],
+   "relics": [
+    "requiem",
+    "pedale_di_risonanza",
+    "coda_lunga",
+    "polvere_di_gesso",
+    "chiave_di_basso",
+    "pentagramma",
+    "fortissimo",
+    "fermacarte"
+   ],
+   "boons": [
+    "ottoni_brace",
+    "legni_linfa",
+    "legni_muschio"
+   ],
+   "events": [],
+   "heat": 2,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "D20270202",
+   "character": "corifea",
+   "weapon": "diapason",
+   "arrangement": "diapason_martello",
+   "heat": {
+    "cronometro": 1,
+    "ferocia": 1,
+    "proiettili": 1,
+    "avarizia": 1
+   },
+   "pool": [
+    "relics_ottone",
+    "relics_biblioteca",
+    "relics_campanile",
+    "relics_rare_1",
+    "relics_rare_2",
+    "relics_leggendarie",
+    "boons_duetti",
+    "partiture_extra"
+   ]
+  },
+  "hashes": [
+   "557|0|311.1014|119.2041|100|6|5|0||7|5|stonatore:352.440:128.390:24.00|goccia:165.442:162.355:20.00|goccia:137.314:179.162:20.00|goccia:156.323:193.385:20.00|goccia:154.118:156.518:20.00|stonatore:145.992:121.538:24.00|goccia:391.103:133.865:20.00",
+   "1132|0|248.1394|161.4898|100|15|12|0||0|0",
+   "1679|1|228.8619|191.3402|100|22|19|1||10|3|stonatore:141.878:187.866:20.00|goccia:100.664:134.123:16.00|chierico:280.041:205.994:29.00|chierico:94.297:195.482:23.00|chierico:100.442:97.892:23.00|chierico:333.114:133.465:29.00|sordina:116.664:110.500:27.00|chierico:90.851:100.574:23.00|stonatore:354.471:54.365:26.00|sordina:53.873:193.817:27.00",
+   "2223|4|218.6856|191.4381|100|75|29|1|pietra_focaia|0|0",
+   "2765|4|359.2150|90.7985|100|85|35|2|pietra_focaia|8|1|sordina:158.181:209.874:36.00|annegato:364.855:87.509:53.00|sordina:312.489:69.994:36.00|chierico:167.030:197.151:31.00|goccia:282.736:47.376:24.00|chierico:153.361:171.345:31.00|sordina:316.446:93.211:7.00|basso:225.512:196.682:132.00",
+   "3303|7|251.8077|139.9531|100|142|43|2|pietra_focaia,pagina_strappata|1|0|sagrestano:240.000:117.500:1442.00",
+   "3779|7|246.1330|135.3519|100|142|49|5|pietra_focaia,pagina_strappata|1|0|sagrestano:242.494:147.963:292.20",
+   "4320|10|372.0139|110.3088|100|34|54|7|pietra_focaia,pagina_strappata,controcanto,cristallo,candela|4|8|chierico:182.676:96.705:39.00|zampillo:379.520:82.860:91.00|cappellano:307.515:34.828:75.00|anguilla:459.000:147.120:54.00",
+   "4858|10|254.6970|161.6090|100|45|62|7|pietra_focaia,pagina_strappata,controcanto,cristallo,candela|4|3|goccia:251.425:104.071:30.00|goccia:399.670:163.941:30.00|risacca:314.556:113.044:48.00|goccia:196.627:100.693:30.00",
+   "5391|10|121.7261|91.1509|100|56|70|7|pietra_focaia,pagina_strappata,controcanto,cristallo,candela|3|2|goccia:283.055:53.943:30.00|goccia:303.696:95.066:30.00|risacca:159.402:88.948:31.00",
+   "5973|12|225.9530|146.3382|100|123|73|7|pietra_focaia,pagina_strappata,controcanto,cristallo,candela,cassa_armonica,pianissimo|3|0|zampillo:40.386:113.385:128.00|zampillo:162.868:133.590:128.00|goccia:436.766:179.668:32.00",
+   "6494|12|167.4682|48.1348|100|131|78|7|pietra_focaia,pagina_strappata,controcanto,cristallo,candela,cassa_armonica,pianissimo|7|5|goccia:288.758:116.599:26.00|stonatore:265.785:147.716:38.00|zampillo:288.692:81.396:55.53|chierico:322.292:104.221:36.00|basso:142.289:67.787:128.15|zampillo:299.626:149.271:128.00|goccia:255.838:154.813:32.00",
+   "7017|12|184.2268|234.8686|100|145|87|8|pietra_focaia,pagina_strappata,controcanto,cristallo,candela,cassa_armonica,pianissimo|5|3|goccia:156.704:140.825:20.00|mantice:139.195:205.715:106.00|risacca:199.231:160.663:58.00|risacca:245.417:238.072:58.00|cappellano:120.254:153.713:74.00",
+   "7576|15|162.7726|148.9981|100|222|92|8|pietra_focaia,pagina_strappata,controcanto,cristallo,candela,cassa_armonica,pianissimo,lama_di_ottone,pelle_di_tamburo|0|0",
+   "8078|16|220.8347|116.7717|100|32|92|11|pietra_focaia,pagina_strappata,controcanto,cristallo,candela,cassa_armonica,pianissimo,lama_di_ottone,pelle_di_tamburo,incenso,ottavino|1|0|organaro:238.353:104.015:5189.44"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:legni",
+   "choice:legni_oboe/common/1,legni_flautato/common/1,legni_canna/common/1",
+   "room:navata:1:combat:relic",
+   "countdown",
+   "relic:pietra_focaia",
+   "room:navata:4:combat:relic",
+   "countdown",
+   "relic:pagina_strappata",
+   "room:navata:7:miniboss:relic",
+   "relic:controcanto",
+   "shop:relic=cristallo@55,relic=candela@55,boon=ottoni@80,heal=@35,reroll=@20",
+   "room:navata:8:shop:none",
+   "room:navata:10:combat:relic",
+   "countdown",
+   "relic:cassa_armonica",
+   "room:navata:12:combat:relic",
+   "curse:pianissimo",
+   "countdown",
+   "relic:lama_di_ottone",
+   "relic:pelle_di_tamburo",
+   "shop:relic=incenso@55,relic=ottavino@55,boon=coro@80,heal=@35,reroll=@20",
+   "room:navata:15:shop:none",
+   "choice:coro_polifonia/common/1,coro_cantoria/common/1,coro_salmodia/common/1",
+   "room:navata:16:boss:none"
+  ],
+  "result": {
+   "seed": "D20270202",
+   "weapon": "diapason",
+   "character": "corifea",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 6,
+   "ticks": 8078,
+   "kills": 92,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "sagrestano"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "sordina",
+    "stonatore",
+    "goccia",
+    "chierico",
+    "basso",
+    "annegato",
+    "zampillo",
+    "cappellano",
+    "anguilla",
+    "risacca",
+    "corista",
+    "mantice"
+   ],
+   "relics": [
+    "pietra_focaia",
+    "pagina_strappata",
+    "controcanto",
+    "cristallo",
+    "candela",
+    "cassa_armonica",
+    "pianissimo",
+    "lama_di_ottone",
+    "pelle_di_tamburo",
+    "incenso",
+    "ottavino"
+   ],
+   "boons": [
+    "legni_oboe",
+    "coro_polifonia"
+   ],
+   "events": [],
+   "heat": 4,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "W2027W05",
+   "character": "gemella",
+   "weapon": "arco",
+   "arrangement": "arco_arpa",
+   "heat": {
+    "cronometro": 1,
+    "boss": 1
+   },
+   "pool": [
+    "relics_ottone",
+    "relics_biblioteca",
+    "relics_campanile",
+    "relics_rare_1",
+    "relics_rare_2",
+    "relics_leggendarie",
+    "boons_duetti",
+    "partiture_extra"
+   ],
+   "mutator": "coro_doppio"
+  },
+  "hashes": [
+   "576|0|395.0762|103.7561|35|4|8|0||4|5|goccia:205.494:70.054:20.00|stonatore:277.866:123.611:24.00|stonatore:228.770:172.722:24.00|goccia:191.361:129.371:20.00",
+   "1146|2|207.8887|109.5198|35|16|17|0||2|8|stonatore:329.649:199.223:3.00|stonatore:339.232:85.141:26.00",
+   "1716|2|251.6351|105.8662|35|85|26|0||0|4",
+   "2266|4|267.9328|27.0000|35|93|33|1||8|10|basso:200.391:72.953:30.33|chierico:231.082:63.448:8.00|goccia:145.013:117.769:24.00|goccia:127.984:149.630:24.00|annegato:266.108:28.704:53.00|stonatore:382.873:66.877:29.00|goccia:353.583:130.328:24.00|goccia:372.969:68.033:24.00",
+   "2827|6|323.0081|185.0536|35|163|41|2||1|0|cantoria:249.259:118.552:1418.33",
+   "3296|6|302.2149|27.0000|35|163|41|9||1|1|cantoria:265.990:93.597:70.27",
+   "3881|10|317.7410|187.3667|35|13|44|9|corona,filo_spinato,candela|5|1|mantice:42.955:180.759:105.00|risacca:205.291:109.210:60.00|annegato:234.022:149.484:66.00|sordina:62.177:165.732:30.00|sordina:92.828:184.129:30.00",
+   "4451|10|404.6599|203.0171|35|17|50|9|corona,filo_spinato,candela|8|5|mantice:52.572:247.000:105.00|goccia:276.438:191.890:30.00|basso:270.182:166.738:165.00|basso:298.435:173.619:165.00|sordina:312.758:200.159:30.00|sordina:337.863:211.208:30.00|sordina:99.025:228.986:30.00|sordina:131.112:236.288:30.00",
+   "4964|10|459.0000|249.0000|35|23|61|11|corona,filo_spinato,candela|6|0|mantice:62.855:247.000:105.00|goccia:389.410:128.393:7.00|basso:425.524:231.519:30.27|sordina:318.211:243.085:30.00|sordina:341.741:246.781:7.00|sordina:119.462:248.880:30.00",
+   "5528|14|240.0000|149.4333|35|119|69|11|corona,filo_spinato,candela,mano_sinistra|0|0",
+   "6080|14|52.5996|195.0564|35|119|77|11|corona,filo_spinato,candela,mano_sinistra|7|13|goccia:144.531:133.201:32.00|goccia:309.412:108.225:32.00|risacca:108.271:179.963:41.00|cappellano:134.784:132.597:41.67|sordina:155.338:210.748:48.00|sordina:178.917:181.411:48.00|chierico:149.659:140.114:42.00",
+   "6638|14|102.2923|191.3842|35|128|86|11|corona,filo_spinato,candela,mano_sinistra|3|4|basso:307.632:116.541:176.00|basso:355.982:212.950:176.00|cappellano:340.284:76.636:80.00",
+   "7207|15|234.4592|143.2535|35|234|89|13|corona,filo_spinato,candela,mano_sinistra,bottiglia,cassa_vuota|4|0|cappellano:397.469:47.520:85.00|corista:122.288:195.582:48.00|risacca:148.980:105.703:68.00|mantice:425.027:138.126:119.00",
+   "7772|15|276.6239|139.9200|35|234|94|13|corona,filo_spinato,candela,mano_sinistra,bottiglia,cassa_vuota|9|12|cappellano:320.556:35.236:4.00|mantice:455.735:61.743:80.67|sordina:311.438:52.000:30.00|sordina:320.309:46.748:30.00|anguilla:181.976:240.219:61.00|chierico:224.391:172.284:5.67|cappellano:118.790:239.752:85.00|zampillo:345.423:40.274:97.67|sordina:207.421:220.028:51.00",
+   "8313|15|438.9538|172.6112|35|234|105|13|corona,filo_spinato,candela,mano_sinistra,bottiglia,cassa_vuota|7|4|cappellano:319.323:130.211:85.00|chierico:412.895:80.313:21.00|goccia:215.627:175.559:34.00|goccia:377.247:39.726:34.00|corista:140.039:195.272:48.00|annegato:420.607:82.038:75.00|chierico:309.526:133.613:44.00"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:ottoni",
+   "choice:ottoni_tempra/epic/1,ottoni_rogo/rare/1,ottoni_brace/rare/1",
+   "room:navata:2:combat:boon",
+   "countdown",
+   "boon:coro",
+   "choice:coro_canto/rare/1,coro_responsorio/rare/1,coro_passi/common/1",
+   "room:navata:4:combat:boon",
+   "countdown",
+   "boon:ottoni",
+   "choice:ottoni_tempra/epic/2,ottoni_brace/common/1,ottoni_fanfara/common/1",
+   "room:navata:6:miniboss:relic",
+   "relic:corona",
+   "shop:relic=filo_spinato@95,relic=candela@55,boon=legni@80,heal=@35,reroll=@20",
+   "room:navata:7:shop:none",
+   "room:navata:10:combat:relic",
+   "countdown",
+   "relic:mano_sinistra",
+   "room:navata:14:combat:relic",
+   "countdown",
+   "relic:bottiglia",
+   "room:navata:15:combat:relic",
+   "curse:cassa_vuota"
+  ],
+  "result": {
+   "seed": "W2027W05",
+   "weapon": "arco",
+   "character": "gemella",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 6,
+   "ticks": 8313,
+   "kills": 105,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "cantoria"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "stonatore",
+    "goccia",
+    "sordina",
+    "chierico",
+    "annegato",
+    "basso",
+    "mantice",
+    "anguilla",
+    "risacca",
+    "zampillo",
+    "corista",
+    "cappellano"
+   ],
+   "relics": [
+    "corona",
+    "filo_spinato",
+    "candela",
+    "mano_sinistra",
+    "bottiglia",
+    "cassa_vuota"
+   ],
+   "boons": [
+    "ottoni_tempra",
+    "coro_canto"
+   ],
+   "events": [],
+   "heat": 2,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "MUTCORO_DOP",
+   "character": "corifea",
+   "weapon": "diapason",
+   "arrangement": "diapason_base",
+   "heat": {},
+   "pool": [],
+   "mutator": "coro_doppio"
+  },
+  "hashes": [
+   "561|0|303.3610|163.2791|50|6|5|0||5|2|stonatore:280.109:201.957:24.00|stonatore:242.627:181.797:5.00|sordina:224.734:141.734:30.00|stonatore:228.085:72.552:24.00|stonatore:181.239:74.303:24.00",
+   "1128|1|240.0000|149.6500|50|15|10|0||0|0",
+   "1672|1|121.9300|27.0000|50|24|19|0||7|7|goccia:198.152:137.870:10.00|goccia:230.439:65.788:22.00|goccia:218.382:108.522:22.00|stonatore:275.943:135.486:26.00|sordina:298.878:47.510:33.00|sordina:169.194:101.272:27.00|stonatore:140.294:167.412:20.00",
+   "2243|3|238.5833|148.1582|50|34|26|1||1|0|chierico:108.797:75.157:31.00",
+   "2746|3|133.1711|143.9706|50|44|36|1||3|3|stonatore:167.793:186.391:29.00|goccia:322.923:76.386:18.00|goccia:341.817:106.295:18.00",
+   "3310|6|251.8796|120.1155|50|55|39|2||1|0|sagrestano:297.245:128.717:1181.20",
+   "3834|9|237.4352|210.3012|35|0|43|7|vetro_cantante,colofonia|0|0",
+   "4360|9|339.6274|178.2816|35|13|51|7|vetro_cantante,colofonia|2|0|basso:220.177:118.471:165.00|basso:263.317:162.052:165.00",
+   "4876|9|124.9770|145.4372|35|24|57|8|vetro_cantante,colofonia|6|2|basso:149.075:127.720:0.94|goccia:169.239:106.063:30.00|mantice:290.774:55.316:105.00|annegato:72.218:147.749:29.29|sordina:218.292:91.222:30.00|sordina:214.312:103.360:30.00",
+   "5431|12|186.4555|100.3758|35|34|66|8|vetro_cantante,colofonia,sangue_freddo|5|0|zampillo:393.313:203.986:128.00|mantice:158.119:66.035:112.00|annegato:186.047:99.881:70.00|sordina:328.597:68.336:48.00|zampillo:150.174:90.971:128.00",
+   "5949|12|252.5170|75.2326|35|50|76|8|vetro_cantante,colofonia,sangue_freddo|9|1|basso:309.037:100.737:101.58|stonatore:295.431:60.878:32.00|stonatore:413.020:112.247:38.00|goccia:127.807:140.589:32.00|zampillo:124.524:227.824:128.00|anguilla:95.107:41.351:58.00|anguilla:408.580:171.992:58.00|sordina:373.609:156.957:48.00|stonatore:413.460:41.091:38.00",
+   "6482|12|208.4376|87.8412|35|67|85|8|colofonia,cristallo_di_sangue|0|0",
+   "7010|15|236.8568|100.9984|35|12|85|10|colofonia,cristallo_di_sangue,sordino_rotto|1|0|acquasantiera:241.917:102.445:4311.03",
+   "7488|0|276.8768|170.0751|53|12|86|16|colofonia,cristallo_di_sangue,sordino_rotto,cuore_di_bronzo|7|3|tromba:347.231:192.185:50.00|ottavino:79.356:145.358:25.00|cornetta:395.513:153.963:39.00|tromba:327.752:204.217:50.00|ottavino:347.418:40.939:25.00|ottavino:196.053:94.990:9.60|tromba:436.756:154.069:50.00",
+   "8038|0|351.8854|140.7697|53|22|95|16|colofonia,cristallo_di_sangue,sordino_rotto,cuore_di_bronzo|6|7|ottavino:181.885:199.523:9.60|cornetta:151.079:112.905:39.00|cornetta:131.707:177.085:39.00|ottavino:155.123:71.216:25.00|ottavino:353.695:228.697:25.00|ottavino:380.587:250.000:9.60"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:coro",
+   "choice:coro_responsorio/epic/1,coro_canto/common/1,coro_passi/rare/1",
+   "room:navata:1:combat:boon",
+   "boon:archi",
+   "choice:archi_glissando/common/1,archi_arcata/common/1,archi_pizzicato/rare/1",
+   "room:navata:3:combat:boon",
+   "boon:ottoni",
+   "choice:ottoni_fiammata/rare/1,ottoni_rogo/common/1,ottoni_squillo/rare/1",
+   "room:navata:6:miniboss:relic",
+   "relic:vetro_cantante",
+   "shop:relic=colofonia@55,relic=sangue_freddo@95,boon=percussioni@80,heal=@35,reroll=@20",
+   "room:navata:7:shop:none",
+   "room:navata:9:combat:relic",
+   "relic:sangue_freddo",
+   "room:navata:12:combat:boon",
+   "fusion:cristallo_di_sangue",
+   "boon:ottoni",
+   "choice:ottoni_fanfara/rare/1,ottoni_tromba/rare/1,ottoni_eco_ardente/epic/1",
+   "shop:relic=sordino_rotto@55,relic=pece_greca@55,boon=archi@80,heal=@35,reroll=@20",
+   "room:navata:14:shop:none",
+   "room:navata:15:boss:none",
+   "unique:cuore_di_bronzo",
+   "biome:canneto",
+   "room:canneto:0:start:boon"
+  ],
+  "result": {
+   "seed": "MUTCORO_DOP",
+   "weapon": "diapason",
+   "character": "corifea",
+   "outcome": "dead",
+   "biomeIndex": 1,
+   "biomeIds": [
+    "navata",
+    "canneto"
+   ],
+   "roomsCleared": 7,
+   "ticks": 8038,
+   "kills": 95,
+   "loops": 0,
+   "bosses": [
+    "acquasantiera"
+   ],
+   "minibosses": [
+    "sagrestano"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "goccia",
+    "stonatore",
+    "sordina",
+    "chierico",
+    "basso",
+    "zampillo",
+    "anguilla",
+    "corista",
+    "mantice",
+    "annegato",
+    "risacca",
+    "tromba",
+    "ottavino",
+    "cornetta"
+   ],
+   "relics": [
+    "colofonia",
+    "cristallo_di_sangue",
+    "sordino_rotto",
+    "cuore_di_bronzo"
+   ],
+   "boons": [
+    "coro_responsorio",
+    "archi_pizzicato",
+    "ottoni_fiammata",
+    "ottoni_eco_ardente"
+   ],
+   "events": [],
+   "heat": 0,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "MUTCRISTALL",
+   "character": "corifea",
+   "weapon": "diapason",
+   "arrangement": "diapason_base",
+   "heat": {},
+   "pool": [],
+   "mutator": "cristallo"
+  },
+  "hashes": [
+   "562|0|328.6885|248.2698|100|11|9|0||3|1|goccia:274.843:123.215:10.00|stonatore:275.678:113.254:12.00|goccia:231.237:147.993:10.00",
+   "1139|2|93.1763|135.7264|100|17|14|0||5|4|goccia:143.149:44.062:11.00|goccia:43.199:108.886:11.00|goccia:325.395:176.625:11.00|stonatore:305.529:78.003:13.00|stonatore:314.143:107.255:13.00",
+   "1699|2|146.0726|179.3947|100|29|23|0||3|1|stonatore:301.538:148.634:13.00|stonatore:216.694:168.862:13.00|goccia:193.162:133.229:11.00",
+   "2271|4|225.6833|83.2266|100|38|28|0|eco_detonante|2|0|basso:109.997:191.820:66.00|basso:148.468:64.638:66.00",
+   "2819|7|248.8118|141.0405|100|55|38|0|eco_detonante,ancia|1|0|sagrestano:240.000:117.500:1462.00",
+   "3338|7|277.9249|185.2876|100|55|38|6|eco_detonante,ancia|1|0|sagrestano:307.508:154.702:732.10",
+   "3857|8|144.9292|126.7381|100|0|42|13|eco_detonante,ancia,onda_portante,crine_di_cavallo|0|0",
+   "4426|11|214.0066|111.0703|100|6|47|13|eco_detonante,ancia,onda_portante,crine_di_cavallo|3|1|stonatore:265.098:158.138:18.00|goccia:251.067:151.958:15.00|goccia:260.242:138.102:15.00",
+   "4963|11|122.4322|213.5572|100|22|56|14|eco_detonante,ancia,onda_portante,crine_di_cavallo|4|1|stonatore:144.255:241.661:6.00|cappellano:206.866:113.689:38.00|annegato:140.900:166.974:33.00|stonatore:300.931:157.756:18.00",
+   "5528|13|336.2387|151.2331|100|32|61|15|eco_detonante,ancia,onda_portante,crine_di_cavallo,pietra_focaia|5|0|zampillo:365.512:100.004:154.00|cappellano:84.470:199.697:104.00|risacca:344.881:78.639:32.00|annegato:110.445:90.100:35.00|sordina:154.444:103.994:24.00",
+   "6044|13|360.2698|217.5689|100|51|72|17|eco_detonante,ancia,onda_portante,crine_di_cavallo,pietra_focaia|3|4|cappellano:232.068:192.320:104.00|annegato:360.899:151.923:21.00|stonatore:200.852:125.521:19.00",
+   "6590|13|331.3457|79.2257|100|72|79|17|eco_detonante,ancia,onda_portante,crine_di_cavallo,pietra_focaia|3|1|stonatore:368.653:104.432:19.00|cappellano:458.000:127.161:40.00|corista:459.000:116.206:22.00",
+   "7157|14|194.4117|101.5558|100|82|83|17|eco_detonante,ancia,onda_portante,crine_di_cavallo,pietra_focaia|4|8|mantice:32.108:82.136:143.00|cappellano:380.175:96.365:43.00|chierico:150.555:89.427:22.00|zampillo:112.963:122.788:68.00",
+   "7675|14|27.6506|231.2715|100|96|94|17|eco_detonante,ancia,onda_portante,crine_di_cavallo,pietra_focaia|6|0|cappellano:194.020:123.967:43.00|stonatore:221.015:155.992:20.00|goccia:207.679:122.565:17.00|goccia:226.915:162.725:17.00|anguilla:208.303:183.623:31.00|zampillo:202.418:98.557:68.00",
+   "8214|14|231.1053|157.2933|100|112|104|17|eco_detonante,ancia,onda_portante,crine_di_cavallo,pietra_focaia|3|1|stonatore:173.079:195.630:20.00|goccia:163.017:166.816:17.00|goccia:179.550:169.668:17.00"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:percussioni",
+   "choice:perc_battente/common/1,perc_grancassa/common/1,perc_timpano/rare/1",
+   "room:navata:2:combat:relic",
+   "relic:eco_detonante",
+   "room:navata:4:combat:relic",
+   "relic:ancia",
+   "room:navata:7:miniboss:relic",
+   "relic:onda_portante",
+   "shop:relic=crine_di_cavallo@55,relic=pedale_di_risonanza@95,boon=ottoni@80,heal=@35,reroll=@20",
+   "room:navata:8:shop:none",
+   "room:navata:11:combat:relic",
+   "relic:pietra_focaia",
+   "room:navata:13:combat:boon",
+   "boon:archi",
+   "choice:archi_sforzando/rare/1,archi_legato/rare/1,archi_martellato/rare/1",
+   "room:navata:14:combat:boon"
+  ],
+  "result": {
+   "seed": "MUTCRISTALL",
+   "weapon": "diapason",
+   "character": "corifea",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 6,
+   "ticks": 8214,
+   "kills": 104,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "sagrestano"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "stonatore",
+    "goccia",
+    "sordina",
+    "chierico",
+    "basso",
+    "annegato",
+    "mantice",
+    "risacca",
+    "zampillo",
+    "corista",
+    "cappellano",
+    "anguilla"
+   ],
+   "relics": [
+    "eco_detonante",
+    "ancia",
+    "onda_portante",
+    "crine_di_cavallo",
+    "pietra_focaia"
+   ],
+   "boons": [
+    "perc_timpano",
+    "archi_sforzando"
+   ],
+   "events": [],
+   "heat": 0,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "MUTBORSA_PI",
+   "character": "corifea",
+   "weapon": "diapason",
+   "arrangement": "diapason_base",
+   "heat": {},
+   "pool": [],
+   "mutator": "borsa_piena"
+  },
+  "hashes": [
+   "567|0|257.3840|240.6180|100|156|5|0||6|5|stonatore:212.658:207.871:24.00|stonatore:132.234:223.354:24.00|sordina:228.199:126.862:30.00|goccia:418.061:156.113:20.00|sordina:336.358:144.638:30.00|stonatore:205.038:137.385:24.00",
+   "1123|2|240.0000|211.9333|100|165|11|0||0|0",
+   "1674|2|141.5031|90.7669|100|172|17|0||9|7|goccia:276.766:127.707:22.00|stonatore:265.387:144.788:26.00|chierico:242.715:176.049:29.00|sordina:276.169:143.710:33.00|goccia:304.127:61.379:22.00|stonatore:107.664:65.506:26.00|goccia:79.853:100.986:22.00|goccia:286.506:160.229:22.00|stonatore:243.936:223.598:26.00",
+   "2224|2|149.3694|99.6966|100|182|25|1||1|0|stonatore:98.664:155.896:7.00",
+   "2789|4|393.6681|138.4898|100|190|29|1||3|1|goccia:421.424:194.760:24.00|stonatore:236.893:77.534:23.00|goccia:252.271:99.683:18.00",
+   "3313|4|263.4073|49.5816|100|205|38|2||0|0",
+   "3850|6|269.7461|65.5044|100|205|38|5|spartito_bagnato|1|6|sagrestano:265.853:80.401:963.00",
+   "4355|6|386.7198|116.7371|100|205|44|13|spartito_bagnato|1|0|sagrestano:395.308:108.021:65.00",
+   "4940|11|319.4447|175.5797|100|2|48|14|spartito_bagnato,sangue_freddo,pigna|5|0|cappellano:400.778:178.008:195.00|risacca:103.710:90.804:60.00|goccia:313.775:61.068:30.00|basso:58.064:103.112:165.00|chierico:210.682:79.066:39.00",
+   "5479|11|419.8287|223.2590|100|14|51|14|spartito_bagnato,sangue_freddo,pigna|7|0|goccia:320.620:197.987:30.00|basso:274.657:242.884:165.00|corista:128.732:153.236:42.00|chierico:415.348:168.772:27.60|chierico:319.926:206.481:39.00|basso:355.441:168.189:165.00|basso:385.477:135.902:64.00",
+   "5977|11|253.7477|217.7441|100|29|59|14|spartito_bagnato,sangue_freddo,pigna|6|0|corista:212.680:211.572:16.80|risacca:243.602:248.000:23.40|mantice:121.517:72.603:105.00|annegato:187.333:163.342:66.00|sordina:143.888:97.619:30.00|sordina:174.519:105.514:30.00",
+   "6517|11|138.7870|84.4233|100|39|67|16|spartito_bagnato,sangue_freddo,pigna|0|0",
+   "7089|13|455.4755|125.0191|100|43|70|16|spartito_bagnato,sangue_freddo,pigna,catena_di_note|4|0|corista:459.000:173.550:26.00|chierico:344.338:74.280:42.00|stonatore:207.922:230.578:38.00|risacca:354.137:40.109:64.00",
+   "7639|13|324.0235|37.4141|100|57|77|16|spartito_bagnato,sangue_freddo,pigna,catena_di_note|2|1|corista:221.961:194.165:45.00|annegato:369.815:39.730:70.00",
+   "8171|13|270.6929|126.7643|100|66|82|17|spartito_bagnato,sangue_freddo,pigna,catena_di_note|3|4|corista:216.121:170.769:45.00|zampillo:233.998:169.200:128.00|cappellano:255.247:157.627:61.00"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:coro",
+   "choice:coro_kyrie/epic/1,coro_passi/common/1,coro_responsorio/common/1",
+   "room:navata:2:combat:boon",
+   "boon:percussioni",
+   "choice:perc_rullo/common/1,perc_grancassa/common/1,perc_rintocco/rare/1",
+   "room:navata:4:combat:relic",
+   "relic:spartito_bagnato",
+   "room:navata:6:miniboss:relic",
+   "relic:sangue_freddo",
+   "shop:relic=pigna@83,relic=filo_spinato@143,boon=percussioni@120,heal=@53,reroll=@30",
+   "room:navata:7:shop:none",
+   "choice:perc_timpano/common/1,perc_piatti/rare/1,perc_rullo/epic/1",
+   "room:navata:11:combat:relic",
+   "relic:catena_di_note",
+   "room:navata:13:combat:relic"
+  ],
+  "result": {
+   "seed": "MUTBORSA_PI",
+   "weapon": "diapason",
+   "character": "corifea",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 5,
+   "ticks": 8171,
+   "kills": 82,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "sagrestano"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "sordina",
+    "stonatore",
+    "goccia",
+    "chierico",
+    "annegato",
+    "basso",
+    "cappellano",
+    "risacca",
+    "corista",
+    "mantice",
+    "anguilla",
+    "zampillo"
+   ],
+   "relics": [
+    "spartito_bagnato",
+    "sangue_freddo",
+    "pigna",
+    "catena_di_note"
+   ],
+   "boons": [
+    "coro_kyrie",
+    "perc_rintocco",
+    "perc_rullo"
+   ],
+   "events": [],
+   "heat": 0,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "MUTMARCIA",
+   "character": "corifea",
+   "weapon": "diapason",
+   "arrangement": "diapason_base",
+   "heat": {},
+   "pool": [],
+   "mutator": "marcia"
+  },
+  "hashes": [
+   "578|0|263.7520|220.7167|100|3|2|0||10|1|goccia:295.725:88.931:20.00|stonatore:273.667:79.399:5.00|goccia:281.611:250.000:1.00|sordina:348.717:219.733:30.00|goccia:293.389:73.269:20.00|goccia:425.420:217.036:20.00|goccia:120.422:84.577:20.00|goccia:421.544:231.505:20.00|goccia:52.842:107.941:20.00|stonatore:134.204:221.903:24.00",
+   "1138|0|335.2633|74.4841|100|11|9|0||3|1|goccia:354.890:134.809:20.00|stonatore:364.710:114.745:5.00|goccia:359.429:141.457:20.00",
+   "1716|2|223.7346|141.2830|100|15|12|0||4|0|chierico:218.139:113.586:10.00|stonatore:402.543:97.244:26.00|chierico:398.262:235.510:29.00|goccia:123.770:94.569:22.00",
+   "2277|2|263.8143|220.3925|100|21|17|0||12|1|goccia:273.059:85.876:22.00|goccia:264.552:101.100:22.00|goccia:263.646:112.988:22.00|chierico:219.020:172.779:29.00|goccia:170.131:92.036:22.00|chierico:301.031:141.621:29.00|sordina:207.200:214.524:33.00|sordina:288.118:151.411:33.00|stonatore:181.161:179.101:26.00|sordina:274.319:198.644:14.00|goccia:399.001:131.862:22.00|sordina:276.960:154.639:14.00",
+   "2824|2|230.5550|224.2170|100|31|26|0||3|3|goccia:207.493:166.095:22.00|goccia:247.058:146.713:22.00|goccia:215.209:132.157:22.00",
+   "3402|4|251.4178|115.8871|100|34|29|0|eco_tardiva|6|0|basso:415.570:96.792:132.00|chierico:177.357:161.114:31.00|stonatore:122.152:191.520:29.00|annegato:251.081:115.543:53.00|chierico:135.873:61.430:31.00|goccia:287.116:65.648:24.00",
+   "3943|4|371.4026|222.3555|100|46|37|0|eco_tardiva|3|0|stonatore:324.141:116.374:17.00|basso:211.143:174.357:126.00|basso:305.551:206.500:126.00",
+   "4492|7|258.6111|141.2160|125|55|40|0|eco_tardiva,canone_doppio,corda_di_budello|1|12|cantoria:240.362:111.490:1201.00",
+   "4973|8|138.9864|128.4979|125|0|41|6|eco_tardiva,canone_doppio,corda_di_budello,sangue_freddo,plettro|0|0",
+   "5495|10|259.4133|93.6615|125|8|47|7|eco_tardiva,canone_doppio,corda_di_budello,sangue_freddo,plettro,respiro_corto|3|6|basso:139.759:114.399:165.00|zampillo:348.292:143.535:120.00|zampillo:375.015:121.411:82.00",
+   "6021|10|426.3342|49.9833|125|28|54|8|eco_tardiva,canone_doppio,corda_di_budello,sangue_freddo,plettro,respiro_corto|2|0|stonatore:445.534:27.000:17.00|goccia:278.980:100.510:30.00",
+   "6589|13|137.3933|53.8504|125|132|57|8|eco_tardiva,canone_doppio,corda_di_budello,sangue_freddo,plettro,respiro_corto|6|3|goccia:213.857:143.370:77.00|goccia:211.735:151.304:83.00|anguilla:79.121:113.631:39.00|basso:386.854:198.681:176.00|sordina:170.306:51.378:48.00|annegato:170.935:99.799:19.84",
+   "7102|13|170.2393|225.7730|125|145|64|9|eco_tardiva,canone_doppio,corda_di_budello,sangue_freddo,plettro,respiro_corto|4|4|goccia:34.471:197.132:51.92|goccia:20.272:154.291:83.00|cappellano:199.614:129.072:80.00|chierico:194.572:177.244:42.00",
+   "7647|13|21.0000|70.8776|125|155|68|10|eco_tardiva,canone_doppio,corda_di_budello,sangue_freddo,plettro,respiro_corto|9|0|mantice:413.895:154.316:112.00|risacca:54.505:130.773:19.92|annegato:52.289:103.140:44.92|annegato:23.036:115.641:70.00|goccia:198.940:84.298:32.00|chierico:104.390:119.081:16.92|chierico:20.999:126.439:23.00|sordina:194.466:149.752:30.00|sordina:253.387:156.165:30.00",
+   "8177|13|93.9862|68.7170|125|162|78|11|eco_tardiva,canone_doppio,corda_di_budello,sangue_freddo,plettro,respiro_corto|3|0|mantice:284.725:35.025:112.00|goccia:185.869:130.828:13.00|sordina:131.381:50.900:11.00"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:coro",
+   "choice:coro_polifonia/rare/1,coro_cantoria/rare/1,coro_responsorio/common/1",
+   "room:navata:2:combat:boon",
+   "boon:organo",
+   "choice:organo_scintilla/rare/1,organo_tensione/rare/1,organo_tutti/rare/1",
+   "room:navata:4:combat:relic",
+   "curse:eco_tardiva",
+   "relic:corda_di_budello",
+   "relic:canone_doppio",
+   "room:navata:7:miniboss:relic",
+   "relic:sangue_freddo",
+   "shop:relic=plettro@55,relic=candela@55,boon=ottoni@80,heal=@35,reroll=@20",
+   "room:navata:8:shop:none",
+   "room:navata:10:combat:notes",
+   "curse:respiro_corto",
+   "pile:50",
+   "pile:50",
+   "room:navata:13:combat:notes"
+  ],
+  "result": {
+   "seed": "MUTMARCIA",
+   "weapon": "diapason",
+   "character": "corifea",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 5,
+   "ticks": 8177,
+   "kills": 78,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "cantoria"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "stonatore",
+    "goccia",
+    "sordina",
+    "chierico",
+    "basso",
+    "annegato",
+    "zampillo",
+    "anguilla",
+    "risacca",
+    "cappellano",
+    "mantice"
+   ],
+   "relics": [
+    "eco_tardiva",
+    "canone_doppio",
+    "corda_di_budello",
+    "sangue_freddo",
+    "plettro",
+    "respiro_corto"
+   ],
+   "boons": [
+    "coro_polifonia",
+    "organo_scintilla"
+   ],
+   "events": [],
+   "heat": 0,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "MUTBIBLIOTE",
+   "character": "corifea",
+   "weapon": "diapason",
+   "arrangement": "diapason_base",
+   "heat": {},
+   "pool": [],
+   "mutator": "biblioteca"
+  },
+  "hashes": [
+   "551|0|199.0190|57.9065|100|9|8|0||4|1|stonatore:314.602:68.935:24.00|stonatore:361.927:151.535:24.00|sordina:343.553:87.364:30.00|sordina:278.881:122.441:30.00",
+   "1123|1|220.7909|213.8943|100|15|12|0||0|0",
+   "1659|1|154.7983|95.7630|100|23|22|0||7|7|goccia:121.585:39.678:22.00|goccia:73.854:39.794:22.00|stonatore:308.446:180.748:26.00|stonatore:270.081:195.337:26.00|chierico:237.355:135.642:29.00|goccia:273.610:205.300:22.00|chierico:123.593:113.073:10.00",
+   "2210|1|215.4935|97.7864|100|34|29|0|corda_di_riserva|0|0",
+   "2760|4|269.4183|151.8984|100|42|34|0|corda_di_riserva|5|2|basso:209.187:214.876:52.00|basso:224.983:109.861:132.00|stonatore:283.971:129.700:29.00|basso:262.389:91.126:132.00|stonatore:146.691:87.451:29.00",
+   "3314|7|240.0000|207.0333|100|55|39|0|corda_di_riserva|1|0|cantoria:240.000:98.967:1300.00",
+   "3792|7|210.2550|104.6057|100|55|40|9|corda_di_riserva|0|0",
+   "4373|11|363.8538|86.0695|100|2|43|9|corda_di_riserva,respirazione_circolare,sordino_rotto,pedale_inceppato|2|1|cappellano:388.153:160.002:69.00|zampillo:149.817:65.410:120.00",
+   "4914|11|231.1373|203.1059|100|13|50|9|corda_di_riserva,respirazione_circolare,sordino_rotto,pedale_inceppato|8|4|zampillo:276.020:171.691:4.00|goccia:287.279:138.881:18.00|mantice:405.967:177.345:105.00|chierico:85.893:186.848:33.00|cappellano:321.633:243.950:75.00|chierico:340.795:95.314:39.00|sordina:354.941:197.553:45.00|risacca:293.977:226.745:60.00",
+   "5437|11|396.5921|118.3698|100|26|61|9|corda_di_riserva,respirazione_circolare,sordino_rotto,pedale_inceppato|1|8|cappellano:302.527:186.880:69.00",
+   "5999|13|354.5868|102.0686|100|36|66|9|corda_di_riserva,respirazione_circolare,sordino_rotto,pedale_inceppato,pila,bottiglia,rubato|4|0|chierico:217.358:171.093:42.00|cappellano:129.803:87.058:80.00|sordina:286.127:152.486:48.00|chierico:255.306:99.497:42.00",
+   "6559|13|415.5043|192.4889|100|45|72|9|corda_di_riserva,respirazione_circolare,sordino_rotto,pedale_inceppato,pila,bottiglia,rubato|3|2|cappellano:304.794:126.259:80.00|stonatore:316.986:151.217:38.00|basso:163.901:124.355:176.00",
+   "7103|13|311.3523|93.1525|100|55|77|9|corda_di_riserva,respirazione_circolare,sordino_rotto,pedale_inceppato,pila,bottiglia,rubato|4|5|cappellano:221.535:123.059:31.59|basso:252.117:120.848:1.14|cappellano:175.886:162.616:80.00|goccia:189.213:109.618:32.00",
+   "7684|16|244.2330|143.6776|100|10|81|9|corda_di_riserva,respirazione_circolare,sordino_rotto,pedale_inceppato,pila,bottiglia,rubato,tempesta,colofonia,ancia|1|0|organaro:240.000:115.200:6082.00",
+   "8157|16|241.0295|111.8984|100|10|81|20|corda_di_riserva,respirazione_circolare,sordino_rotto,pedale_inceppato,pila,bottiglia,rubato,tempesta,colofonia,ancia|1|0|organaro:242.677:100.768:3144.27"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:legni",
+   "choice:legni_flautato/common/1,legni_canna/rare/1,legni_muschio/common/1",
+   "room:navata:1:combat:relic",
+   "relic:corda_di_riserva",
+   "room:navata:4:combat:boon",
+   "boon:archi",
+   "choice:archi_vibrato/common/1,archi_spiccato/common/1,archi_legato/common/1",
+   "room:navata:7:miniboss:relic",
+   "relic:respirazione_circolare",
+   "shop:relic=sordino_rotto@55,relic=lingua_di_fuoco@95,boon=legni@80,heal=@35,reroll=@20",
+   "room:navata:8:shop:none",
+   "room:navata:11:combat:relic",
+   "curse:pedale_inceppato",
+   "relic:pila",
+   "relic:bottiglia",
+   "room:navata:13:combat:relic",
+   "curse:rubato",
+   "relic:tempesta",
+   "relic:colofonia",
+   "shop:relic=specchio_d_acqua@95,relic=ancia@55,boon=percussioni@80,heal=@35,reroll=@20",
+   "room:navata:15:shop:none",
+   "room:navata:16:boss:none"
+  ],
+  "result": {
+   "seed": "MUTBIBLIOTE",
+   "weapon": "diapason",
+   "character": "corifea",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 6,
+   "ticks": 8157,
+   "kills": 81,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "cantoria"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "goccia",
+    "sordina",
+    "stonatore",
+    "chierico",
+    "annegato",
+    "basso",
+    "risacca",
+    "cappellano",
+    "anguilla",
+    "zampillo",
+    "mantice"
+   ],
+   "relics": [
+    "corda_di_riserva",
+    "respirazione_circolare",
+    "sordino_rotto",
+    "pedale_inceppato",
+    "pila",
+    "bottiglia",
+    "rubato",
+    "tempesta",
+    "colofonia",
+    "ancia"
+   ],
+   "boons": [
+    "legni_canna",
+    "archi_vibrato"
+   ],
+   "events": [],
+   "heat": 0,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "MUTQUARESIM",
+   "character": "corifea",
+   "weapon": "diapason",
+   "arrangement": "diapason_base",
+   "heat": {},
+   "pool": [],
+   "mutator": "quaresima"
+  },
+  "hashes": [
+   "572|0|169.7319|127.1889|150|4|4|0||9|16|stonatore:178.331:94.550:5.00|goccia:364.958:151.113:20.00|goccia:153.423:135.962:1.00|stonatore:298.129:129.535:24.00|goccia:172.510:71.370:20.00|sordina:257.418:125.351:30.00|goccia:201.026:72.268:20.00|goccia:266.143:133.849:20.00|goccia:220.399:83.741:20.00",
+   "1123|0|283.4139|65.9165|150|14|12|0||1|3|goccia:330.099:122.715:20.00",
+   "1699|2|388.5508|184.8434|150|17|15|0||5|1|goccia:264.178:72.659:22.00|stonatore:359.193:220.076:26.00|goccia:201.632:110.683:22.00|stonatore:314.203:215.050:26.00|goccia:406.518:234.646:3.00",
+   "2236|2|350.4738|108.1169|150|26|22|0||6|5|goccia:330.956:160.164:22.00|goccia:339.397:187.544:3.00|chierico:312.234:118.015:6.20|stonatore:135.153:167.865:26.00|goccia:376.271:31.255:3.00|stonatore:167.138:81.420:26.00",
+   "2803|2|270.6080|115.1657|150|34|28|0|nota_tenuta|0|0",
+   "3345|4|320.5737|148.7683|150|45|37|2|nota_tenuta|5|4|goccia:158.300:140.838:24.00|annegato:284.912:179.677:53.00|stonatore:118.735:132.954:29.00|stonatore:92.944:184.195:29.00|chierico:226.575:166.975:31.00",
+   "3898|5|240.0000|184.1667|150|55|42|2|nota_tenuta,sale_da_bagno|1|0|cantoria:240.000:104.100:1300.00",
+   "4383|5|237.1724|94.2600|150|55|42|9|nota_tenuta,sale_da_bagno|1|0|cantoria:242.696:95.433:215.20",
+   "4949|9|145.1757|199.8342|150|1|44|11|nota_tenuta,sale_da_bagno,diapason_gemello,lama_di_ottone|5|1|stonatore:346.912:88.725:36.00|zampillo:126.226:227.260:20.00|anguilla:274.827:147.710:54.00|stonatore:321.533:79.817:36.00|chierico:246.927:111.204:39.00",
+   "5506|9|231.6637|54.3629|150|8|48|11|nota_tenuta,sale_da_bagno,diapason_gemello,lama_di_ottone|7|0|stonatore:262.650:93.658:17.00|stonatore:233.550:117.361:36.00|basso:325.416:92.283:165.00|mantice:327.507:247.000:105.00|anguilla:142.081:72.562:35.00|sordina:223.341:107.963:30.00|sordina:242.601:110.256:30.00",
+   "6003|9|257.1544|238.5959|150|19|58|11|nota_tenuta,sale_da_bagno,diapason_gemello,lama_di_ottone|6|7|stonatore:190.063:118.883:17.00|basso:276.414:160.636:29.80|cappellano:169.873:122.824:75.00|risacca:290.156:177.143:23.40|stonatore:342.086:104.989:36.00|sordina:237.138:135.138:4.80",
+   "6563|13|240.0000|230.1833|150|31|64|11|nota_tenuta,sale_da_bagno,diapason_gemello,lama_di_ottone|0|0",
+   "7096|13|120.3271|249.0000|150|40|69|11|nota_tenuta,sale_da_bagno,diapason_gemello,lama_di_ottone|5|3|goccia:130.458:127.432:83.00|mantice:231.227:237.206:83.00|zampillo:192.385:245.351:109.00|sordina:169.714:199.886:30.00|sordina:155.978:236.119:30.00",
+   "7603|13|181.0738|195.0466|150|50|78|13|nota_tenuta,sale_da_bagno,diapason_gemello,lama_di_ottone|8|1|goccia:186.063:129.616:83.00|cappellano:157.936:171.688:42.00|cappellano:143.987:183.336:80.00|stonatore:352.264:81.392:38.00|sordina:345.424:147.093:48.00|goccia:67.553:200.683:32.00|chierico:353.793:225.436:42.00|risacca:117.325:45.856:64.00",
+   "8117|13|270.2726|241.3729|150|68|89|14|nota_tenuta,sale_da_bagno,diapason_gemello,lama_di_ottone|1|1|goccia:177.982:160.564:83.00"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:archi",
+   "choice:archi_spiccato/rare/1,archi_glissando/rare/1,archi_martellato/common/1",
+   "room:navata:2:combat:relic",
+   "relic:nota_tenuta",
+   "room:navata:4:combat:relic",
+   "relic:sale_da_bagno",
+   "room:navata:5:miniboss:relic",
+   "relic:diapason_gemello",
+   "shop:relic=lama_di_ottone@55,relic=pelle_di_tamburo@55,boon=legni@80,heal=@35,reroll=@20",
+   "room:navata:6:shop:none",
+   "room:navata:9:combat:boon",
+   "boon:archi",
+   "choice:archi_glissando/common/1,archi_martellato/common/1,archi_legato/common/1",
+   "room:navata:13:combat:boon"
+  ],
+  "result": {
+   "seed": "MUTQUARESIM",
+   "weapon": "diapason",
+   "character": "corifea",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 5,
+   "ticks": 8117,
+   "kills": 89,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "cantoria"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "sordina",
+    "goccia",
+    "stonatore",
+    "chierico",
+    "annegato",
+    "basso",
+    "zampillo",
+    "anguilla",
+    "mantice",
+    "corista",
+    "cappellano",
+    "risacca"
+   ],
+   "relics": [
+    "nota_tenuta",
+    "sale_da_bagno",
+    "diapason_gemello",
+    "lama_di_ottone"
+   ],
+   "boons": [
+    "archi_spiccato",
+    "archi_glissando"
+   ],
+   "events": [],
+   "heat": 0,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "MUTCLESSIDR",
+   "character": "corifea",
+   "weapon": "diapason",
+   "arrangement": "diapason_base",
+   "heat": {},
+   "pool": [],
+   "mutator": "clessidra"
+  },
+  "hashes": [
+   "564|0|207.2698|217.6557|100|6|5|0||5|3|goccia:182.474:135.626:20.00|stonatore:136.028:97.113:24.00|stonatore:371.166:148.467:24.00|stonatore:342.641:118.083:24.00|stonatore:163.173:232.626:5.00",
+   "1133|2|240.0000|200.5000|100|15|10|0||0|0",
+   "1697|2|108.8789|116.8293|100|20|15|0||11|5|goccia:186.322:59.831:22.00|stonatore:290.696:115.652:26.00|goccia:296.477:80.490:22.00|chierico:82.370:198.032:29.00|stonatore:306.761:115.219:26.00|chierico:419.907:214.715:29.00|sordina:277.965:160.497:33.00|goccia:394.765:85.866:22.00|stonatore:289.648:231.915:26.00|sordina:104.121:102.861:14.00|goccia:408.961:121.705:22.00",
+   "2249|2|141.7932|178.7952|100|27|21|1||5|6|stonatore:237.323:109.394:26.00|goccia:202.909:131.548:22.00|goccia:240.200:87.256:3.00|stonatore:189.204:117.514:7.00|goccia:238.311:95.199:3.00",
+   "2822|3|341.3029|48.7125|100|112|27|1||5|1|annegato:324.991:102.175:53.00|stonatore:404.457:186.412:29.00|annegato:167.326:56.606:53.00|annegato:225.246:152.281:53.00|sordina:171.801:54.034:36.00",
+   "3346|3|362.6658|167.8360|100|127|36|3||2|0|chierico:324.012:171.961:11.00|basso:264.322:124.797:92.00",
+   "3907|7|217.3902|92.6043|100|275|38|5|pedale_di_risonanza,fanfara_d_oro|1|3|cantoria:242.394:108.191:808.00",
+   "4446|10|240.0000|200.5000|100|45|39|9|pedale_di_risonanza,fanfara_d_oro,mano_sinistra,crine_di_cavallo,sale_da_bagno|0|0",
+   "4984|10|151.5548|71.1004|100|54|46|9|pedale_di_risonanza,fanfara_d_oro,mano_sinistra,crine_di_cavallo,sale_da_bagno|7|4|mantice:375.630:29.000:105.00|cappellano:183.621:131.549:56.00|risacca:205.933:95.193:60.00|goccia:291.700:136.841:30.00|stonatore:296.072:154.089:36.00|sordina:265.957:54.791:30.00|sordina:290.752:57.348:30.00",
+   "5508|10|354.2248|166.3271|100|68|57|11|pedale_di_risonanza,fanfara_d_oro,mano_sinistra,crine_di_cavallo,sale_da_bagno|5|0|mantice:330.567:29.321:105.00|cappellano:140.180:161.771:210.00|corista:380.323:52.485:42.00|sordina:318.382:120.303:30.00|sordina:327.277:119.205:30.00",
+   "6048|10|196.3722|186.0979|100|82|64|11|pedale_di_risonanza,fanfara_d_oro,mano_sinistra,crine_di_cavallo,sale_da_bagno|0|0",
+   "6608|13|135.1823|210.3699|100|201|70|11|pedale_di_risonanza,fanfara_d_oro,mano_sinistra,crine_di_cavallo,sale_da_bagno,pedale_inceppato|9|0|annegato:157.875:155.944:37.24|goccia:150.591:250.000:32.00|annegato:347.487:134.661:70.00|risacca:341.618:124.460:64.00|zampillo:301.176:103.932:128.00|sordina:362.074:193.335:48.00|corista:271.674:74.379:45.00|goccia:319.543:94.354:32.00|goccia:32.272:170.589:32.00",
+   "7156|13|225.4981|87.5366|100|213|78|11|pedale_di_risonanza,fanfara_d_oro,mano_sinistra,crine_di_cavallo,sale_da_bagno,pedale_inceppato|8|10|goccia:151.723:117.435:32.00|goccia:371.261:169.515:32.00|basso:274.468:180.913:176.00|stonatore:231.562:177.317:38.00|sordina:221.410:137.767:48.00|stonatore:120.110:189.267:38.00|stonatore:128.936:202.108:38.00|goccia:385.967:150.253:32.00",
+   "7718|13|238.4490|170.7393|100|224|83|11|pedale_di_risonanza,fanfara_d_oro,mano_sinistra,crine_di_cavallo,sale_da_bagno,pedale_inceppato|3|1|goccia:188.999:144.245:32.00|goccia:310.222:130.529:32.00|stonatore:205.768:133.469:22.40",
+   "8304|15|216.9920|210.1381|100|351|86|11|pedale_di_risonanza,fanfara_d_oro,mano_sinistra,crine_di_cavallo,sale_da_bagno,pedale_inceppato,diapason_d_argento,incenso|0|0"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:organo",
+   "choice:organo_registro/common/1,organo_scintilla/rare/1,organo_tutti/rare/1",
+   "room:navata:2:combat:boon",
+   "countdown",
+   "boon:organo",
+   "choice:organo_registro/epic/1,organo_risonanza/rare/1,organo_scintilla/rare/2",
+   "room:navata:3:combat:relic",
+   "countdown",
+   "relic:pedale_di_risonanza",
+   "secret",
+   "relic:fanfara_d_oro",
+   "room:navata:6:secret:relic",
+   "room:navata:7:miniboss:relic",
+   "relic:mano_sinistra",
+   "shop:relic=crine_di_cavallo@55,relic=sale_da_bagno@95,boon=archi@80,heal=@35,reroll=@20",
+   "room:navata:8:shop:none",
+   "choice:archi_pizzicato/epic/1,archi_sforzando/rare/1,archi_spiccato/rare/1",
+   "room:navata:10:combat:boon",
+   "countdown",
+   "boon:ottoni",
+   "choice:ottoni_tromba/common/1,ottoni_squillo/rare/1,ottoni_fiammata/common/1",
+   "room:navata:13:combat:relic",
+   "curse:pedale_inceppato",
+   "countdown",
+   "relic:incenso",
+   "relic:diapason_d_argento",
+   "shop:relic=chiave_di_violino@55,relic=moneta_forata@55,boon=legni@80,heal=@35,reroll=@20",
+   "room:navata:15:shop:none"
+  ],
+  "result": {
+   "seed": "MUTCLESSIDR",
+   "weapon": "diapason",
+   "character": "corifea",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 6,
+   "ticks": 8304,
+   "kills": 86,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "cantoria"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "sordina",
+    "goccia",
+    "stonatore",
+    "chierico",
+    "annegato",
+    "basso",
+    "risacca",
+    "mantice",
+    "corista",
+    "cappellano",
+    "zampillo"
+   ],
+   "relics": [
+    "pedale_di_risonanza",
+    "fanfara_d_oro",
+    "mano_sinistra",
+    "crine_di_cavallo",
+    "sale_da_bagno",
+    "pedale_inceppato",
+    "diapason_d_argento",
+    "incenso"
+   ],
+   "boons": [
+    "organo_scintilla",
+    "organo_registro",
+    "archi_pizzicato",
+    "ottoni_squillo"
+   ],
+   "events": [],
+   "heat": 0,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "MUTSCIAME",
+   "character": "corifea",
+   "weapon": "diapason",
+   "arrangement": "diapason_base",
+   "heat": {},
+   "pool": [],
+   "mutator": "sciame"
+  },
+  "hashes": [
+   "558|0|296.3554|123.7085|100|9|8|0||4|3|goccia:257.063:161.469:14.00|goccia:290.489:160.634:14.00|sordina:195.487:222.661:21.00|sordina:178.998:222.160:21.00",
+   "1108|0|195.7751|200.8704|100|21|18|1||1|1|stonatore:143.709:202.367:17.00",
+   "1675|2|83.8822|116.6710|100|28|24|1||5|7|stonatore:327.621:130.437:18.00|goccia:197.943:195.269:15.00|stonatore:123.307:54.641:18.00|goccia:127.317:62.870:15.00|goccia:279.856:70.802:15.00",
+   "2199|2|249.6193|153.7309|100|43|37|2||4|2|goccia:175.170:157.503:15.00|stonatore:168.837:106.538:18.00|stonatore:365.138:110.802:18.00|goccia:150.602:91.394:15.00",
+   "2776|4|236.5916|187.3058|100|50|42|2|spugna|9|0|sordina:186.366:95.620:25.00|annegato:166.187:178.123:37.00|stonatore:372.102:64.267:20.00|stonatore:87.971:120.763:20.00|annegato:236.574:188.073:37.00|stonatore:327.517:190.811:20.00|sordina:131.180:123.570:25.00|stonatore:376.320:151.740:20.00|chierico:291.171:146.095:22.00",
+   "3327|4|285.0779|245.7947|100|64|50|2|spugna|12|6|stonatore:339.759:88.936:20.00|stonatore:223.352:249.000:20.00|goccia:167.434:120.986:17.00|goccia:212.408:150.344:17.00|stonatore:188.720:186.600:20.00|stonatore:325.032:112.589:20.00|sordina:240.799:233.199:25.00|basso:115.080:171.648:92.00|goccia:258.899:174.824:17.00|stonatore:192.081:86.215:20.00|sordina:259.447:227.611:25.00|sordina:127.274:130.344:25.00",
+   "3862|4|260.2679|234.0890|100|81|61|3|spugna|1|1|stonatore:223.346:249.000:20.00",
+   "4398|5|235.8882|99.4024|100|83|62|7|spugna|1|0|cantoria:238.513:102.261:754.72",
+   "4916|6|269.7892|93.4643|100|3|63|13|spugna,sangue_freddo|0|0",
+   "5437|10|392.7139|152.0911|100|15|73|14|spugna,sangue_freddo,spartito_strappato|11|0|goccia:213.356:99.377:21.00|mantice:442.469:174.970:74.00|chierico:106.383:66.660:27.00|basso:285.148:202.266:115.00|stonatore:212.460:219.660:25.00|basso:152.558:138.940:115.00|cappellano:432.263:93.660:53.00|sordina:101.399:127.003:31.00|risacca:426.230:83.324:42.00|sordina:90.024:217.489:31.00|sordina:427.241:158.143:21.00",
+   "5961|10|367.9089|93.3888|100|26|80|14|spugna,sangue_freddo,spartito_strappato|12|1|goccia:317.410:143.892:21.00|basso:365.937:148.612:9.80|stonatore:308.639:145.728:25.00|basso:350.383:110.869:35.00|basso:215.865:172.424:115.00|sordina:201.552:133.251:31.00|cappellano:113.372:213.382:53.00|basso:283.672:158.495:115.00|annegato:355.737:114.962:46.00|risacca:182.110:120.906:42.00|sordina:170.952:192.865:31.00|risacca:227.519:133.813:42.00",
+   "6482|10|245.1749|193.3682|100|46|89|15|spugna,sangue_freddo,spartito_strappato|3|7|goccia:263.541:119.795:21.00|stonatore:248.417:138.571:25.00|cappellano:220.694:161.996:34.00",
+   "7040|12|167.3450|93.1809|100|154|94|15|spugna,sangue_freddo,spartito_strappato|9|19|mantice:137.975:51.850:78.00|goccia:263.698:166.579:22.00|sordina:311.710:90.472:34.00|stonatore:250.252:169.625:27.00|annegato:179.889:106.673:49.00|goccia:86.718:66.437:22.00|cappellano:69.737:89.372:56.00|cappellano:109.506:228.629:56.00|sordina:146.959:78.291:2.00",
+   "7572|12|42.1995|131.5876|100|170|103|16|spugna,sangue_freddo,spartito_strappato|11|12|goccia:146.236:131.936:22.00|cappellano:140.208:118.714:34.00|stonatore:229.081:149.636:27.00|goccia:202.971:197.331:22.00|risacca:276.292:207.473:45.00|goccia:225.181:250.000:22.00|zampillo:116.114:140.745:90.00|anguilla:241.537:227.156:40.00|sordina:144.304:167.415:34.00|risacca:94.936:164.739:45.00|sordina:258.950:148.841:34.00",
+   "8098|12|230.0589|107.2276|100|183|112|16|spugna,sangue_freddo,spartito_strappato|13|19|goccia:151.377:132.407:22.00|cappellano:121.663:136.120:34.00|stonatore:116.806:155.623:27.00|goccia:154.390:140.934:22.00|goccia:105.911:150.190:22.00|corista:304.162:87.418:31.00|goccia:306.123:35.576:22.00|goccia:315.388:138.293:22.00|goccia:328.550:148.112:22.00|zampillo:179.742:84.780:48.00|annegato:185.520:43.387:49.00|cappellano:298.614:163.549:56.00|annegato:187.277:35.228:37.60"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:legni",
+   "choice:legni_muschio/common/1,legni_linfa/rare/1,legni_radice/common/1",
+   "room:navata:2:combat:relic",
+   "relic:spugna",
+   "room:navata:4:combat:heal",
+   "heal",
+   "room:navata:5:miniboss:relic",
+   "relic:sangue_freddo",
+   "shop:relic=zampogna@95,relic=corona@150,boon=archi@80,heal=@35,reroll=@20",
+   "room:navata:6:shop:none",
+   "choice:archi_spiccato/rare/1,archi_arcata/rare/1,archi_legato/epic/1",
+   "room:navata:10:combat:notes",
+   "curse:spartito_strappato",
+   "pile:50",
+   "pile:50",
+   "room:navata:12:combat:boon"
+  ],
+  "result": {
+   "seed": "MUTSCIAME",
+   "weapon": "diapason",
+   "character": "corifea",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 5,
+   "ticks": 8098,
+   "kills": 112,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "cantoria"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "goccia",
+    "sordina",
+    "stonatore",
+    "chierico",
+    "annegato",
+    "basso",
+    "zampillo",
+    "risacca",
+    "mantice",
+    "cappellano",
+    "anguilla",
+    "corista"
+   ],
+   "relics": [
+    "spugna",
+    "sangue_freddo",
+    "spartito_strappato"
+   ],
+   "boons": [
+    "legni_linfa",
+    "archi_legato"
+   ],
+   "events": [],
+   "heat": 0,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "PG0",
+   "character": "corifea",
+   "weapon": "diapason",
+   "arrangement": "diapason_martello",
+   "heat": {
+    "corazza": 2,
+    "ferocia": 1
+   },
+   "pool": [
+    "relics_ottone",
+    "relics_biblioteca",
+    "relics_campanile",
+    "relics_rare_1",
+    "relics_rare_2",
+    "relics_leggendarie",
+    "boons_duetti",
+    "partiture_extra",
+    "power_hp_1",
+    "power_hp_2",
+    "power_hp_3",
+    "power_dmg_1",
+    "power_dmg_2",
+    "power_dmg_3",
+    "power_dash",
+    "start_notes"
+   ]
+  },
+  "hashes": [
+   "554|0|369.8712|214.8235|115|38|6|0||6|1|goccia:252.076:232.940:24.00|stonatore:191.456:199.846:29.00|goccia:204.859:216.566:24.00|sordina:283.282:134.433:36.00|goccia:239.198:197.326:24.00|sordina:332.371:168.202:36.00",
+   "1111|0|264.7526|73.3346|115|45|12|0||0|0",
+   "1670|2|385.9567|49.4202|115|52|19|1||10|13|goccia:362.150:153.124:26.00|goccia:396.791:116.613:26.00|chierico:306.318:115.098:34.00|stonatore:107.040:192.964:32.00|goccia:152.065:157.939:26.00|goccia:391.390:106.641:26.00|sordina:288.219:146.905:40.00|goccia:354.958:165.487:26.00|goccia:374.701:144.767:26.00|stonatore:173.644:153.434:32.00",
+   "2243|2|422.4104|52.0181|115|56|23|1||6|7|goccia:405.949:106.904:26.00|goccia:409.626:133.410:26.00|stonatore:248.078:147.384:32.00|goccia:350.743:144.317:26.00|goccia:372.494:154.470:26.00|stonatore:333.327:143.993:0.31",
+   "2813|2|306.8388|168.7572|115|64|29|1||0|0",
+   "3372|4|179.5110|72.2466|115|70|34|1|inchiostro_seppia|8|0|annegato:238.814:75.054:43.99|stonatore:287.314:152.575:35.00|basso:230.400:190.734:158.00|basso:75.259:226.320:158.00|goccia:344.845:118.168:29.00|annegato:174.851:71.644:63.00|sordina:355.523:138.504:43.00|chierico:59.605:153.046:37.00",
+   "3901|4|218.8266|200.4098|115|83|41|1|inchiostro_seppia|1|1|stonatore:222.879:249.000:35.00",
+   "4403|5|241.4452|117.5576|115|85|43|4|inchiostro_seppia|3|0|sagrestano:240.000:117.500:788.78|sordina:237.909:88.238:11.00|sordina:269.114:121.095:11.00",
+   "4888|6|224.4665|220.9865|115|85|52|7|inchiostro_seppia,partitura_perduta|0|0",
+   "5447|8|181.0998|167.7221|115|35|55|7|inchiostro_seppia,partitura_perduta,sordina_di_gomma|6|6|cappellano:138.159:118.240:90.00|corista:91.398:116.244:50.00|annegato:330.899:71.934:79.00|cappellano:434.690:174.609:90.00|basso:377.251:52.410:198.00|annegato:54.921:212.244:79.00",
+   "5990|8|246.7400|133.8836|115|42|58|7|inchiostro_seppia,partitura_perduta,sordina_di_gomma|8|7|annegato:152.752:88.080:58.47|cappellano:271.144:155.925:13.29|basso:193.098:83.916:109.02|corista:212.411:46.996:131.00|goccia:251.636:58.310:36.00|cappellano:357.205:175.759:90.00|cappellano:253.958:36.930:90.00|zampillo:280.057:78.799:144.00",
+   "6530|8|223.3600|27.0000|115|53|62|8|inchiostro_seppia,partitura_perduta,sordina_di_gomma|4|6|annegato:138.495:31.851:31.93|goccia:259.072:26.000:36.00|cappellano:252.129:123.228:90.00|cappellano:258.851:55.500:55.78",
+   "7102|10|223.4611|74.8794|115|115|66|8|inchiostro_seppia,partitura_perduta,sordina_di_gomma,pendolo|0|0",
+   "7638|11|316.3880|190.8845|115|122|72|8|inchiostro_seppia,partitura_perduta,sordina_di_gomma,pendolo|8|11|mantice:403.552:191.765:15.85|goccia:418.495:216.789:31.40|cappellano:346.446:248.000:33.63|cappellano:410.520:161.662:54.54|cappellano:325.025:79.039:89.40|risacca:363.387:185.631:35.54|sordina:378.138:187.168:0.14|sordina:410.588:183.231:36.00",
+   "8174|11|355.2098|213.6705|115|137|83|8|inchiostro_seppia,partitura_perduta,sordina_di_gomma,pendolo|6|0|annegato:314.809:169.348:84.00|zampillo:285.364:132.922:147.40|zampillo:270.556:180.573:147.40|annegato:350.820:110.666:84.00|annegato:410.736:119.877:63.09|sordina:387.817:155.207:30.49"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:ottoni",
+   "choice:ottoni_brace/common/1,ottoni_tempra/common/1,ottoni_fiammata/common/1",
+   "room:navata:2:combat:relic",
+   "relic:inchiostro_seppia",
+   "room:navata:4:combat:boon",
+   "boon:legni",
+   "choice:legni_linfa/common/1,legni_flautato/common/1,legni_muschio/epic/1",
+   "room:navata:5:miniboss:relic",
+   "relic:partitura_perduta",
+   "shop:relic=sordina_di_gomma@55,relic=pietra_focaia@55,boon=percussioni@80,heal=@35,reroll=@20",
+   "room:navata:6:shop:none",
+   "room:navata:8:combat:boon",
+   "boon:archi",
+   "choice:archi_legato/common/1,archi_martellato/common/1,archi_sforzando/common/1",
+   "secret",
+   "relic:pendolo",
+   "room:navata:10:secret:relic",
+   "room:navata:11:combat:boon"
+  ],
+  "result": {
+   "seed": "PG0",
+   "weapon": "diapason",
+   "character": "corifea",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 5,
+   "ticks": 8174,
+   "kills": 83,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "sagrestano"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "goccia",
+    "stonatore",
+    "sordina",
+    "chierico",
+    "annegato",
+    "basso",
+    "cappellano",
+    "zampillo",
+    "anguilla",
+    "corista",
+    "mantice",
+    "risacca"
+   ],
+   "relics": [
+    "inchiostro_seppia",
+    "partitura_perduta",
+    "sordina_di_gomma",
+    "pendolo"
+   ],
+   "boons": [
+    "ottoni_brace",
+    "legni_muschio",
+    "archi_legato"
+   ],
+   "events": [],
+   "heat": 3,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "PG1",
+   "character": "solista",
+   "weapon": "arco",
+   "arrangement": "arco_arpa",
+   "heat": {
+    "corazza": 2,
+    "ferocia": 1
+   },
+   "pool": [
+    "relics_ottone",
+    "relics_biblioteca",
+    "relics_campanile",
+    "relics_rare_1",
+    "relics_rare_2",
+    "relics_leggendarie",
+    "boons_duetti",
+    "partiture_extra",
+    "power_hp_1",
+    "power_hp_2",
+    "power_hp_3",
+    "power_dmg_1",
+    "power_dmg_2",
+    "power_dmg_3",
+    "power_dash",
+    "start_notes"
+   ]
+  },
+  "hashes": [
+   "573|0|311.0232|99.9348|115|37|9|0||2|0|goccia:197.375:159.359:24.00|stonatore:361.938:161.726:29.00",
+   "1151|2|244.0634|244.5167|115|45|16|0||6|3|stonatore:206.008:111.672:32.00|stonatore:234.703:130.165:26.00|stonatore:345.088:193.735:32.00|chierico:147.741:48.331:34.00|sordina:369.671:202.443:40.00|goccia:168.050:74.627:26.00",
+   "1730|2|97.3973|237.7321|115|51|23|0||3|3|goccia:147.953:140.306:14.00|stonatore:305.975:172.222:26.00|goccia:289.500:237.062:20.00",
+   "2303|4|242.7701|45.9857|115|66|32|0|zolfanello,respiro_corto|6|6|goccia:129.545:67.835:29.00|basso:57.223:59.152:158.00|annegato:232.899:101.211:63.00|stonatore:425.469:162.952:35.00|basso:368.015:224.725:158.00|sordina:176.286:171.516:43.00",
+   "2879|5|309.1037|197.6408|115|85|38|0|zolfanello,respiro_corto,campana_d_oro,fendente_riflesso|1|0|cantoria:248.112:117.640:1216.22",
+   "3448|5|256.3264|130.0408|115|85|39|0|zolfanello,respiro_corto,campana_d_oro,fendente_riflesso|0|0",
+   "4035|8|304.2545|195.0615|115|32|42|0|zolfanello,respiro_corto,campana_d_oro,fendente_riflesso,staccato,pila|3|6|goccia:161.997:121.804:30.00|zampillo:201.922:157.680:138.00|goccia:390.729:179.153:30.00",
+   "4609|8|390.3669|44.1921|115|35|48|0|zolfanello,respiro_corto,campana_d_oro,fendente_riflesso,staccato,pila|7|4|goccia:269.714:119.407:24.00|stonatore:353.486:172.882:37.00|anguilla:432.665:174.462:65.00|mantice:59.667:66.065:126.00|corista:292.071:115.152:50.00|cappellano:295.479:132.185:90.00|goccia:112.350:120.718:36.00",
+   "5179|8|354.0201|32.5663|115|53|58|0|zolfanello,respiro_corto,campana_d_oro,fendente_riflesso,staccato,pila|1|2|mantice:79.479:162.648:120.00",
+   "5762|8|186.4045|124.5383|115|61|63|0|zolfanello,respiro_corto,campana_d_oro,fendente_riflesso,staccato,pila|0|0",
+   "6353|13|265.2116|248.7703|115|111|65|0|zolfanello,respiro_corto,campana_d_oro,fendente_riflesso,staccato,pila,manoscritto|5|0|stonatore:154.692:154.685:129.00|stonatore:143.998:167.001:120.00|zampillo:119.274:130.780:154.00|stonatore:137.493:176.674:46.00|sordina:301.000:220.027:36.00",
+   "6921|13|253.8163|212.4698|115|118|73|0|zolfanello,respiro_corto,campana_d_oro,fendente_riflesso,staccato,pila,manoscritto|3|0|stonatore:113.887:215.405:45.62|stonatore:116.550:236.680:6.00|stonatore:341.111:130.785:46.00",
+   "7490|13|215.5248|131.8383|115|153|82|0|zolfanello,respiro_corto,campana_d_oro,fendente_riflesso,staccato,pila,manoscritto,fuga_perpetua|0|0",
+   "8057|15|368.2198|87.1058|115|3|85|0|zolfanello,respiro_corto,campana_d_oro,fendente_riflesso,staccato,pila,manoscritto,fuga_perpetua,corona|1|15|corale:264.734:99.141:5107.62",
+   "8555|15|351.9660|27.0000|115|3|88|5|zolfanello,respiro_corto,campana_d_oro,fendente_riflesso,staccato,pila,manoscritto,fuga_perpetua,corona|1|1|corale:279.683:82.517:1474.42"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:ottoni",
+   "choice:ottoni_brace/epic/1,ottoni_tromba/rare/1,ottoni_tempra/rare/1",
+   "room:navata:2:combat:relic",
+   "relic:zolfanello",
+   "room:navata:4:combat:relic",
+   "curse:respiro_corto",
+   "relic:campana_d_oro",
+   "relic:fendente_riflesso",
+   "room:navata:5:miniboss:relic",
+   "relic:staccato",
+   "shop:relic=pila@55,relic=bacchetta_del_direttore@150,boon=percussioni@80,heal=@35,reroll=@20",
+   "room:navata:6:shop:none",
+   "room:navata:8:combat:boon",
+   "boon:archi",
+   "choice:archi_martellato/common/1,archi_pizzicato/rare/1,archi_sforzando/common/1",
+   "secret",
+   "relic:manoscritto",
+   "room:navata:10:secret:relic",
+   "room:navata:13:combat:relic",
+   "relic:fuga_perpetua",
+   "shop:relic=corona@150,relic=sordina_di_gomma@55,boon=ottoni@80,heal=@35,reroll=@20",
+   "room:navata:14:shop:none",
+   "room:navata:15:boss:none"
+  ],
+  "result": {
+   "seed": "PG1",
+   "weapon": "arco",
+   "character": "solista",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 6,
+   "ticks": 8555,
+   "kills": 88,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "cantoria"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "sordina",
+    "stonatore",
+    "goccia",
+    "chierico",
+    "annegato",
+    "basso",
+    "anguilla",
+    "zampillo",
+    "mantice",
+    "corista",
+    "cappellano"
+   ],
+   "relics": [
+    "zolfanello",
+    "respiro_corto",
+    "campana_d_oro",
+    "fendente_riflesso",
+    "staccato",
+    "pila",
+    "manoscritto",
+    "fuga_perpetua",
+    "corona"
+   ],
+   "boons": [
+    "ottoni_brace",
+    "archi_pizzicato"
+   ],
+   "events": [],
+   "heat": 3,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "PG2",
+   "character": "gemella",
+   "weapon": "campane",
+   "arrangement": "campane_base",
+   "heat": {
+    "corazza": 2,
+    "ferocia": 1
+   },
+   "pool": [
+    "relics_ottone",
+    "relics_biblioteca",
+    "relics_campanile",
+    "relics_rare_1",
+    "relics_rare_2",
+    "relics_leggendarie",
+    "boons_duetti",
+    "partiture_extra",
+    "power_hp_1",
+    "power_hp_2",
+    "power_hp_3",
+    "power_dmg_1",
+    "power_dmg_2",
+    "power_dmg_3",
+    "power_dash",
+    "start_notes"
+   ]
+  },
+  "hashes": [
+   "529|0|278.7380|109.8249|85|34|9|6||3|1|stonatore:380.161:56.032:29.00|sordina:247.742:116.075:1.98|goccia:333.266:221.501:24.00",
+   "1087|1|284.9223|169.0606|85|46|15|9||5|4|sordina:160.829:150.380:34.54|sordina:296.048:122.462:34.54|stonatore:153.325:36.586:32.00|chierico:131.914:95.771:34.00|goccia:331.281:190.786:26.00",
+   "1588|1|315.8663|85.3127|85|52|26|18||3|0|goccia:304.414:173.341:2.51|sordina:219.085:79.751:40.00|sordina:200.729:81.075:40.00",
+   "2130|3|259.8288|142.4338|85|68|32|24|risonatore|3|4|stonatore:105.350:168.988:13.57|goccia:142.926:203.868:17.54|goccia:116.466:74.898:1.00",
+   "2657|3|310.0743|158.8794|85|79|40|33|risonatore|0|0",
+   "3184|5|250.8154|80.3466|85|85|43|44|risonatore|1|0|sagrestano:273.081:114.367:904.91",
+   "3692|5|319.8723|99.0566|85|85|50|61|risonatore|0|0",
+   "4260|8|182.0844|242.4515|85|30|51|65|risonatore,sinfonia,bottone_d_oro|5|0|mantice:454.319:107.827:126.00|annegato:208.774:248.000:79.00|zampillo:197.873:143.269:106.21|sordina:348.701:147.547:36.00|sordina:366.280:153.627:36.00",
+   "4785|8|412.7597|168.2692|85|38|62|80|risonatore,sinfonia,bottone_d_oro|2|6|cappellano:258.146:248.000:90.00|cappellano:344.466:118.913:90.00",
+   "5306|8|320.1223|195.8009|85|48|70|93|risonatore,sinfonia,bottone_d_oro|1|0|basso:229.010:245.000:151.54",
+   "5850|10|222.7877|58.6194|85|69|72|100|risonatore,sinfonia,bottone_d_oro|6|4|annegato:293.180:182.703:176.87|goccia:361.982:165.277:38.00|sordina:350.963:133.641:58.00|zampillo:249.149:98.089:106.33|risacca:458.000:125.552:29.35|stonatore:416.762:136.857:46.00",
+   "6353|10|429.6837|223.3845|85|78|80|109|risonatore,sinfonia,bottone_d_oro|6|2|cappellano:390.054:112.352:79.49|mantice:193.275:82.065:134.00|sordina:289.215:180.354:58.00|chierico:380.983:195.504:32.40|sordina:331.297:144.025:36.00|sordina:387.965:127.173:9.22",
+   "6861|10|301.9241|232.0321|85|97|93|122|risonatore,sinfonia,bottone_d_oro|3|4|mantice:253.914:29.000:134.00|risacca:458.000:155.398:32.00|stonatore:330.428:94.982:46.00",
+   "7431|12|184.8932|100.4194|85|7|98|126|risonatore,sinfonia,bottone_d_oro,bocchino,colofonia|0|0",
+   "7943|13|352.3959|45.1956|85|7|98|139|risonatore,sinfonia,bottone_d_oro,bocchino,colofonia|1|3|acquasantiera:294.324:54.797:5479.19"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:coro",
+   "choice:coro_polifonia/rare/1,coro_kyrie/common/1,coro_responsorio/rare/1",
+   "room:navata:1:combat:relic",
+   "relic:risonatore",
+   "room:navata:3:combat:boon",
+   "boon:ottoni",
+   "choice:ottoni_tromba/common/1,ottoni_fanfara/common/1,ottoni_fiammata/common/1",
+   "room:navata:5:miniboss:relic",
+   "relic:sinfonia",
+   "shop:relic=bottone_d_oro@55,relic=lama_di_ottone@55,boon=archi@80,heal=@35,reroll=@20",
+   "room:navata:6:shop:none",
+   "room:navata:8:combat:boon",
+   "boon:percussioni",
+   "choice:perc_rintocco/rare/1,perc_grancassa/rare/1,perc_cassa/rare/1",
+   "room:navata:10:combat:boon",
+   "boon:legni",
+   "choice:legni_corale/epic/1,legni_oboe/epic/1,legni_linfa/epic/1",
+   "shop:relic=bocchino@55,relic=colofonia@55,boon=organo@80,heal=@35,reroll=@20",
+   "room:navata:12:shop:none",
+   "room:navata:13:boss:none"
+  ],
+  "result": {
+   "seed": "PG2",
+   "weapon": "campane",
+   "character": "gemella",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 6,
+   "ticks": 7943,
+   "kills": 98,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "sagrestano"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "goccia",
+    "stonatore",
+    "sordina",
+    "chierico",
+    "annegato",
+    "basso",
+    "mantice",
+    "zampillo",
+    "corista",
+    "cappellano",
+    "risacca",
+    "anguilla"
+   ],
+   "relics": [
+    "risonatore",
+    "sinfonia",
+    "bottone_d_oro",
+    "bocchino",
+    "colofonia"
+   ],
+   "boons": [
+    "coro_polifonia",
+    "ottoni_tromba",
+    "perc_rintocco",
+    "legni_corale"
+   ],
+   "events": [],
+   "heat": 3,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "PG3",
+   "character": "organista",
+   "weapon": "metronomo",
+   "arrangement": "metronomo_pendolo",
+   "heat": {
+    "corazza": 2,
+    "ferocia": 1
+   },
+   "pool": [
+    "relics_ottone",
+    "relics_biblioteca",
+    "relics_campanile",
+    "relics_rare_1",
+    "relics_rare_2",
+    "relics_leggendarie",
+    "boons_duetti",
+    "partiture_extra",
+    "power_hp_1",
+    "power_hp_2",
+    "power_hp_3",
+    "power_dmg_1",
+    "power_dmg_2",
+    "power_dmg_3",
+    "power_dash",
+    "start_notes"
+   ]
+  },
+  "hashes": [
+   "575|0|209.1045|158.3216|115|31|4|0||9|15|stonatore:281.443:110.377:2.77|goccia:289.401:139.015:24.00|goccia:256.230:224.831:7.61|goccia:108.922:179.926:24.00|goccia:117.629:182.389:24.00|goccia:350.883:51.524:24.00|goccia:303.656:125.587:24.00|goccia:141.616:211.157:24.00|sordina:146.003:150.099:13.05",
+   "1143|0|248.7837|150.4141|115|38|13|0||0|0",
+   "1715|3|221.6198|221.5508|115|51|20|0||8|2|goccia:211.550:127.337:12.72|stonatore:113.653:203.591:26.75|stonatore:58.746:160.568:32.00|sordina:174.391:158.573:33.44|stonatore:316.388:103.574:32.00|chierico:220.246:153.221:15.97|stonatore:205.491:98.965:32.00|chierico:391.964:104.724:34.00",
+   "2287|3|107.3506|156.0233|115|59|28|0||0|0",
+   "2853|5|234.7841|215.8213|115|66|32|1|campanello|3|3|annegato:165.547:107.731:8.05|goccia:99.200:171.676:29.00|stonatore:111.193:76.969:4.62",
+   "3420|5|294.5830|248.4426|115|72|40|1|campanello|2|1|stonatore:288.985:115.679:35.00|goccia:118.933:86.041:29.00",
+   "3990|6|237.3037|202.0014|115|85|42|3|campanello|1|24|sagrestano:244.198:131.356:1111.79",
+   "4546|7|174.2301|75.2192|115|30|49|6|campanello,coda_lunga,lama_di_ottone|0|0",
+   "5120|9|286.6373|234.7539|115|35|55|6|campanello,coda_lunga,lama_di_ottone,monodia|8|0|annegato:329.160:161.503:39.66|mantice:391.132:215.288:25.69|sordina:322.644:170.300:14.66|sordina:315.101:194.953:46.13|zampillo:124.773:211.270:144.00|chierico:196.455:186.219:47.00|sordina:340.865:205.095:20.26|sordina:339.129:214.942:20.26",
+   "5683|9|251.5544|188.7030|115|46|70|6|campanello,coda_lunga,lama_di_ottone,monodia|3|7|mantice:362.894:247.000:25.69|cappellano:262.197:61.344:74.26|goccia:308.431:116.182:36.00",
+   "6270|14|238.5833|148.0167|115|111|73|6|campanello,coda_lunga,lama_di_ottone,monodia,palinsesto_vivo|1|0|sordina:143.466:73.607:58.00",
+   "6840|14|237.0135|194.4418|115|118|84|6|campanello,coda_lunga,lama_di_ottone,monodia,palinsesto_vivo|3|1|basso:291.868:175.948:171.66|goccia:294.732:132.400:38.00|stonatore:157.741:84.457:46.00",
+   "7414|14|227.5878|141.5865|115|132|93|6|campanello,coda_lunga,lama_di_ottone,monodia,palinsesto_vivo|0|0",
+   "7987|16|165.5040|46.8702|115|153|104|6|campanello,coda_lunga,lama_di_ottone,monodia,palinsesto_vivo,eco_di_pietra|6|1|goccia:287.492:114.705:41.00|mantice:102.082:157.422:143.00|annegato:56.891:148.732:90.00|goccia:290.973:107.879:41.00|goccia:97.489:81.475:41.00|corista:345.479:168.230:57.00",
+   "8553|16|349.1903|106.6345|115|167|112|6|campanello,coda_lunga,lama_di_ottone,monodia,palinsesto_vivo,eco_di_pietra|6|2|goccia:236.779:190.049:41.00|chierico:209.213:140.004:53.00|stonatore:391.286:203.500:49.00|annegato:286.586:117.949:37.55|stonatore:383.601:229.205:49.00|stonatore:252.693:237.966:49.00"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:archi",
+   "choice:archi_vibrato/common/1,archi_spiccato/rare/1,archi_pizzicato/common/1",
+   "room:navata:3:combat:relic",
+   "relic:campanello",
+   "room:navata:5:combat:boon",
+   "boon:archi",
+   "choice:archi_arcata/epic/1,archi_martellato/common/1,archi_spiccato/rare/2",
+   "room:navata:6:miniboss:relic",
+   "relic:coda_lunga",
+   "shop:relic=sinfonia@150,relic=lama_di_ottone@55,boon=archi@80,heal=@35,reroll=@20",
+   "room:navata:7:shop:none",
+   "room:navata:9:combat:boon",
+   "curse:monodia",
+   "boon:ottoni",
+   "boon:ottoni",
+   "choice:ottoni_rogo/common/1,ottoni_brace/common/1,ottoni_squillo/epic/1",
+   "choice:ottoni_fiammata/common/1,ottoni_rogo/common/1,duo_saetta/duo/1",
+   "secret",
+   "relic:palinsesto_vivo",
+   "room:navata:12:secret:relic",
+   "room:navata:14:combat:relic",
+   "relic:eco_di_pietra",
+   "room:navata:16:combat:relic"
+  ],
+  "result": {
+   "seed": "PG3",
+   "weapon": "metronomo",
+   "character": "organista",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 6,
+   "ticks": 8553,
+   "kills": 112,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "sagrestano"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "stonatore",
+    "sordina",
+    "goccia",
+    "chierico",
+    "annegato",
+    "corista",
+    "anguilla",
+    "mantice",
+    "zampillo",
+    "cappellano",
+    "risacca",
+    "basso"
+   ],
+   "relics": [
+    "campanello",
+    "coda_lunga",
+    "lama_di_ottone",
+    "monodia",
+    "palinsesto_vivo",
+    "eco_di_pietra"
+   ],
+   "boons": [
+    "organo_tensione",
+    "archi_spiccato",
+    "archi_arcata",
+    "ottoni_squillo",
+    "duo_saetta"
+   ],
+   "events": [],
+   "heat": 3,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "PG4",
+   "character": "campanaro",
+   "weapon": "diapason",
+   "arrangement": "diapason_doppio",
+   "heat": {
+    "corazza": 2,
+    "ferocia": 1
+   },
+   "pool": [
+    "relics_ottone",
+    "relics_biblioteca",
+    "relics_campanile",
+    "relics_rare_1",
+    "relics_rare_2",
+    "relics_leggendarie",
+    "boons_duetti",
+    "partiture_extra",
+    "power_hp_1",
+    "power_hp_2",
+    "power_hp_3",
+    "power_dmg_1",
+    "power_dmg_2",
+    "power_dmg_3",
+    "power_dash",
+    "start_notes"
+   ]
+  },
+  "hashes": [
+   "542|0|370.6761|181.5544|140|37|6|2||5|1|stonatore:261.364:75.180:17.00|stonatore:255.832:145.528:29.00|stonatore:196.695:129.108:29.00|goccia:327.127:110.679:24.00|goccia:349.445:205.707:24.00",
+   "1110|0|237.5865|74.0187|140|43|10|2||1|0|stonatore:213.277:27.000:7.15",
+   "1666|3|372.8871|34.4041|140|49|15|2||3|0|stonatore:218.457:81.308:18.56|stonatore:297.453:27.000:18.56|chierico:314.197:59.794:1.55",
+   "2204|3|185.8478|134.9007|140|59|23|2||3|1|goccia:149.707:127.175:16.17|stonatore:143.322:170.068:0.31|stonatore:201.914:187.445:32.00",
+   "2773|4|54.9515|224.3654|140|65|27|2|cuore_di_pietra|5|2|stonatore:369.545:118.756:18.63|annegato:135.771:211.727:63.00|basso:84.201:188.614:117.59|goccia:81.819:131.462:12.63|chierico:165.446:138.864:20.63",
+   "3290|4|179.4242|111.8603|140|74|33|4|cuore_di_pietra|6|5|stonatore:246.943:249.000:18.63|goccia:227.872:250.002:29.00|stonatore:298.500:154.026:35.00|stonatore:236.785:248.998:35.00|stonatore:92.702:51.114:35.00|annegato:193.981:139.864:6.51",
+   "3852|4|98.3064|184.6809|140|83|38|4|cuore_di_pietra|1|0|stonatore:154.274:127.772:35.00",
+   "4391|6|216.5390|177.1011|155|85|39|6|cuore_di_pietra,carta_da_musica|1|3|cantoria:239.086:112.289:974.45",
+   "4850|7|192.8800|190.5636|155|85|40|15|cuore_di_pietra,carta_da_musica,assolo|0|0",
+   "5416|9|417.1656|42.4774|155|33|43|15|cuore_di_pietra,carta_da_musica,assolo,trama|3|1|corista:448.175:27.000:0.73|stonatore:199.957:50.630:19.96|cappellano:154.951:166.441:66.96",
+   "5945|9|249.8483|95.2068|155|44|49|16|cuore_di_pietra,carta_da_musica,assolo,trama|3|5|cappellano:258.712:164.336:40.17|goccia:236.686:175.458:36.00|annegato:191.349:98.153:50.68",
+   "6451|9|139.2457|241.1105|155|54|55|16|cuore_di_pietra,carta_da_musica,assolo,trama|4|11|zampillo:198.474:193.884:41.72|zampillo:161.844:191.857:94.17|stonatore:71.770:157.121:43.00|goccia:268.045:197.083:36.00",
+   "7008|13|240.0000|148.5350|155|61|59|16|cuore_di_pietra,carta_da_musica,assolo,trama|0|0",
+   "7540|13|250.4879|102.5791|155|68|66|17|cuore_di_pietra,carta_da_musica,assolo,trama|5|8|stonatore:143.462:130.351:5.20|annegato:227.366:159.194:76.50|basso:128.807:142.595:203.50|mantice:193.215:86.655:31.80|cappellano:106.157:68.866:96.00",
+   "8073|13|210.5512|27.8196|155|77|70|17|cuore_di_pietra,carta_da_musica,assolo,trama|9|6|cappellano:165.193:32.040:9.58|anguilla:209.706:33.711:49.21|annegato:108.701:28.000:76.50|corista:300.119:96.706:46.50|goccia:245.786:105.445:30.50|chierico:136.897:63.109:42.50|chierico:187.219:27.000:30.21|risacca:213.674:45.547:77.00|sordina:125.553:79.710:50.50"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:ottoni",
+   "choice:ottoni_fanfara/common/1,ottoni_brace/common/1,ottoni_tempra/common/1",
+   "room:navata:3:combat:relic",
+   "relic:cuore_di_pietra",
+   "room:navata:4:combat:relic",
+   "relic:carta_da_musica",
+   "room:navata:6:miniboss:relic",
+   "relic:assolo",
+   "shop:relic=trama@55,relic=requiem@150,boon=archi@80,heal=@35,reroll=@20",
+   "room:navata:7:shop:none",
+   "room:navata:9:combat:boon",
+   "boon:coro",
+   "choice:coro_antifona/rare/1,coro_polifonia/rare/1,coro_responsorio/common/1",
+   "room:navata:13:combat:boon"
+  ],
+  "result": {
+   "seed": "PG4",
+   "weapon": "diapason",
+   "character": "campanaro",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 5,
+   "ticks": 8073,
+   "kills": 70,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "cantoria"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "sordina",
+    "stonatore",
+    "goccia",
+    "chierico",
+    "annegato",
+    "basso",
+    "corista",
+    "cappellano",
+    "risacca",
+    "zampillo",
+    "mantice",
+    "anguilla"
+   ],
+   "relics": [
+    "cuore_di_pietra",
+    "carta_da_musica",
+    "assolo",
+    "trama"
+   ],
+   "boons": [
+    "ottoni_fanfara",
+    "coro_antifona"
+   ],
+   "events": [],
+   "heat": 3,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "PG5",
+   "character": "muta",
+   "weapon": "arco",
+   "arrangement": "arco_base",
+   "heat": {
+    "corazza": 2,
+    "ferocia": 1
+   },
+   "pool": [
+    "relics_ottone",
+    "relics_biblioteca",
+    "relics_campanile",
+    "relics_rare_1",
+    "relics_rare_2",
+    "relics_leggendarie",
+    "boons_duetti",
+    "partiture_extra",
+    "power_hp_1",
+    "power_hp_2",
+    "power_hp_3",
+    "power_dmg_1",
+    "power_dmg_2",
+    "power_dmg_3",
+    "power_dash",
+    "start_notes"
+   ]
+  },
+  "hashes": [
+   "560|0|246.3278|119.0005|115|42|11|1||0|1",
+   "1118|2|252.1115|54.0947|115|49|22|1||2|2|stonatore:372.236:135.589:32.00|sordina:173.158:102.931:10.19",
+   "1677|5|211.5976|192.2684|115|67|29|1|fiala_d_acqua,stonatura|6|4|annegato:165.209:187.503:63.00|basso:145.432:213.720:108.32|goccia:410.631:173.781:29.00|basso:396.561:64.317:158.00|goccia:132.074:82.914:29.00|goccia:93.842:153.116:29.00",
+   "2239|6|333.5993|166.3687|115|85|35|1|fiala_d_acqua,stonatura|1|1|sagrestano:251.935:128.841:1356.40",
+   "2759|6|87.2209|178.6855|115|85|41|3|fiala_d_acqua,stonatura|1|0|sagrestano:46.582:82.964:126.22",
+   "3340|11|306.2861|140.4970|115|5|44|4|fiala_d_acqua,stonatura,manoscritto,rubato|6|3|mantice:167.825:139.189:126.00|anguilla:416.414:160.009:65.00|annegato:294.612:207.903:79.00|goccia:447.945:152.886:36.00|sordina:185.378:125.770:36.00|sordina:236.020:145.428:36.00",
+   "3874|11|386.2157|64.5208|115|14|58|4|fiala_d_acqua,stonatura,manoscritto,rubato|7|3|goccia:298.265:152.894:36.00|risacca:379.562:128.011:34.45|anguilla:352.638:121.465:2.41|sordina:299.308:52.362:54.00|corista:93.009:221.473:50.00|risacca:243.189:155.166:72.00|chierico:288.933:126.287:47.00",
+   "4442|13|276.9477|172.6422|115|36|66|4|fiala_d_acqua,stonatura,manoscritto,rubato,lente,colofonia|5|0|cappellano:340.331:160.394:96.00|risacca:172.119:65.215:77.00|stonatore:161.280:75.242:46.00|sordina:365.656:117.376:58.00|anguilla:330.767:64.755:69.00",
+   "4993|13|329.0079|216.6342|115|41|77|4|fiala_d_acqua,stonatura,manoscritto,rubato,lente,colofonia|2|0|stonatore:219.135:183.035:3.30|zampillo:187.210:205.503:154.00",
+   "5562|13|238.9544|30.9083|115|70|84|4|fiala_d_acqua,stonatura,manoscritto,rubato,lente,colofonia,eco_di_pietra|0|0",
+   "6118|16|369.3204|43.6555|115|15|84|5|fiala_d_acqua,stonatura,manoscritto,rubato,lente,colofonia,eco_di_pietra,sordina_d_ottone|1|0|organaro:283.533:90.039:4655.71",
+   "6638|16|389.0377|44.2849|115|15|84|8|fiala_d_acqua,stonatura,manoscritto,rubato,lente,colofonia,eco_di_pietra,sordina_d_ottone|1|6|organaro:290.563:83.476:2081.47",
+   "7180|16|393.7916|112.8605|115|15|85|9|fiala_d_acqua,stonatura,manoscritto,rubato,lente,colofonia,eco_di_pietra,sordina_d_ottone,ultimo_respiro|0|3",
+   "7758|0|227.6833|35.6252|115|16|91|9|fiala_d_acqua,stonatura,manoscritto,rubato,lente,colofonia,eco_di_pietra,sordina_d_ottone,ultimo_respiro|9|4|ottavino:68.597:56.604:30.00|ottavino:308.672:132.660:14.60|tromba:316.939:106.028:60.00|cornetta:359.173:71.339:47.00|ottavino:341.397:118.783:30.00|ottavino:370.529:150.111:30.00|tromba:349.489:184.312:60.00|cornetta:91.535:198.947:47.00|tromba:235.559:171.911:60.00",
+   "8307|0|240.6635|77.2216|115|22|106|9|fiala_d_acqua,stonatura,manoscritto,rubato,lente,colofonia,eco_di_pietra,sordina_d_ottone,ultimo_respiro|2|3|ottavino:348.694:134.799:30.00|ottavino:371.981:136.907:30.00"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:archi",
+   "choice:archi_arcata/common/1,archi_sforzando/common/1,archi_pizzicato/epic/1",
+   "room:navata:2:combat:relic",
+   "relic:fiala_d_acqua",
+   "room:navata:5:combat:boon",
+   "curse:stonatura",
+   "boon:coro",
+   "boon:coro",
+   "choice:coro_salmodia/epic/1,coro_polifonia/epic/1,coro_responsorio/common/1",
+   "choice:coro_salmodia/epic/2,coro_responsorio/common/1,duo_lacrimosa/duo/1",
+   "room:navata:6:miniboss:relic",
+   "relic:manoscritto",
+   "shop:relic=timpano@95,relic=sale_da_bagno@95,boon=coro@80,heal=@35,reroll=@20",
+   "room:navata:7:shop:none",
+   "choice:coro_salmodia/epic/2,coro_polifonia/common/1,duo_lacrimosa/duo/2",
+   "room:navata:11:combat:relic",
+   "curse:rubato",
+   "relic:colofonia",
+   "relic:lente",
+   "room:navata:13:combat:relic",
+   "relic:eco_di_pietra",
+   "shop:relic=coda_lunga@95,relic=sordina_d_ottone@55,boon=archi@80,heal=@35,reroll=@20",
+   "room:navata:15:shop:none",
+   "room:navata:16:boss:none",
+   "unique:ultimo_respiro",
+   "biome:canneto",
+   "room:canneto:0:start:boon"
+  ],
+  "result": {
+   "seed": "PG5",
+   "weapon": "arco",
+   "character": "muta",
+   "outcome": "dead",
+   "biomeIndex": 1,
+   "biomeIds": [
+    "navata",
+    "canneto"
+   ],
+   "roomsCleared": 7,
+   "ticks": 8307,
+   "kills": 106,
+   "loops": 0,
+   "bosses": [
+    "organaro"
+   ],
+   "minibosses": [
+    "sagrestano"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "goccia",
+    "sordina",
+    "stonatore",
+    "chierico",
+    "annegato",
+    "basso",
+    "mantice",
+    "anguilla",
+    "risacca",
+    "corista",
+    "cappellano",
+    "zampillo",
+    "ottavino",
+    "tromba",
+    "cornetta"
+   ],
+   "relics": [
+    "fiala_d_acqua",
+    "stonatura",
+    "manoscritto",
+    "rubato",
+    "lente",
+    "colofonia",
+    "eco_di_pietra",
+    "sordina_d_ottone",
+    "ultimo_respiro"
+   ],
+   "boons": [
+    "archi_pizzicato",
+    "coro_salmodia",
+    "duo_lacrimosa"
+   ],
+   "events": [],
+   "heat": 3,
+   "trueEnding": false
+  }
+ },
+ {
+  "cfg": {
+   "seed": "MAXHEAT",
+   "character": "corifea",
+   "weapon": "arco",
+   "arrangement": "arco_base",
+   "heat": {
+    "corazza": 5,
+    "ferocia": 5,
+    "fretta": 4,
+    "elite": 4,
+    "folla": 5,
+    "boss": 3,
+    "usura": 4,
+    "avarizia": 3,
+    "pelle": 3,
+    "voci": 4,
+    "digiuno": 5,
+    "cronometro": 4,
+    "silenzio": 2,
+    "fragilita": 5,
+    "proiettili": 4,
+    "telegrafi": 4
+   },
+   "pool": []
+  },
+  "hashes": [
+   "563|0|131.0397|230.3569|80|2|11|0||6|1|goccia:140.121:148.659:30.00|goccia:212.538:117.601:30.00|goccia:284.605:174.698:30.00|goccia:113.907:151.261:30.00|goccia:258.502:155.676:30.00|sordina:200.194:235.829:30.81",
+   "1142|2|259.8633|139.4518|80|19|17|0||8|1|goccia:107.276:159.319:33.00|goccia:147.281:230.997:33.00|stonatore:135.677:211.960:40.00|sordina:149.533:94.129:50.00|chierico:433.728:155.594:43.00|stonatore:96.815:97.100:40.00|goccia:410.693:56.153:33.00|chierico:165.387:68.188:43.00",
+   "1701|2|211.9807|137.0952|80|25|26|0||9|13|goccia:278.945:184.182:18.81|stonatore:309.407:178.050:11.63|goccia:119.681:44.549:33.00|stonatore:89.241:57.541:40.00|stonatore:129.575:29.695:40.00|goccia:123.221:102.893:33.00|chierico:271.201:135.360:43.00|chierico:287.178:138.586:43.00|stonatore:316.315:197.098:40.00",
+   "2272|2|298.3280|130.4129|80|36|35|0||0|2",
+   "2846|3|419.5579|101.9206|80|66|39|0|ancora,accelerando|4|1|annegato:430.044:176.598:79.00|basso:389.182:183.200:138.35|annegato:450.772:225.953:64.81|basso:365.447:208.202:183.81",
+   "3408|3|411.7007|249.0000|80|72|43|0|ancora,accelerando|10|0|annegato:433.912:191.378:30.73|annegato:440.345:131.716:64.81|basso:430.897:101.426:115.16|basso:418.731:173.305:198.00|stonatore:373.039:124.630:43.00|goccia:311.865:187.583:36.00|annegato:427.761:248.000:64.81|goccia:363.969:176.575:36.00|sordina:441.886:185.278:39.81|annegato:434.227:196.390:64.81",
+   "3975|3|437.4128|117.2276|80|79|48|0|ancora,accelerando|5|0|annegato:446.340:148.576:5.16|basso:430.398:216.007:69.70|basso:437.551:181.992:92.88|stonatore:336.325:144.436:43.00|annegato:449.543:128.928:5.16",
+   "4549|6|342.5718|142.3079|80|143|53|0|ancora,accelerando,sale_da_bagno,tempesta,indice_proibito|1|1|sagrestano:359.092:181.862:1858.28",
+   "5090|6|298.9830|189.4510|80|143|57|1|ancora,accelerando,sale_da_bagno,tempesta,indice_proibito|3|0|sagrestano:253.895:61.967:816.13|sordina:242.524:53.166:41.00|sordina:281.731:86.332:41.00",
+   "5638|6|203.5722|167.7776|80|143|62|2|ancora,accelerando,sale_da_bagno,tempesta,indice_proibito|0|0",
+   "6232|9|358.0517|51.4969|80|33|62|2|ancora,accelerando,sale_da_bagno,tempesta,indice_proibito,zampogna,sale_amaro|9|3|anguilla:320.888:205.644:81.00|zampillo:218.200:53.726:134.53|anguilla:329.337:159.045:35.53|stonatore:175.390:39.545:54.00|mantice:128.624:29.000:158.00|stonatore:356.679:231.609:54.00|chierico:316.757:102.608:13.53|sordina:268.958:72.750:45.00|sordina:303.570:104.777:45.00",
+   "6790|9|419.9282|51.5228|80|34|70|2|ancora,accelerando,sale_da_bagno,tempesta,indice_proibito,zampogna,sale_amaro|12|2|anguilla:408.773:238.753:81.00|anguilla:418.612:239.548:35.53|stonatore:323.240:192.256:54.00|mantice:168.971:29.000:158.00|stonatore:393.914:225.596:54.00|anguilla:422.424:90.342:35.53|annegato:415.251:60.034:39.35|zampillo:318.509:81.706:180.00|risacca:398.007:239.946:90.00|basso:355.273:134.487:248.00|corista:255.981:72.681:17.53|sordina:371.146:78.131:45.00",
+   "7347|9|459.0000|27.0000|80|35|75|2|ancora,accelerando,sale_da_bagno,tempesta,indice_proibito,zampogna,sale_amaro|20|4|anguilla:459.004:26.996:35.53|anguilla:454.719:97.953:21.35|stonatore:434.053:183.931:54.00|mantice:254.808:29.000:158.00|stonatore:443.757:180.707:54.00|anguilla:448.785:26.598:35.53|zampillo:444.865:55.685:36.72|risacca:454.702:134.001:90.00|basso:440.183:141.661:248.00|corista:255.727:76.064:3.35|goccia:411.916:159.221:45.00|risacca:383.553:233.463:90.00|basso:441.653:117.052:188.35|stonatore:326.086:69.203:54.00|stonatore:399.901:154.260:39.81|zampillo:304.120:51.341:180.00|chierico:459.481:39.442:59.00|goccia:422.807:162.788:45.00|sordina:399.410:30.385:45.00|sordina:452.097:34.569:45.00",
+   "7928|9|413.7708|90.3655|80|42|80|2|ancora,accelerando,sale_da_bagno,tempesta,indice_proibito,zampogna,sale_amaro|18|7|anguilla:438.434:165.385:3.35|stonatore:441.723:184.074:54.00|mantice:272.570:29.000:158.00|stonatore:448.051:163.423:54.00|anguilla:381.699:226.230:26.53|risacca:455.670:43.549:12.35|basso:441.477:61.671:248.00|goccia:460.000:160.230:45.00|risacca:438.184:49.304:90.00|basso:442.091:78.639:170.35|stonatore:416.749:188.222:54.00|stonatore:420.992:217.883:39.81|zampillo:457.000:69.345:180.00|chierico:407.647:118.320:35.81|goccia:424.646:192.539:45.00|sordina:416.471:122.313:45.00|sordina:456.097:27.000:45.00|sordina:418.829:138.989:45.00",
+   "8485|9|459.0000|27.8369|80|43|88|3|ancora,accelerando,sale_da_bagno,tempesta,indice_proibito,zampogna,sale_amaro|15|9|anguilla:441.645:224.159:3.35|stonatore:432.956:182.222:54.00|mantice:364.397:38.760:158.00|stonatore:459.392:168.392:54.00|anguilla:445.043:158.996:26.53|risacca:431.776:239.162:12.35|basso:432.178:168.207:248.00|goccia:453.609:162.975:45.00|risacca:419.858:238.957:90.00|basso:440.704:123.437:84.18|stonatore:419.171:207.285:54.00|stonatore:419.798:221.125:39.81|goccia:438.640:190.581:45.00|sordina:389.886:27.298:45.00|sordina:406.608:58.183:45.00"
+  ],
+  "offers": [
+   "room:navata:0:start:boon",
+   "boon:percussioni",
+   "choice:perc_piatti/rare/1,perc_ostinato/common/1,perc_battente/rare/1",
+   "room:navata:2:combat:relic",
+   "countdown",
+   "relic:ancora",
+   "room:navata:3:combat:relic",
+   "curse:accelerando",
+   "countdown",
+   "relic:sale_da_bagno",
+   "relic:tempesta",
+   "secret",
+   "relic:indice_proibito",
+   "room:navata:5:secret:relic",
+   "room:navata:6:miniboss:relic",
+   "relic:zampogna",
+   "shop:relic=sale_amaro@110,relic=bottiglia@110,boon=organo@160,heal=@70,reroll=@40",
+   "room:navata:7:shop:none",
+   "room:navata:9:combat:relic"
+  ],
+  "result": {
+   "seed": "MAXHEAT",
+   "weapon": "arco",
+   "character": "corifea",
+   "outcome": "dead",
+   "biomeIndex": 0,
+   "biomeIds": [
+    "navata"
+   ],
+   "roomsCleared": 4,
+   "ticks": 8485,
+   "kills": 88,
+   "loops": 0,
+   "bosses": [],
+   "minibosses": [
+    "sagrestano"
+   ],
+   "killedBy": null,
+   "enemies": [
+    "goccia",
+    "stonatore",
+    "sordina",
+    "chierico",
+    "annegato",
+    "basso",
+    "anguilla",
+    "zampillo",
+    "mantice",
+    "risacca",
+    "corista"
+   ],
+   "relics": [
+    "ancora",
+    "accelerando",
+    "sale_da_bagno",
+    "tempesta",
+    "indice_proibito",
+    "zampogna",
+    "sale_amaro"
+   ],
+   "boons": [
+    "perc_piatti"
+   ],
+   "events": [],
+   "heat": 64,
+   "trueEnding": false
+  }
+ }
+]

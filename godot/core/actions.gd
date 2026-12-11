@@ -72,7 +72,7 @@ func apply_keys(keys: Dictionary) -> void:
 		InputMap.add_action(action, STICK_DEADZONE)
 
 	for action in ACTIONS:
-		for code in keys.get(action, []):
+		for code in keys.get(action, keys.get(String(action), [])):
 			var key := key_from_code(code)
 			if key != KEY_NONE:
 				var ev := InputEventKey.new()

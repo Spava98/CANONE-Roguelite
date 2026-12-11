@@ -569,6 +569,8 @@ func _bob() -> int:
 func _draw_props_add(c: CanvasItem) -> void:
 	if w == null:
 		return
+	if w.mode == "hub":
+		_draw_portal_add(c)
 	var bob := _bob()
 	var soft := Color(1, 1, 1, 0.35)
 	var gold := Color(1, 0.81, 0.36, 0.8)
@@ -604,6 +606,11 @@ func _draw_props_add(c: CanvasItem) -> void:
 func _draw_props(c: CanvasItem) -> void:
 	if w == null:
 		return
+	if w.mode == "hub":
+		var pt: Dictionary = GameData.HUB.HUB_PORTAL
+		PixelArt.text_shadow(c, GameData.t("hud.portal"), pt.x, pt.y + 22, "#9be7ff", 1, 1)
+		if w.near_portal():
+			_prompt(c, pt.x, pt.y - 26)
 	var p := w.player
 	var bob := _bob()
 	var f = w.fountain
@@ -736,7 +743,7 @@ func _draw_entities(c: CanvasItem) -> void:
 				elif ob.has("chime"):
 					_draw_chime(c, w.chimes[ob.chime])
 				elif ob.has("npc"):
-					pass
+					_draw_npc(c, ob.npc)
 				else:
 					var s: float = ob.r / 9.0
 					var pw := roundi(24 * s)
@@ -770,6 +777,66 @@ func _draw_entities(c: CanvasItem) -> void:
 				var tex := PixelArt.sprite(hero, "#ffffff") if charged and (w.tick >> 3) % 2 == 0 else PixelArt.sprite(hero)
 				_blit(c, tex, x, y + 5, p.face, 1.3 if dash else 1.0 - bob, 0.75 if dash else 1.0 + bob)
 				_draw_weapon(c, p, x, y, _c("#ff9de0" if p.next_mult > 1 else w.weapon.color), true)
+
+
+# ─── Sagrato ───────────────────────────────────────────────────────────
+
+## Posizioni recenti della Corifea nel Sagrato: l'Eco le ripete due battute dopo.
+var _hub_trail: Array = []
+
+
+## Il Portale: un arco di luce che pulsa a tempo (strato additivo).
+func _draw_portal_add(c: CanvasItem) -> void:
+	var pt: Dictionary = GameData.HUB.HUB_PORTAL
+	var x: float = pt.x
+	var y: float = pt.y
+	var k := 0.5 + 0.5 * sin(w.tick * 0.08)
+	_glow(c, _glow40, x - 20, y - 20, Color(1, 1, 1, 0.35 + 0.25 * k))
+	var col := Color(150 / 255.0, 220 / 255.0, 1, 0.4 + 0.4 * k)
+	c.draw_polyline(_ellipse_pts(x, y, 14, 18), col, 2)
+	for i in 3:
+		var r := fmod(w.tick * 0.3 + i * 4, 12.0)
+		c.draw_polyline(_ellipse_pts(x, y, 4 + r, 6 + r * 1.2), col, 1)
+
+
+## Personaggio del Sagrato: animazione d'attesa (il Maestro dirige a tempo), nome e tasto per parlare.
+func _draw_npc(c: CanvasItem, id: String) -> void:
+	var n = null
+	for x in GameData.HUB.HUB_NPCS:
+		if x.id == id:
+			n = x
+	if n == null:
+		return
+	var face := 1 if w.player.x >= n.x else -1
+	if id == "eco":
+		_draw_eco(c, n.x, n.y)
+	else:
+		var f := int(w.tick / T.beat_ticks) if id == "maestro" else int(w.tick / 12)
+		var img := PixelArt.npc_frame(n.sprite, f)
+		if img != null:
+			_blit(c, img, n.x, n.y + 6, face, 1, 1)
+		else:
+			_blit(c, PixelArt.sprite(n.sprite), n.x, n.y + 5, face, 1, 1)
+	PixelArt.text_shadow(c, GameData.t("hud.npc." + id), n.x, n.y - 30, n.color, 1, 1)
+	if w.near_npc() == id:
+		_prompt(c, n.x, n.y - 38)
+
+
+## L'Eco: copia traslucida della Corifea che ripete i tuoi movimenti due battute dopo, con una scia.
+func _draw_eco(c: CanvasItem, x: float, y: float) -> void:
+	var p := w.player
+	_hub_trail.append([p.x, p.y, p.face])
+	var delay := int(T.beat_ticks * 2)
+	if _hub_trail.size() > delay + 12:
+		_hub_trail.pop_front()
+	var spawn: Dictionary = GameData.HUB.HUB_SPAWN
+	var tex := PixelArt.sprite("corifea", "#bfe8ff")
+	for e in [[10, 0.12], [5, 0.22], [0, 0.5 + 0.15 * sin(w.tick * 0.07)]]:
+		var i: int = _hub_trail.size() - 1 - delay - int(e[0])
+		var s: Array = _hub_trail[maxi(0, i)]
+		var ox := clampf((s[0] - spawn.x) * 0.12, -10, 10)
+		var oy := clampf((s[1] - spawn.y) * 0.08, -5, 5)
+		_blit(c, tex, x + ox, y + 5 + oy, s[2], 1, 1, Color(1, 1, 1, e[1]))
 
 
 func _draw_organ(c: CanvasItem, o: Dictionary) -> void:

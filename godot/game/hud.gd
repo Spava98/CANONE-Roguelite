@@ -17,6 +17,13 @@ var fx: Fx
 var paused := false
 var pad := false
 var partitura_key := "Q"
+var interact_key := "E"
+## Echi del profilo (HUD del Sagrato).
+var echi := 0
+## Pannelli di fine run disegnati qui (solo senza menu: l'App mostra il riepilogo).
+var end_panels := true
+## Suggerimento del tutorial a schermo ("" nessuno).
+var hint_text := ""
 
 var _c: Node2D
 var _low_hp_vignette: Texture2D
@@ -56,9 +63,9 @@ func _process(_delta: float) -> void:
 		kind = "choice"
 	elif w.phase == "event" and w.event != null:
 		kind = "event"
-	elif w.phase == "dead" and w.over_ticks > 40:
+	elif w.phase == "dead" and w.over_ticks > 40 and end_panels:
 		kind = "dead"
-	elif w.phase == "victory":
+	elif w.phase == "victory" and end_panels:
 		kind = "victory"
 	if kind != _panel:
 		_panel = kind
@@ -141,6 +148,13 @@ func _draw() -> void:
 			_draw_event()
 		"dead", "victory":
 			_draw_end()
+	if hint_text != "" and _panel == "" and not paused:
+		var lines := PixelArt.wrap(PixelArt.plain(hint_text), 300)
+		var hh := lines.size() * 10 + 6
+		var r := Rect2(VIEW_W / 2 - 160, VIEW_H - 30 - hh, 320, hh)
+		_frame(r, _col("#9be7ff"))
+		for i in lines.size():
+			PixelArt.big_text(_c, lines[i], VIEW_W / 2, r.position.y + 3 + i * 10, CREAM, 1, 1)
 	if paused:
 		_c.draw_rect(Rect2(0, 0, VIEW_W, VIEW_H), Color(INK, 0.6))
 		PixelArt.big_text(_c, GameData.t("pause.title").to_upper(), VIEW_W / 2, 120, CREAM, 2, 1)
@@ -150,6 +164,11 @@ func _draw() -> void:
 # ─── HUD (drawHud) ─────────────────────────────────────────────────────
 
 func _draw_hud() -> void:
+	if w.mode == "hub":
+		_text(GameData.t("hud.biome.sagrato"), VIEW_W - 8, 4, CREAM, 1, 2)
+		_text("%s %d" % [GameData.t("hud.echi"), echi], 8, 4, "#c4a6ff")
+		_text(GameData.t("hud.hub.pad" if pad else "hud.hub.keys", {"interact": interact_key}), VIEW_W / 2, VIEW_H - 10, "#8c95bd", 1, 1)
+		return
 	var p := w.player
 	var low_hp := p.hp > 0 and p.hp / p.max_hp <= LOW_HP
 	if low_hp:

@@ -77,3 +77,12 @@ static func sanitize(r: Dictionary) -> Dictionary:
 	out.eliteChance = minf(1, r.eliteChance)
 	out.silences = minf(3, r.silences)
 	return out
+
+
+## Regole di una run con un mutatore della settimanale (mutatorRules in src/data/mutators.ts).
+static func mutator_rules(id: Variant) -> Dictionary:
+	var r := base()
+	var m = GameData.MUTATOR_BY_ID.get(id) if id is String else null
+	if m != null:
+		r.merge(m.get("rules", {}), true)
+	return r

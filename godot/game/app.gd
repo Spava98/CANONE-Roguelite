@@ -1,0 +1,1756 @@
+class_name App
+extends Node
+## Scena principale (porting della regia di src/main.ts): profilo, menu, Sagrato, run, pausa, riepilogo.
+## Modi: splash, title (schermate del menu), setup (Leggio), heat (Contrappunto), codex, hub, talk, organ,
+## play, pause, encore (Da capo), epilogue, summary. I menu sono MenuScreen (game/ui) sopra la scena del
+## titolo o sopra il gioco fermo; il gioco è Game (game/game.gd).
+##
+## Riga di comando (dopo `--`):
+##   run diretta: seed=XXXX weapon=arco biome=0..4 boss room=shop|event|secret|elite choice[=timbro] bot
+##   schermata: screen=title|options|controls|challenges|save|setup|seedrun|heat|codex|hub|talk|organ|pause|encore|summary|epilogue
+##   demo (profilo con progressi, mai salvato), profile=user://file.json, lang=en, pad (aiuti del gamepad), npc=<id>
+##   shot=<file.png> frames=<n>: salva uno screenshot dopo n frame ed esce.
+
+const MAIN_IDS := ["continue", "sagrato", "newrun", "seedrun", "challenges", "codex", "options", "save", "controls"]
+const PAUSE_IDS := ["resume", "options", "controls", "saveexit", "abandon"]
+const CODEX_CATS := ["biomi", "nemici", "boss", "reliquie", "doni", "lore"]
+const CODEX_COLS := 12
+const PALETTES := ["normal", "protan", "deutan", "tritan"]
+const SPEEDS := [0.6, 0.7, 0.8, 0.9, 1.0]
+const AIMS := [0, 14, 28, 45, 60]
+const EPILOGUE_LINES := {"primo": 3, "vero": 4, "alto": 2}
+const HINT_SECONDS := 7.0
+const HINT_IDS := ["move", "attack", "voice", "dash", "chord", "pickup", "doors", "fiato", "shop", "event", "boss"]
+const HINT_PAD := ["move", "attack", "dash", "fiato", "shop"]
+## Righe delle matrici di colore per il daltonismo (index.html, feColorMatrix).
+const CB_MATRIX := {
+	"protan": [Vector3(1, 0, 0), Vector3(-0.255, 1.255, 0), Vector3(0.303, -0.545, 1.242)],
+	"deutan": [Vector3(1, 0, 0), Vector3(-0.438, 1.438, 0), Vector3(0.262, -0.562, 1.3)],
+	"tritan": [Vector3(1.05, -0.382, 0.332), Vector3(0, 1.234, -0.234), Vector3(0, 0, 1)],
+}
+
+var profile: Dictionary
+var args := {}
+var mode := "splash"
+var game: Game
+var title_scene: TitleScene
+var ui_layer: CanvasLayer
+var screen: MenuScreen
+var _palette: ColorRect
+## Dove stanno profilo e run salvata (i test usano file loro, da impostare prima di add_child).
+var profile_path := Profile.STORAGE_PATH
+var run_path := RunSave.STORAGE_PATH
+var _save_enabled := true
+var _frames := 0
+var _time := 0.0
+
+# Menu principale
+var menu_screen := "main"
+var menu_message := ""
+var reset_armed := false
+var capturing := ""
+var controls_msg := ""
+
+# Run
+var run_cfg: Variant = null
+var run_ranked := true
+var run_challenge: Variant = null
+var weapon_id := "diapason"
+
+# Leggio
+var setup_from := "menu"
+var typed_seed: Variant = null
+var setup_row := 1
+var setup_char := "corifea"
+var setup_arr := ""
+var heat_sel := 0
+
+# Codex, Sagrato
+var codex_from := "menu"
+var codex_cat := 0
+var codex_index := 0
+var talk_state: Variant = null
+var organ_message := ""
+
+# Pausa, fine run
+var pause_screen := "main"
+var abandon_armed := false
+var outcome := "dead"
+var last_echi := 0
+var last_unlock := ""
+var last_lore: Array = []
+var last_heat_record := false
+var last_challenge: Variant = null
+var epilogue: Array = []
+
+# Tutorial
+var hint_queue: Array = []
+var hint_until := 0.0
+var _pending_events: Array = []
+var _biome_icons := {}
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=", true, 1)
+		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	if args.has("profile"):
+		profile_path = args.profile
+	if args.has("demo"):
+		profile = _demo_profile()
+		_save_enabled = false
+	else:
+		profile = Profile.load_profile(profile_path)
+	if args.has("lang"):
+		profile.settings.lang = args.lang
+	weapon_id = profile.last.weapon if GameData.WEAPON_IDS.has(profile.last.weapon) else "diapason"
+
+	title_scene = TitleScene.new()
+	add_child(title_scene)
+	game = Game.new()
+	add_child(game)
+	ui_layer = CanvasLayer.new()
+	ui_layer.layer = 20
+	add_child(ui_layer)
+	var cb := CanvasLayer.new()
+	cb.layer = 100
+	add_child(cb)
+	_palette = ColorRect.new()
+	_palette.size = Vector2(480, 270)
+	_palette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://game/ui/palette.gdshader")
+	_palette.material = mat
+	cb.add_child(_palette)
+
+	game.ended.connect(end_run)
+	game.encore.connect(show_encore)
+	game.room_entered.connect(_save_run_now)
+	game.talk.connect(start_talk)
+	game.portal.connect(func(): open_setup("hub", null))
+	game.pause_requested.connect(_on_pause_requested)
+	game.sim_events.connect(func(evs: Array): _pending_events.append_array(evs))
+	apply_settings()
+
+	if _quick_run_requested():
+		_quick_run()
+	elif args.has("screen"):
+		_open_for_shot(args.screen)
+	else:
+		show_splash()
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	var scene := _menu_scene()
+	title_scene.visible = scene
+	game.visible = not scene
+	game.hud.visible = not scene
+	game.hud.echi = int(profile.echi)
+	var keys := key_params(true)
+	game.hud.interact_key = "Y" if game.sampler.using_pad else keys.interact
+	game.hud.partitura_key = "LB" if game.sampler.using_pad else keys.partitura
+	_update_hints()
+	_frames += 1
+	if args.has("shot") and _frames == int(args.get("frames", "240")):
+		var img := get_viewport().get_texture().get_image()
+		img.resize(img.get_width() * 3, img.get_height() * 3, Image.INTERPOLATE_NEAREST)
+		img.save_png(args.shot)
+		get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	# La run si ferma da sola quando la finestra perde il focus.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and mode == "play" and not args.has("shot"):
+		_on_pause_requested()
+
+
+func _menu_scene() -> bool:
+	return mode == "splash" or mode == "title" or ((mode == "setup" or mode == "heat") and setup_from == "menu") or (mode == "codex" and codex_from == "menu")
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if mode != "splash":
+		return
+	var go: bool = (e is InputEventKey and e.pressed and not e.echo and not KeyMap.code_of(e).begins_with("F")) \
+		or (e is InputEventMouseButton and e.pressed) or (e is InputEventJoypadButton and e.pressed)
+	if go:
+		get_viewport().set_input_as_handled()
+		show_title()
+
+
+func _save() -> void:
+	if _save_enabled:
+		Profile.save_profile(profile, profile_path)
+
+
+func _t(key: String, params := {}) -> String:
+	return PixelArt.plain(GameData.t(key, params))
+
+
+func _pad() -> bool:
+	return game.sampler.using_pad or args.has("pad")
+
+
+## Testo d'aiuto della schermata: variante del gamepad se lo si sta usando.
+func _keys(key: String) -> String:
+	return _t(key + ".pad") if _pad() and GameData._strings.it.has(key + ".pad") else _t(key)
+
+
+func _weapon_name(id: String) -> String:
+	return GameData.t(GameData.WEAPONS[id].nameKey)
+
+
+static func _clock(ticks: int) -> String:
+	return "%d:%02d" % [ticks / 3600, (ticks / 60) % 60]
+
+
+func _stats(w: World) -> String:
+	return _t("summary.stats", {"room": int(w.node.layer) + 1, "rooms": w.total_rooms, "time": _clock(w.tick), "kills": w.kills, "chords": w.chords, "notes": w.notes})
+
+
+# ─── Schermate ─────────────────────────────────────────────────────────
+
+func _open(s: MenuScreen, focus := 0) -> MenuScreen:
+	_close_screen()
+	screen = s
+	ui_layer.add_child(s)
+	if focus >= 0:
+		s.focus_index(focus)
+	return s
+
+
+func _close_screen() -> void:
+	if screen != null:
+		ui_layer.remove_child(screen)
+		screen.queue_free()
+		screen = null
+
+
+## Collega Invio/Esc della schermata a una funzione `on(id)` (Esc manda "back").
+static func _wire(s: MenuScreen, on: Callable) -> void:
+	s.picked.connect(on)
+	s.back_requested.connect(func(): on.call("back"))
+
+
+# ─── Splash e menu principale ──────────────────────────────────────────
+
+func show_splash() -> void:
+	mode = "splash"
+	game.stop()
+	var s := MenuScreen.new()
+	s.panel = Rect2()
+	s.show_desc = false
+	s.drawer = func(c: Control) -> void:
+		_draw_logo(c, 60)
+		PixelArt.big_text(c, _t("splash.tagline"), 240, 124, "#9be7ff", 1, 1)
+		if int(_time * 2) % 2 == 0:
+			PixelArt.big_text(c, _t("splash.press.pad" if _pad() else "splash.press"), 240, 196, GOLD, 1, 1)
+		PixelArt.text_shadow(c, "V" + RunSave.GAME_VERSION, 474, 262, "#5a6080", 1, 2)
+	_open(s)
+
+
+const GOLD := "#ffcf5c"
+
+
+func _draw_logo(c: Control, y: float) -> void:
+	PixelArt.big_text(c, "CANONE", 240, y, "#f1e6c0", 4, 1)
+	PixelArt.text_shadow(c, _t("title.subtitle"), 240, y + 46, "#8c95bd", 1, 1)
+
+
+func show_title() -> void:
+	mode = "title"
+	menu_screen = "main"
+	game.stop()
+	show_menu_screen()
+
+
+func _main_ids() -> Array:
+	return MAIN_IDS.filter(func(id): return id != "continue" or RunSave.read(run_path) != null)
+
+
+func _main_at(id: String) -> int:
+	return maxi(0, _main_ids().find(id))
+
+
+func _profile_line() -> String:
+	return _t("menu.profile", {"echi": profile.echi, "runs": profile.runs, "wins": profile.wins})
+
+
+func show_menu_screen(select := 0) -> void:
+	match menu_screen:
+		"main":
+			var saved = RunSave.read(run_path)
+			var labels := {
+				"continue": _t("menu.continue"), "sagrato": _t("menu.play"), "newrun": _t("menu.newrun"), "seedrun": _t("menu.seedrun"),
+				"challenges": _t("menu.challenges"), "codex": _t("codex.title"), "options": _t("menu.options"), "save": _t("menu.save"), "controls": _t("menu.controls"),
+			}
+			var items := []
+			for id in _main_ids():
+				var desc := _t("menu.%s.desc" % id)
+				if id == "continue" and saved != null:
+					desc = _t("menu.continue.desc", {
+						"biome": GameData.t("biome." + saved.info.biome), "room": int(saved.info.layer) + 1, "rooms": saved.info.rooms,
+						"char": char_name(saved.cfg.character), "weapon": _weapon_name(saved.cfg.weapon),
+					})
+				items.append({"id": id, "label": labels[id], "desc": desc, "primary": id == "continue" or id == "sagrato"})
+			var s := _menu(Rect2(130, 64, 220, 202), "", _profile_line())
+			s.message = menu_message
+			s.list(items, {"y": 78})
+			s.desc_y = 200
+			s.desc_lines = 4
+			s.drawer = func(c: Control) -> void: _draw_logo(c, 8)
+			_open(s, select)
+		"challenges":
+			var now := int(Time.get_unix_time_from_system())
+			var d := Challenges.daily(now)
+			var wk := Challenges.weekly(now)
+			var s := _menu(Rect2(60, 20, 360, 230), _t("menu.challenges"), _t("chal.info"))
+			s.list([
+				{"id": "daily", "label": _t("chal.daily", {"date": "%s/%s" % [d.id.substr(7, 2), d.id.substr(5, 2)]}), "desc": challenge_desc(d), "primary": true},
+				{"id": "weekly", "label": _t("chal.weekly", {"week": wk.id.substr(6)}), "desc": challenge_desc(wk)},
+				{"id": "back", "label": _t("menu.back")},
+			], {"y": 66})
+			s.desc_y = 128
+			s.desc_lines = 8
+			_open(s, select)
+		"controls":
+			_open(_controls_screen(), select)
+		"options":
+			_open(_options_screen(), select)
+		_:
+			var s := _menu(Rect2(100, 40, 280, 190), _t("menu.save"), _profile_line())
+			s.message = menu_message
+			s.list([
+				{"id": "export", "label": _t("save.export")},
+				{"id": "import", "label": _t("save.import")},
+				{"id": "reset", "label": _t("save.confirm" if reset_armed else "save.reset"), "color": "#ff8a8a" if reset_armed else "#f1e6c0"},
+				{"id": "back", "label": _t("menu.back")},
+			], {"y": 72})
+			s.desc_y = 150
+			_open(s, select)
+
+
+## Schermata del menu principale: pannello, titolo e info, collegata a on_menu; L lingua, M audio.
+func _menu(panel: Rect2, title: String, info := "") -> MenuScreen:
+	var s := MenuScreen.new()
+	s.panel = panel
+	s.title = title
+	s.info = info
+	s.hint = _keys("menu.hint")
+	_wire(s, on_menu)
+	s.key.connect(_menu_key)
+	return s
+
+
+func _menu_key(code: String) -> void:
+	if code == "KeyL":
+		profile.settings.lang = "en" if profile.settings.lang == "it" else "it"
+		persist_settings()
+		refresh()
+	elif code == "KeyM":
+		profile.settings.muted = not profile.settings.muted
+		persist_settings()
+		refresh()
+
+
+func on_menu(id: String) -> void:
+	var keep := screen.focused_index() if screen != null else 0
+	match menu_screen:
+		"main":
+			menu_message = ""
+			match id:
+				"continue":
+					continue_run()
+				"sagrato":
+					enter_hub()
+				"codex":
+					open_codex("menu")
+				"newrun", "seedrun":
+					open_setup("menu", "" if id == "seedrun" else null)
+				"options", "save", "controls", "challenges":
+					menu_screen = id
+					reset_armed = false
+					show_menu_screen()
+				"back":
+					show_splash()
+			return
+		"challenges":
+			if id == "daily" or id == "weekly":
+				var now := int(Time.get_unix_time_from_system())
+				var c := Challenges.daily(now) if id == "daily" else Challenges.weekly(now)
+				launch(c.cfg, true, c)
+				return
+			_back_to_main("challenges")
+			return
+		"controls":
+			if on_controls(id):
+				show_menu_screen(keep)
+			else:
+				_back_to_main("controls")
+			return
+		"options":
+			if id == "back":
+				_back_to_main("options")
+				return
+			adjust_option(id, 0)
+		_:
+			match id:
+				"back":
+					menu_message = ""
+					reset_armed = false
+					_back_to_main("save")
+					return
+				"export":
+					DisplayServer.clipboard_set(Profile.export_profile(profile))
+					menu_message = _t("save.exported")
+				"import":
+					var p = Profile.import_profile(DisplayServer.clipboard_get())
+					if p == null:
+						menu_message = _t("save.importFail")
+					else:
+						profile = p
+						persist_settings()
+						menu_message = _t("save.imported")
+				"reset":
+					if reset_armed:
+						profile = Profile.new_profile(int(Time.get_unix_time_from_system() * 1000))
+						persist_settings()
+						reset_armed = false
+						menu_message = _t("save.resetDone")
+					else:
+						reset_armed = true
+						menu_message = ""
+	show_menu_screen(keep)
+
+
+func _back_to_main(from: String) -> void:
+	menu_screen = "main"
+	show_menu_screen(_main_at(from))
+
+
+# ─── Opzioni e Comandi (dal menu e dalla pausa) ────────────────────────
+
+static func _pct(v: float) -> String:
+	return "%d%%" % roundi(v * 100)
+
+
+func option_items() -> Array:
+	var s: Dictionary = profile.settings
+	var onoff := func(v: bool) -> String: return _t("options.on" if v else "options.off")
+	return [
+		{"id": "lang", "label": "%s: %s" % [_t("options.lang"), _t("options.lang." + s.lang)], "adjustable": true},
+		{"id": "volume", "label": "%s: %s" % [_t("options.volume"), _pct(s.volume)], "meter": float(s.volume), "adjustable": true},
+		{"id": "music", "label": "%s: %s" % [_t("options.music"), _pct(s.music)], "meter": float(s.music), "adjustable": true},
+		{"id": "sfx", "label": "%s: %s" % [_t("options.sfx"), _pct(s.sfx)], "meter": float(s.sfx), "adjustable": true},
+		{"id": "muted", "label": "%s: %s" % [_t("options.audio"), onoff.call(not s.muted)], "adjustable": true},
+		{"id": "shake", "label": "%s: %s" % [_t("options.shake"), _pct(s.shake)], "desc": _t("options.shake.desc"), "meter": float(s.shake), "adjustable": true},
+		{"id": "flash", "label": "%s: %s" % [_t("options.flash"), _pct(s.flash)], "desc": _t("options.flash.desc"), "meter": float(s.flash), "adjustable": true},
+		{"id": "palette", "label": "%s: %s" % [_t("options.palette"), _t("options.palette." + s.palette)], "desc": _t("options.palette.desc"), "adjustable": true},
+		{"id": "speed", "label": "%s: %s" % [_t("options.speed"), _pct(s.speed)], "desc": _t("options.speed.desc"), "adjustable": true},
+		{"id": "bold", "label": "%s: %s" % [_t("options.bold"), onoff.call(s.bold)], "desc": _t("options.bold.desc"), "adjustable": true},
+		{"id": "aim", "label": "%s: %d°" % [_t("options.aim"), int(s.aim)], "desc": _t("options.aim.desc"), "adjustable": true},
+		{"id": "hints", "label": "%s: %s" % [_t("options.hints"), onoff.call(s.hints)], "desc": _t("options.hints.desc"), "adjustable": true},
+		{"id": "back", "label": _t("menu.back")},
+	]
+
+
+## Opzioni e Comandi servono sia al menu sia alla pausa: le voci vanno a on_menu o a on_pause.
+func _route(id: String) -> void:
+	if mode == "pause":
+		on_pause(id)
+	else:
+		on_menu(id)
+
+
+func _options_screen() -> MenuScreen:
+	var s := MenuScreen.new()
+	s.panel = Rect2(70, 8, 340, 254)
+	s.title = _t("menu.options")
+	s.hint = _keys("options.hint")
+	s.list(option_items(), {"y": 24, "row": 13})
+	s.desc_y = 204
+	s.desc_lines = 4
+	_wire(s, _route)
+	s.adjusted.connect(func(id: String, dir: int) -> void:
+		adjust_option(id, dir)
+		refresh())
+	return s
+
+
+static func _cycle(list: Array, cur: Variant, dir: int) -> Variant:
+	var i := 0
+	for k in list.size():
+		if str(list[k]) == str(cur) or (typeof(cur) in [TYPE_INT, TYPE_FLOAT] and typeof(list[k]) in [TYPE_INT, TYPE_FLOAT] and is_equal_approx(float(list[k]), float(cur))):
+			i = k
+	return list[(i + (1 if dir == 0 else dir) + list.size()) % list.size()]
+
+
+## Cambia un'opzione: `dir` +1/−1 con le frecce, 0 per Invio (avanza).
+func adjust_option(id: String, dir: int) -> void:
+	var s: Dictionary = profile.settings
+	var step := 1 if dir == 0 else dir
+	var num := func(v: float, by: float) -> float:
+		var n := v + by * step
+		# Invio sul massimo riparte da zero, come nella versione browser.
+		if dir == 0 and n > 1.001:
+			n = 0
+		return roundf(clampf(n, 0, 1) * 100) / 100.0
+	match id:
+		"lang":
+			s.lang = "en" if s.lang == "it" else "it"
+		"volume":
+			s.volume = num.call(float(s.volume), 0.1)
+		"music":
+			s.music = num.call(float(s.music), 0.1)
+		"sfx":
+			s.sfx = num.call(float(s.sfx), 0.1)
+		"muted":
+			s.muted = not s.muted
+		"shake":
+			s.shake = num.call(float(s.shake), 0.25)
+		"flash":
+			s.flash = num.call(float(s.flash), 0.25)
+		"palette":
+			s.palette = _cycle(PALETTES, s.palette, dir)
+		"speed":
+			s.speed = _cycle(SPEEDS, s.speed, dir)
+		"bold":
+			s.bold = not s.bold
+		"aim":
+			s.aim = _cycle(AIMS, s.aim, dir)
+		"hints":
+			s.hints = not s.hints
+			# Riaccenderli significa rivederli tutti dalla prossima run.
+			if s.hints:
+				profile.tutorial = []
+			else:
+				_clear_hints()
+	persist_settings()
+
+
+func persist_settings() -> void:
+	_save()
+	apply_settings()
+
+
+## Applica le impostazioni del profilo: lingua, tasti, audio e accessibilità.
+func apply_settings() -> void:
+	var s: Dictionary = profile.settings
+	GameData.lang = s.lang
+	var actions := get_node_or_null("/root/Actions")
+	if actions != null:
+		actions.apply_keys(s.keys)
+	var master := AudioServer.get_bus_index("Master")
+	AudioServer.set_bus_volume_db(master, linear_to_db(maxf(0.0001, float(s.volume))))
+	AudioServer.set_bus_mute(master, bool(s.muted))
+	T.shake_scale = float(s.shake)
+	T.flash_scale = float(s.flash)
+	T.aim_assist_deg = float(s.aim)
+	game.view.bold_telegraphs = bool(s.bold)
+	game.speed = float(s.speed)
+	var m = CB_MATRIX.get(s.palette)
+	_palette.visible = m != null
+	if m != null:
+		var mat: ShaderMaterial = _palette.material
+		mat.set_shader_parameter("r_row", m[0])
+		mat.set_shader_parameter("g_row", m[1])
+		mat.set_shader_parameter("b_row", m[2])
+
+
+## Nome di un tasto per i testi: `plain` per il font dell'HUD.
+func key_label(code: Variant, plain := false) -> String:
+	if code == null or code == "":
+		return "—"
+	return KeyMap.key_name(code, plain, _t("key.space.plain" if plain else "key.space"))
+
+
+## Nomi dei tasti principali delle azioni, per i suggerimenti e l'HUD.
+func key_params(plain := false) -> Dictionary:
+	var k: Dictionary = profile.settings.keys
+	var out := {}
+	for a in KeyMap.ACTIONS:
+		out[a] = key_label(k[a][0] if not k[a].is_empty() else null, plain)
+	var dirs := [k.up, k.left, k.down, k.right].map(func(l): return key_label(l[0] if not l.is_empty() else null, plain))
+	out.move = "".join(dirs) if dirs.all(func(d): return d.length() == 1) else "/".join(dirs)
+	return out
+
+
+func _controls_screen() -> MenuScreen:
+	var k: Dictionary = profile.settings.keys
+	var items := []
+	for a in KeyMap.ACTIONS:
+		var names: Array = k[a].map(func(c): return key_label(c))
+		items.append({"id": "key:" + a, "label": "%s: %s" % [_t("act." + a), " / ".join(names) if not names.is_empty() else _t("controls.none")], "desc": _t("controls.row.desc")})
+	items.append({"id": "keysreset", "label": _t("controls.reset")})
+	items.append({"id": "back", "label": _t("menu.back")})
+	var missing := KeyMap.unbound_actions(k)
+	var s := MenuScreen.new()
+	s.panel = Rect2(70, 6, 340, 258)
+	s.title = _t("menu.controls")
+	s.hint = _keys("controls.hint")
+	s.list(items, {"y": 22, "row": 13})
+	s.desc_y = 190
+	s.desc_lines = 3
+	if capturing != "":
+		s.message = _t("controls.press", {"action": _t("act." + capturing)})
+		s.capture = true
+	elif controls_msg != "":
+		s.message = controls_msg
+	elif not missing.is_empty():
+		s.message = _t("controls.missing", {"list": ", ".join(missing.map(func(a): return _t("act." + a)))})
+		s.message_color = "#ff8a8a"
+	s.drawer = func(c: Control) -> void:
+		var y := 224
+		for line in PixelArt.wrap(_t("controls.mouse"), 320) + PixelArt.wrap(_t("title.pad"), 320):
+			PixelArt.text_shadow(c, line, 240, y, "#8c95bd", 1, 1)
+			y += 7
+	_wire(s, _route)
+	s.key.connect(func(code: String) -> void:
+		if capturing != "":
+			capture_key(code)
+		elif code == "Backspace" or code == "Delete":
+			_clear_selected_secondary())
+	return s
+
+
+## Voce dei Comandi scelta (true se gestita: tutto tranne Indietro).
+func on_controls(id: String) -> bool:
+	if id.begins_with("key:"):
+		capturing = id.substr(4)
+		controls_msg = ""
+		return true
+	if id == "keysreset":
+		profile.settings["keys"] = KeyMap.clone_keys(KeyMap.DEFAULT_KEYS)
+		persist_settings()
+		capturing = ""
+		controls_msg = _t("controls.resetDone")
+		return true
+	capturing = ""
+	controls_msg = ""
+	return false
+
+
+func capture_key(code: String) -> void:
+	var a := capturing
+	capturing = ""
+	if code == "Escape" or code == "":
+		pass
+	elif KeyMap.reserved_key(code):
+		controls_msg = _t("controls.reserved", {"key": key_label(code)})
+	else:
+		var prev := KeyMap.action_of(profile.settings.keys, code)
+		profile.settings["keys"] = KeyMap.bind_key(profile.settings.keys, a, code)
+		persist_settings()
+		controls_msg = _t("controls.moved", {"key": key_label(code), "from": _t("act." + prev), "to": _t("act." + a)}) if prev != "" and prev != a else ""
+	# Il tasto che chiude la cattura non deve anche scegliere la voce: si ridisegna al frame dopo.
+	refresh.call_deferred()
+
+
+func _clear_selected_secondary() -> void:
+	var id := screen.focused_id()
+	if not id.begins_with("key:"):
+		return
+	profile.settings["keys"] = KeyMap.clear_secondary(profile.settings.keys, id.substr(4))
+	persist_settings()
+	controls_msg = ""
+	refresh()
+
+
+## Ridisegna la schermata aperta, tenendo la voce col focus (cambio di lingua, valori nuovi).
+func refresh() -> void:
+	var keep := screen.focused_index() if screen != null else 0
+	match mode:
+		"title":
+			show_menu_screen(keep)
+		"pause":
+			show_pause(keep)
+		"setup":
+			show_setup()
+		"heat":
+			show_heat()
+		"codex":
+			show_codex()
+		"organ":
+			show_organ(keep)
+		"encore":
+			show_encore(keep)
+		"summary":
+			show_summary()
+		"talk":
+			show_talk_line()
+		"splash":
+			show_splash()
+
+
+# ─── Leggio (personaggio, Strumento, Arrangiamento, Contrappunto) ──────
+
+func char_unlocked(id: String) -> bool:
+	var c = GameData.CHARACTER_BY_ID.get(id)
+	return c != null and (c.get("unlock") == null or profile.unlocks.has(c.unlock))
+
+
+func arr_unlocked(id: String) -> bool:
+	var a = GameData.ARRANGEMENT_BY_ID.get(id)
+	return a != null and (a.get("unlock") == null or profile.unlocks.has(a.unlock))
+
+
+func char_name(id: String) -> String:
+	return _t("char.corifea.name" if id == "corifea" else "unlock.char_%s.name" % id)
+
+
+func char_desc(id: String) -> String:
+	return _t("char.corifea.desc" if id == "corifea" else "unlock.char_%s.desc" % id)
+
+
+func arr_name(id: String) -> String:
+	return _t("unlock.arr_%s.name" % id) if GameData.ARRANGEMENT_BY_ID[id].get("unlock") != null else _t("arr.base.name")
+
+
+func arr_desc(id: String) -> String:
+	var a: Dictionary = GameData.ARRANGEMENT_BY_ID[id]
+	return _t("unlock.arr_%s.desc" % id) if a.get("unlock") != null else _t(GameData.WEAPONS[a.weapon].descKey)
+
+
+func heat_open() -> bool:
+	return profile.wins > 0
+
+
+func lock_note(unlock: Variant) -> String:
+	var u = GameData.UNLOCK_BY_ID.get(unlock) if unlock is String else null
+	if u == null:
+		return ""
+	var note := _t("setup.lockedCost", {"n": int(u.cost)})
+	for r in u.get("requires", []):
+		if not profile.unlocks.has(r):
+			return note + " · " + _t("setup.lockedAfter", {"name": _t("unlock.%s.name" % r)})
+	return note
+
+
+func open_setup(from: String, seed_text: Variant) -> void:
+	setup_from = from
+	typed_seed = seed_text
+	mode = "setup"
+	game.paused = true
+	setup_row = 1
+	setup_char = profile.last.character if char_unlocked(profile.last.character) else "corifea"
+	_reset_arrangement()
+	show_setup()
+
+
+func _reset_arrangement() -> void:
+	var arr = GameData.ARRANGEMENT_BY_ID.get(profile.last.arrangement)
+	setup_arr = arr.id if arr != null and arr.weapon == weapon_id and arr_unlocked(arr.id) else "%s_base" % weapon_id
+
+
+## Il Leggio: righe di carte (personaggio, Strumento, Arrangiamento, Contrappunto) e Inizia. Spostare il
+## focus su una carta la sceglie, come le frecce nella versione browser; Invio parte, Esc torna indietro.
+## Con un seed da scrivere, i tasti di movimento scrivono lettere: si naviga con frecce, d-pad o mouse.
+func show_setup() -> void:
+	var s := MenuScreen.new()
+	s.panel = Rect2(16, 6, 448, 258)
+	s.title = _t("menu.seedrun") if typed_seed != null else _t("menu.newrun")
+	s.hint = _keys("setup.hint")
+	s.nav_keys = typed_seed == null
+	s.desc_y = 214
+	s.desc_lines = 3
+	var code = RunCode.decode(typed_seed) if typed_seed is String and typed_seed != "" else null
+	var y := 30
+	if typed_seed != null:
+		y = 42
+	var labels := [_t("setup.character"), _t("setup.weapon"), _t("setup.arrangement"), ""]
+	var row_y := [y, y + 60, y + 88, y + 116]
+	s.drawer = func(c: Control) -> void:
+		if typed_seed != null:
+			var cursor := "_" if int(_time * 2) % 2 == 0 else " "
+			PixelArt.big_text(c, "SEED: %s%s" % [typed_seed, cursor], 240, 22, "#9be7ff", 1, 1)
+		if code == null:
+			for r in [1, 2]:
+				PixelArt.text_shadow(c, labels[r], 24, row_y[r] + 6, "#8c95bd" if setup_row != r else GOLD)
+	if code != null:
+		var ranked := RunCode.is_ranked(code, profile.unlocks, heat_open())
+		var b := s.add(MenuScreen.button({"id": "start", "label": _t("menu.newrun"), "primary": true}), Rect2(170, 120, 140, 16))
+		b.align = 1
+		b.desc = _t("code.valid", {"char": char_name(code.character), "weapon": _weapon_name(code.weapon), "arr": arr_name(code.arrangement), "heat": Rules.heat_level(code.heat)}) \
+			+ ("" if ranked else " " + _t("code.unranked"))
+		s.desc_y = 150
+		s.desc_lines = 6
+		s.desc_color = GOLD
+	else:
+		_setup_row(s, 0, row_y[0], GameData.CHARACTERS.map(func(c): return {
+			"id": c.id, "label": char_name(c.id), "color": c.get("tint", "#f1e6c0") if c.get("tint") != null else "#f1e6c0", "locked": not char_unlocked(c.id),
+			"icon": PixelArt.sprite("corifea" if c.id == "corifea" else "char_" + c.id), "desc": char_desc(c.id) if char_unlocked(c.id) else lock_note(c.get("unlock")),
+			"selected": c.id == setup_char, "card": true,
+		}), 70, 52)
+		_setup_row(s, 1, row_y[1], GameData.WEAPON_IDS.map(func(id): return {
+			"id": id, "label": _weapon_name(id), "color": GameData.WEAPONS[id].color, "desc": _t(GameData.WEAPONS[id].descKey), "selected": id == weapon_id,
+		}), 96, 18)
+		var wcol: String = GameData.WEAPONS[weapon_id].color
+		_setup_row(s, 2, row_y[2], GameData.ARRANGEMENTS.filter(func(a): return a.weapon == weapon_id).map(func(a): return {
+			"id": a.id, "label": arr_name(a.id), "color": wcol, "locked": not arr_unlocked(a.id), "desc": arr_desc(a.id) if arr_unlocked(a.id) else lock_note(a.get("unlock")),
+			"selected": a.id == setup_arr,
+		}), 130, 18)
+		var lvl := Rules.heat_level(profile.heat)
+		var best = profile.heatBest.get(weapon_id)
+		var heat_desc := _t("setup.heat.locked") if not heat_open() else _t("setup.heat.desc", {
+			"n": lvl, "max": int(GameData.CONTRAPPUNTO.HEAT_MAX), "bonus": roundi(lvl * GameData.CONTRAPPUNTO.HEAT_ECHI_PER_LEVEL * 100), "best": _t("setup.heat.nobest") if best == null else best,
+		})
+		_setup_row(s, 3, row_y[3], [{
+			"id": "heat", "label": "%s · %s" % [_t("setup.heat"), _t("setup.heat.card", {"n": lvl if heat_open() else 0})], "color": "#ff8a3d", "locked": not heat_open(), "desc": heat_desc,
+		}], 200, 18)
+		var start := s.add(MenuScreen.button({"id": "start", "label": _t("menu.newrun"), "primary": true}), Rect2(170, row_y[3] + 28, 140, 16))
+		start.align = 1
+		start.desc = "%s · %s · %s" % [char_name(setup_char), _weapon_name(weapon_id), arr_name(setup_arr)]
+	s.picked.connect(_on_setup_pick)
+	s.back_requested.connect(back_from_setup)
+	s.focus_moved.connect(_on_setup_focus)
+	s.key.connect(_setup_key)
+	var target: String = "start" if code != null else [setup_char, weapon_id, setup_arr, "heat", "start"][clampi(setup_row, 0, 4)]
+	_open(s, -1)
+	s.focus_id(target)
+
+
+func _setup_row(s: MenuScreen, row: int, y: int, cards: Array, w: int, h: int) -> void:
+	var gap := 4
+	var total := cards.size() * w + (cards.size() - 1) * gap
+	var x := 240 - total / 2
+	for c in cards:
+		var b := MenuScreen.button(c)
+		b.set_meta("row", row)
+		if not b.card:
+			b.align = 1
+		s.add(b, Rect2(x, y, w, h))
+		x += w + gap
+
+
+func _on_setup_focus(id: String) -> void:
+	var b := screen.focused()
+	if b == null:
+		return
+	setup_row = b.get_meta("row") if b.has_meta("row") else 4
+	if not b.has_meta("row") or b.locked or b.selected:
+		return
+	# Spostarsi su una carta la sceglie.
+	match setup_row:
+		0:
+			setup_char = id
+		1:
+			weapon_id = id
+			_reset_arrangement()
+			show_setup.call_deferred()
+			return
+		2:
+			setup_arr = id
+		_:
+			return
+	for other in screen.buttons():
+		if other.has_meta("row") and other.get_meta("row") == setup_row:
+			other.selected = other.id == id
+			other.queue_redraw()
+
+
+func _on_setup_pick(id: String) -> void:
+	var b := screen.focused()
+	if id == "heat":
+		open_heat()
+	elif b != null and b.locked:
+		return
+	else:
+		start_run(typed_seed if typed_seed is String else "", weapon_id)
+
+
+func _setup_key(code: String) -> void:
+	if typed_seed == null:
+		# 1–9: la carta n della riga attiva.
+		if code.begins_with("Digit"):
+			var n := int(code.substr(5)) - 1
+			var row := screen.buttons().filter(func(b): return b.has_meta("row") and b.get_meta("row") == setup_row)
+			if n >= 0 and n < row.size():
+				row[n].grab_focus()
+		return
+	var s: String = typed_seed
+	if code == "Backspace":
+		s = s.substr(0, s.length() - 1)
+	elif code.begins_with("Key") and code.length() == 4:
+		if code == "KeyV" and Input.is_key_pressed(KEY_CTRL):
+			s = RegEx.create_from_string("[^A-Z0-9-]").sub(DisplayServer.clipboard_get().to_upper(), "", true)
+		else:
+			s += code.substr(3)
+	elif code.begins_with("Digit"):
+		s += code.substr(5)
+	elif code.begins_with("Numpad") and code.length() == 7:
+		s += code.substr(6)
+	elif code == "Minus" or code == "NumpadSubtract":
+		s += "-"
+	else:
+		return
+	typed_seed = s.substr(0, 48)
+	show_setup()
+
+
+func back_from_setup() -> void:
+	if setup_from == "hub":
+		_back_to_hub()
+		return
+	mode = "title"
+	_back_to_main("newrun" if typed_seed == null else "seedrun")
+
+
+func open_heat() -> void:
+	if not heat_open():
+		return
+	mode = "heat"
+	show_heat()
+
+
+static func heat_show(m: Dictionary, r: int) -> String:
+	if m.id == "cronometro":
+		return str([0, 120, 90, 60, 45][r])
+	if m.id == "silenzio":
+		return str(r)
+	return "%d%%" % roundi(absf(float(m.per.values()[0])) * r * 100)
+
+
+## Il Contrappunto: 16 modificatori in due colonne; sinistra/destra cambiano il grado, Invio/clic lo fa
+## girare, Q/E cambiano colonna, R azzera.
+func show_heat() -> void:
+	var lvl := Rules.heat_level(profile.heat)
+	var best = profile.heatBest.get(weapon_id)
+	var mods: Array = GameData.CONTRAPPUNTO.HEAT_MODS
+	var s := MenuScreen.new()
+	s.panel = Rect2(16, 6, 448, 258)
+	s.title = _t("heat.title", {"n": lvl, "max": int(GameData.CONTRAPPUNTO.HEAT_MAX)})
+	s.title_color = "#ff8a3d"
+	s.info = _t("heat.info", {"bonus": roundi(lvl * GameData.CONTRAPPUNTO.HEAT_ECHI_PER_LEVEL * 100), "weapon": _weapon_name(weapon_id), "best": _t("setup.heat.nobest") if best == null else best})
+	s.hint = _keys("heat.hint")
+	s.desc_y = 206
+	s.desc_lines = 4
+	for i in mods.size():
+		var m: Dictionary = mods[i]
+		var rank := int(profile.heat.get(m.id, 0))
+		var b := MenuScreen.button({"id": m.id, "label": "%s  %d/%d" % [_t("heat.%s.name" % m.id), rank, m.ranks], "color": m.color, "adjustable": true, "meter": float(rank) / m.ranks})
+		b.desc = "%s · %s · %s" % [_t("heat.%s.name" % m.id), _t("heat.rank", {"r": rank, "max": int(m.ranks)}), _t("heat.%s.desc" % m.id, {"n": heat_show(m, maxi(1, rank))})]
+		s.add(b, Rect2(28 + (i / 8) * 216, 36 + (i % 8) * 20, 208, 18))
+	s.adjusted.connect(func(id: String, dir: int): change_heat(id, dir, false))
+	s.picked.connect(func(id: String): change_heat(id, 1, true))
+	s.back_requested.connect(close_heat)
+	s.key.connect(func(code: String) -> void:
+		if code == "KeyR":
+			profile.heat = {}
+			_save()
+			show_heat()
+		elif code in ["KeyQ", "KeyE", "Tab", "Pad9", "Pad10"]:
+			heat_sel = (screen.focused_index() + 8) % mods.size()
+			screen.focus_index(heat_sel))
+	s.focus_moved.connect(func(_id: String): heat_sel = screen.focused_index())
+	_open(s, heat_sel)
+
+
+func change_heat(id: String, dir: int, wrap: bool) -> void:
+	var m: Dictionary = GameData.CONTRAPPUNTO.HEAT_MODS.filter(func(x): return x.id == id)[0]
+	var next := int(profile.heat.get(id, 0)) + dir
+	if wrap:
+		next = posmod(next, int(m.ranks) + 1)
+	var h: Dictionary = profile.heat.duplicate()
+	h[id] = next
+	profile.heat = Rules.clamp_heat(h)
+	_save()
+	show_heat()
+
+
+func close_heat() -> void:
+	mode = "setup"
+	setup_row = 3
+	show_setup()
+
+
+# ─── Codex ─────────────────────────────────────────────────────────────
+
+func _biome_icon(i: int) -> Texture2D:
+	if not _biome_icons.has(i):
+		var p: Dictionary = GameData.BIOMES[i].palette
+		var img := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+		for y in 4:
+			for x in 4:
+				img.fill_rect(Rect2i(x * 4, y * 4, 4, 4), PixelArt.col(p.tiles[(x + y * 3) % p.tiles.size()]))
+		img.fill_rect(Rect2i(0, 0, 16, 4), PixelArt.col(p.wall))
+		img.fill_rect(Rect2i(0, 0, 16, 1), PixelArt.col(p.wallTop))
+		_biome_icons[i] = ImageTexture.create_from_image(img)
+	return _biome_icons[i]
+
+
+## Voci di una categoria del codex: {icon, seen, name, color, detail}.
+func codex_entries(cat: String) -> Array:
+	var s: Dictionary = profile.seen
+	var out := []
+	match cat:
+		"biomi":
+			for i in GameData.BIOMES.size():
+				var b: Dictionary = GameData.BIOMES[i]
+				out.append({"icon": _biome_icon(i), "seen": s.biomes.has(b.id), "name": _t("biome." + b.id), "color": "#f1e6c0", "detail": _t("biome.%s.desc" % b.id)})
+		"nemici":
+			for e in GameData.ENEMY_LIST:
+				if e.ai == "boss":
+					continue
+				var where := ", ".join(GameData.BIOMES.filter(func(b): return not b.get("final", false) and b.get("enemies", []).has(e.id)).map(func(b): return _t("biome." + b.id)))
+				out.append({"icon": PixelArt.sprite(e.sprite), "seen": s.enemies.has(e.id), "name": _t(e.nameKey), "color": e.color, "detail": "%s · %s" % [_t("role." + e.ai), where]})
+		"boss":
+			for b in GameData.BOSSES.values():
+				out.append({"icon": PixelArt.sprite(b.enemy.sprite), "seen": s.bosses.has(b.id), "name": _t(b.nameKey), "color": b.enemy.color,
+					"detail": "%s · %s · %s" % [_t("codex.mini" if b.get("mini", false) else "codex.boss"), _t("biome." + b.biome), _t("codex.defeated", {"n": profile.bossKills.get(b.id, 0)})]})
+		"reliquie":
+			for r in GameData.ALL_RELICS:
+				out.append({"icon": PixelArt.item_icon("relic", r.id), "seen": s.relics.has(r.id), "name": _t("relic.%s.name" % r.id), "color": GameData.RELIC_RARITY_COLOR[r.rarity],
+					"detail": "%s · %s" % [_t("rarity." + r.rarity), _t("relic.%s.desc" % r.id)]})
+		"doni":
+			for b in GameData.BOONS:
+				out.append({"icon": PixelArt.item_icon("boon", b.id), "seen": s.boons.has(b.id), "name": _t("boon.%s.name" % b.id), "color": GameData.TIMBRO_COLOR.get(b.timbro, "#f1e6c0"),
+					"detail": Hud.boon_desc({"id": b.id, "rarity": "common", "level": 1})})
+		_:
+			for l in GameData.LORE:
+				out.append({"icon": PixelArt.category_icon("partitura"), "seen": s.lore.has(l.id), "name": _t("lore.%s.title" % l.id), "color": "#9be7ff", "detail": _t("lore.%s.text" % l.id)})
+	return out
+
+
+func open_codex(from: String) -> void:
+	codex_from = from
+	codex_cat = 0
+	codex_index = 0
+	mode = "codex"
+	game.paused = true
+	show_codex()
+
+
+func _codex_cat(i: int) -> void:
+	codex_cat = posmod(i, CODEX_CATS.size())
+	codex_index = 0
+	show_codex()
+
+
+## Codex: schede in alto, griglia d'icone (scorre), scheda della voce col focus sotto.
+func show_codex() -> void:
+	var s := MenuScreen.new()
+	s.panel = Rect2(8, 4, 464, 262)
+	s.title = _t("codex.title")
+	s.hint = _keys("codex.hint")
+	s.show_desc = false
+	var entries := codex_entries(CODEX_CATS[codex_cat])
+	codex_index = clampi(codex_index, 0, entries.size() - 1)
+	s.info = "%d/%d" % [entries.filter(func(e): return e.seen).size(), entries.size()]
+	for i in CODEX_CATS.size():
+		var tab := MenuScreen.button({"id": "cat:%d" % i, "label": _t("codex.cat." + CODEX_CATS[i]), "selected": i == codex_cat,
+			"color": GOLD if i == codex_cat else "#8c95bd"})
+		tab.align = 1
+		s.add(tab, Rect2(14 + i * 75, 26, 73, 13))
+	var cells := []
+	for i in entries.size():
+		var e: Dictionary = entries[i]
+		cells.append({"id": "e:%d" % i, "label": "", "icon": e.icon, "card": true, "locked": not e.seen, "color": e.color})
+	s.grid(cells, {"x": 36, "y": 44, "cols": CODEX_COLS, "cell": Vector2(34, 28), "rows": 5})
+	s.drawer = func(c: Control) -> void:
+		var i := codex_index
+		var f := screen.focused() if screen != null else null
+		if f != null and f.id.begins_with("cat:"):
+			return
+		var e: Dictionary = entries[i]
+		var y := 190
+		if not e.seen:
+			PixelArt.big_text(c, _t("codex.unknown"), 240, y, "#5a6080", 1, 1)
+			PixelArt.big_text(c, _t("codex.unseen"), 240, y + 12, "#8c95bd", 1, 1)
+			return
+		PixelArt.big_text(c, e.name, 240, y, e.color, 1, 1)
+		var lines := PixelArt.wrap(PixelArt.plain(e.detail), 430)
+		for k in mini(lines.size(), 5):
+			PixelArt.big_text(c, lines[k], 240, y + 12 + k * 10, "#f1e6c0", 1, 1)
+	s.picked.connect(func(id: String) -> void:
+		if id.begins_with("cat:"):
+			_codex_cat(int(id.substr(4))))
+	s.focus_moved.connect(func(id: String) -> void:
+		if id.begins_with("e:"):
+			codex_index = int(id.substr(2)))
+	s.back_requested.connect(close_codex)
+	s.key.connect(func(code: String) -> void:
+		if code.begins_with("Digit") and int(code.substr(5)) in range(1, 7):
+			_codex_cat(int(code.substr(5)) - 1)
+		elif code == "KeyQ" or code == "Pad9":
+			_codex_cat(codex_cat - 1)
+		elif code == "KeyE" or code == "Tab" or code == "Pad10":
+			_codex_cat(codex_cat + 1))
+	_open(s, CODEX_CATS.size() + codex_index)
+
+
+func close_codex() -> void:
+	if codex_from == "hub":
+		_back_to_hub()
+	else:
+		mode = "title"
+		_back_to_main("codex")
+
+
+# ─── Sagrato ───────────────────────────────────────────────────────────
+
+func enter_hub() -> void:
+	mode = "hub"
+	_close_screen()
+	game.start(World.new("SAGRATO", {"mode": "hub", "weapon": weapon_id}))
+
+
+func _back_to_hub() -> void:
+	if game.w == null or game.w.mode != "hub":
+		enter_hub()
+		return
+	mode = "hub"
+	game.paused = false
+	_close_screen()
+
+
+func _npc(id: String) -> Dictionary:
+	for n in GameData.HUB.HUB_NPCS:
+		if n.id == id:
+			return n
+	return {}
+
+
+func start_talk(npc: String) -> void:
+	var conv = Dialogue.pick_conversation(npc, profile)
+	if conv == null:
+		return
+	talk_state = {"npc": npc, "conv": conv.id, "lines": int(conv.lines), "line": 1}
+	mode = "talk"
+	game.paused = true
+	show_talk_line()
+
+
+## Una battuta di dialogo: ritratto, nome, testo; Invio, clic o Interagisci vanno avanti, Esc chiude.
+func show_talk_line() -> void:
+	if talk_state == null:
+		return
+	var n := _npc(talk_state.npc)
+	var s := MenuScreen.new()
+	s.panel = Rect2()
+	s.show_desc = false
+	var box := Rect2(36, 170, 408, 84)
+	s.add(MenuScreen.button({"id": "next", "label": ""}), box).modulate = Color(1, 1, 1, 0)
+	var text := _t("dlg.%s.%d" % [talk_state.conv, talk_state.line])
+	var line := "%d/%d" % [talk_state.line, talk_state.lines]
+	s.drawer = func(c: Control) -> void:
+		c.draw_rect(box.grow(1), Color("#05060c"))
+		c.draw_rect(box, Color(0.03, 0.04, 0.08, 0.94))
+		c.draw_rect(box.grow(-0.5), PixelArt.col(n.color), false, 1.0)
+		var tex: Texture2D = null
+		if n.id == "eco":
+			tex = PixelArt.sprite("corifea", "#bfe8ff")
+		else:
+			tex = PixelArt.npc_frame(n.sprite, int(_time * 5))
+			if tex == null:
+				tex = PixelArt.sprite(n.sprite)
+		var ts := tex.get_size() * 2
+		c.draw_texture_rect(tex, Rect2(box.position.x + 32 - ts.x / 2, box.end.y - 8 - ts.y, ts.x, ts.y), false)
+		PixelArt.big_text(c, GameData.t("npc." + n.id), box.position.x + 70, box.position.y + 6, n.color)
+		var lines := PixelArt.wrap(text, int(box.size.x) - 80)
+		for i in mini(lines.size(), 6):
+			PixelArt.big_text(c, lines[i], box.position.x + 70, box.position.y + 20 + i * 10, "#f1e6c0")
+		PixelArt.text_shadow(c, line, box.end.x - 6, box.end.y - 9, "#8c95bd", 1, 2)
+	s.picked.connect(func(_id: String): next_talk_line())
+	s.back_requested.connect(close_talk)
+	s.key.connect(func(code: String) -> void:
+		if code == "Pad3" or KeyMap.action_of(profile.settings.keys, code) == "interact":
+			next_talk_line())
+	_open(s)
+
+
+func next_talk_line() -> void:
+	if talk_state == null:
+		return
+	if talk_state.line < talk_state.lines:
+		talk_state.line += 1
+		show_talk_line()
+		return
+	profile = Dialogue.mark_heard(profile, talk_state.conv)
+	_save()
+	var station = _npc(talk_state.npc).get("station")
+	talk_state = null
+	match station:
+		"leggio":
+			open_setup("hub", null)
+		"biblioteca":
+			open_codex("hub")
+		"organo":
+			organ_message = ""
+			show_organ()
+		_:
+			_back_to_hub()
+
+
+func close_talk() -> void:
+	if talk_state != null:
+		profile = Dialogue.mark_heard(profile, talk_state.conv)
+		_save()
+	talk_state = null
+	_back_to_hub()
+
+
+func show_organ(select := 0) -> void:
+	mode = "organ"
+	game.paused = true
+	var list := Unlocks.shop_list(profile)
+	var items := list.map(func(u): return {"id": u.id, "label": "%s · %d" % [_t("unlock.%s.name" % u.id), u.cost], "desc": _t("unlock.%s.desc" % u.id), "disabled": profile.echi < u.cost})
+	items.append({"id": "back", "label": _t("menu.back")})
+	var s := MenuScreen.new()
+	s.panel = Rect2(70, 10, 340, 250)
+	s.title = _t("organ.title")
+	s.title_color = "#c4a6ff"
+	s.info = _t("organ.info", {"echi": profile.echi})
+	s.hint = _keys("menu.hint")
+	s.message = _t("organ.empty") if list.is_empty() else organ_message
+	s.list(items, {"y": 36, "rows": 11})
+	s.desc_y = 204
+	s.desc_lines = 3
+	_wire(s, on_organ)
+	_open(s, mini(select, items.size() - 1))
+
+
+func on_organ(id: String) -> void:
+	if id == "back":
+		_back_to_hub()
+		return
+	var next = Unlocks.buy_unlock(profile, id)
+	if next != null:
+		profile = next
+		_save()
+		organ_message = _t("organ.bought", {"name": _t("unlock.%s.name" % id)})
+	else:
+		organ_message = _t("organ.poor")
+	show_organ(screen.focused_index())
+
+
+# ─── Run ───────────────────────────────────────────────────────────────
+
+func challenge_desc(c: Dictionary) -> String:
+	var cfg: Dictionary = c.cfg
+	var rec = profile.challenges[c.kind].get(c.id)
+	var setup := _t("chal.setup", {"char": char_name(cfg.character), "weapon": _weapon_name(cfg.weapon), "arr": arr_name(cfg.arrangement), "heat": Rules.heat_level(cfg.heat)})
+	if c.kind == "daily":
+		return "%s · %s" % [setup, _t("chal.daily.done", {"score": rec.score}) if rec != null else _t("chal.daily.new")]
+	var m = cfg.get("mutator")
+	var mut := "%s: %s · " % [_t("mutator.%s.name" % m), _t("mutator.%s.desc" % m)] if m != null else ""
+	return "%s%s · %s" % [mut, setup, _t("chal.weekly.best", {"best": rec.best if rec != null else "—"})]
+
+
+func true_final_ready() -> bool:
+	return GameData.WEAPON_IDS.all(func(w): return profile.heatBest.has(w))
+
+
+## Avvia una run: da un codice (configurazione completa) o dalle scelte del Leggio con il seed dato.
+func start_run(raw: String, weapon: String) -> void:
+	var code = RunCode.decode(raw) if raw != "" else null
+	if code != null:
+		launch(code, RunCode.is_ranked(code, profile.unlocks, heat_open()))
+		return
+	weapon_id = weapon
+	if not char_unlocked(setup_char):
+		setup_char = "corifea"
+	var arr = GameData.ARRANGEMENT_BY_ID.get(setup_arr)
+	if arr == null or arr.weapon != weapon or not arr_unlocked(setup_arr):
+		setup_arr = "%s_base" % weapon
+	profile.last.character = setup_char
+	profile.last.arrangement = setup_arr
+	profile.last.weapon = weapon
+	_save()
+	var seed_text := RegEx.create_from_string("[^A-Z0-9]").sub(raw.to_upper(), "", true).substr(0, 16)
+	launch({"seed": seed_text if seed_text != "" else Rng.random_seed(), "character": setup_char, "weapon": weapon, "arrangement": setup_arr,
+		"heat": profile.heat.duplicate() if heat_open() else {}, "pool": RunCode.pool_of(profile.unlocks)}, true)
+
+
+## Una run salvata e lasciata a metà, quando se ne comincia un'altra, conta come abbandonata.
+func settle_saved_run() -> void:
+	var s = RunSave.read(run_path)
+	if s == null:
+		return
+	RunSave.clear(run_path)
+	var w := RunSave.resume(s)
+	if w == null:
+		return
+	var r := w.run_result("abandon")
+	r.ranked = s.ranked
+	if s.challenge != null:
+		r.challenge = {"kind": s.challenge.kind, "id": s.challenge.id}
+	profile = Profile.apply_run(profile, r).profile
+	_save()
+
+
+func launch(cfg: Dictionary, ranked: bool, challenge: Variant = null, resume_save: Variant = null) -> void:
+	if resume_save == null and _save_enabled:
+		settle_saved_run()
+	run_cfg = cfg
+	run_ranked = ranked
+	run_challenge = challenge
+	weapon_id = cfg.weapon
+	var w: World = RunSave.resume(resume_save) if resume_save != null else null
+	if w == null:
+		w = RunSave.world_for(cfg, ranked and challenge == null and true_final_ready())
+	mode = "play"
+	_close_screen()
+	_clear_hints()
+	game.start(w)
+	if resume_save != null:
+		game.fx._banner(_t("continue.toast"), 1.6, GOLD)
+
+
+func continue_run() -> void:
+	var s = RunSave.read(run_path)
+	if s == null:
+		show_menu_screen()
+		return
+	if RunSave.resume(s) == null:
+		RunSave.clear(run_path)
+		menu_message = _t("menu.continue.fail")
+		show_title()
+		return
+	launch(s.cfg, bool(s.ranked), s.challenge, s)
+
+
+func _save_run_now() -> void:
+	var w := game.w
+	if w == null or w.mode != "run" or w.checkpoint == null or run_cfg == null or not _save_enabled:
+		return
+	RunSave.write(w, run_cfg, run_ranked, run_challenge, run_path)
+
+
+func show_encore(select := 0) -> void:
+	mode = "encore"
+	game.paused = true
+	var w := game.w
+	var s := MenuScreen.new()
+	s.panel = Rect2(90, 60, 300, 150)
+	s.dim = 0.4
+	s.title = _t("encore.title.loop" if w.loop > 0 else "encore.title", {"n": w.loop})
+	s.info = _t("encore.info")
+	s.hint = _keys("encore.hint")
+	s.list([
+		{"id": "dacapo", "label": _t("encore.dacapo"), "desc": _t("encore.dacapo.desc", {"n": w.loop + 1}), "primary": true},
+		{"id": "fine", "label": _t("encore.fine"), "desc": _t("encore.fine.desc")},
+	], {"y": 100})
+	s.desc_y = 140
+	s.picked.connect(on_encore)
+	s.key.connect(func(code: String):
+		if code == "KeyD":
+			on_encore("dacapo"))
+	_open(s, select)
+
+
+func on_encore(id: String) -> void:
+	if id == "dacapo":
+		game.w.start_loop()
+		mode = "play"
+		_close_screen()
+		game.paused = false
+		game.resume_after_encore()
+		game.fx._banner(_t("encore.loop", {"n": game.w.loop}), 1.8, GOLD)
+	else:
+		end_run("victory")
+
+
+func end_run(o: String) -> void:
+	var w := game.w
+	_clear_hints()
+	if _save_enabled:
+		RunSave.clear(run_path)
+	# Nell'endless il Silenzio è già battuto: il riepilogo è quello di una vittoria.
+	if w.loop > 0:
+		o = "victory"
+	outcome = o
+	game.paused = true
+	var r := w.run_result(o)
+	r.ranked = run_ranked
+	if run_challenge != null:
+		r.challenge = {"kind": run_challenge.kind, "id": run_challenge.id}
+	var res := Profile.apply_run(profile, r)
+	last_heat_record = res.heatRecord > 0
+	last_challenge = null
+	if run_challenge != null and res.has("score"):
+		last_challenge = {"kind": run_challenge.kind, "score": res.score, "official": res.get("official", false),
+			"best": res.profile.challenges[run_challenge.kind][run_challenge.id], "code": Challenges.result_code(run_challenge.id, res.score, o)}
+	var d := Unlocks.grant_debut(res.profile) if run_ranked else {"profile": res.profile, "unlocked": ""}
+	var l := Dialogue.grant_lore(d.profile)
+	profile = l.profile
+	last_lore = l.found
+	last_echi = res.echi
+	last_unlock = d.unlocked
+	_save()
+	epilogue = []
+	for id in res.endings:
+		for i in EPILOGUE_LINES.get(id, 0):
+			epilogue.append({"id": id, "line": i + 1})
+	if epilogue.is_empty():
+		show_summary()
+	else:
+		show_epilogue()
+
+
+func show_epilogue() -> void:
+	if epilogue.is_empty():
+		show_summary()
+		return
+	mode = "epilogue"
+	var cur: Dictionary = epilogue[0]
+	var s := MenuScreen.new()
+	s.panel = Rect2()
+	s.dim = 0.88
+	s.show_desc = false
+	s.hint = _keys("epilogue.hint")
+	s.add(MenuScreen.button({"id": "next", "label": ""}), Rect2(0, 0, 480, 250)).modulate = Color(1, 1, 1, 0)
+	s.drawer = func(c: Control) -> void:
+		PixelArt.big_text(c, _t("epilogue.%s.title" % cur.id), 240, 64, GOLD, 2, 1)
+		var lines := PixelArt.wrap(_t("epilogue.%s.%d" % [cur.id, cur.line]), 380)
+		for i in lines.size():
+			PixelArt.big_text(c, lines[i], 240, 112 + i * 12, "#f1e6c0", 1, 1)
+	s.picked.connect(func(_id: String): next_epilogue())
+	s.back_requested.connect(next_epilogue)
+	_open(s)
+
+
+func next_epilogue() -> void:
+	epilogue.pop_front()
+	show_epilogue()
+
+
+func run_code() -> String:
+	if last_challenge != null:
+		return last_challenge.code
+	return RunCode.encode(run_cfg) if run_cfg != null else game.w.seed_text
+
+
+func _challenge_line() -> String:
+	var c = last_challenge
+	if c == null:
+		return ""
+	if c.kind == "weekly":
+		return _t("summary.chal.weekly", {"score": c.score, "best": c.best.best})
+	return _t("summary.chal.official", {"score": c.score}) if c.official else _t("summary.chal.practice", {"score": c.score, "official": c.best.score})
+
+
+func show_summary() -> void:
+	mode = "summary"
+	var w := game.w
+	var lines := [[_stats(w), "#f1e6c0"], [_t("summary.echi", {"n": last_echi, "total": profile.echi}), "#c4a6ff"]]
+	if w.heat_level > 0:
+		lines.append([_t("summary.heat", {"n": w.chosen_heat_level}), "#ff8a3d"])
+	if w.loop > 0:
+		lines.append([_t("summary.loops", {"n": w.loop}), GOLD])
+	if last_heat_record:
+		lines.append([_t("summary.heatRecord", {"weapon": _weapon_name(weapon_id), "n": w.chosen_heat_level}), "#ff8a3d"])
+	if last_unlock != "":
+		lines.append([_t("summary.unlocked", {"name": _t("unlock.%s.name" % last_unlock)}), GOLD])
+	for id in last_lore:
+		lines.append([_t("summary.lore", {"name": _t("lore.%s.title" % id)}), "#9be7ff"])
+	if _challenge_line() != "":
+		lines.append([_challenge_line(), GOLD])
+	lines.append([_t("summary.result" if run_challenge != null else "summary.seed", {"seed": run_code()}), "#8c95bd"])
+	if not run_ranked:
+		lines.append([_t("code.unranked"), "#ff8a8a"])
+	var title := _t({"dead": "summary.dead", "victory": "summary.victory"}.get(outcome, "summary.abandon"))
+	var tcol: String = {"dead": "#ff6b6b", "victory": GOLD}.get(outcome, "#8c95bd")
+	var s := MenuScreen.new()
+	s.panel = Rect2(40, 20, 400, 230)
+	s.dim = 0.5
+	s.show_desc = false
+	s.drawer = func(c: Control) -> void:
+		PixelArt.big_text(c, title, 240, 32, tcol, 2, 1)
+		var y := 62
+		for l in lines:
+			for line in PixelArt.wrap(l[0], 370):
+				PixelArt.big_text(c, line, 240, y, l[1], 1, 1)
+				y += 11
+			y += 2
+	var ids := [["replay", "summary.btn.replay"], ["new", "summary.btn.new"], ["copy", "summary.btn.copy"], ["hub", "summary.btn.hub"]]
+	for i in ids.size():
+		var b := MenuScreen.button({"id": ids[i][0], "label": _t(ids[i][1]), "primary": i == 0})
+		b.align = 1
+		s.add(b, Rect2(52 + i * 96, 226, 92, 16))
+	s.picked.connect(summary_action)
+	s.back_requested.connect(func(): summary_action("hub"))
+	s.key.connect(func(code: String) -> void:
+		var by_key := {"KeyR": "replay", "KeyN": "new", "KeyC": "copy", "KeyT": "hub"}
+		if by_key.has(code):
+			summary_action(by_key[code]))
+	_open(s)
+
+
+func summary_action(id: String) -> void:
+	match id:
+		"replay":
+			if run_cfg != null:
+				launch(run_cfg, run_ranked, run_challenge)
+			else:
+				start_run(game.w.seed_text, weapon_id)
+		"new":
+			start_run("", weapon_id)
+		"hub":
+			enter_hub()
+		"copy":
+			DisplayServer.clipboard_set(run_code())
+			game.fx._banner(_t("summary.copied"), 1.2, GOLD)
+
+
+# ─── Pausa ─────────────────────────────────────────────────────────────
+
+func _on_pause_requested() -> void:
+	if mode == "hub":
+		show_title()
+		return
+	if mode != "play":
+		return
+	mode = "pause"
+	pause_screen = "main"
+	abandon_armed = false
+	game.paused = true
+	show_pause()
+
+
+func show_pause(select := 0) -> void:
+	if pause_screen == "options" or pause_screen == "controls":
+		var o := _options_screen() if pause_screen == "options" else _controls_screen()
+		o.dim = 0.5
+		_open(o, select)
+		return
+	var w := game.w
+	var s := MenuScreen.new()
+	s.panel = Rect2(130, 24, 220, 214)
+	s.dim = 0.55
+	s.title = _t("pause.title")
+	s.info = "%s · %s" % [GameData.t("biome." + w.biome.id), _stats(w)]
+	s.hint = _keys("pause.keys")
+	s.message = _t("pause.abandon.warn") if abandon_armed else ""
+	s.message_color = "#ff8a8a"
+	s.list([
+		{"id": "resume", "label": _t("pause.resume"), "primary": true},
+		{"id": "options", "label": _t("menu.options")},
+		{"id": "controls", "label": _t("menu.controls")},
+		{"id": "saveexit", "label": _t("pause.saveexit"), "desc": _t("pause.saveexit.desc")},
+		{"id": "abandon", "label": _t("pause.abandon.confirm" if abandon_armed else "pause.abandon"), "desc": _t("pause.abandon.desc"), "color": "#ff8a8a"},
+	], {"y": 70})
+	s.desc_y = 158
+	s.drawer = func(c: Control) -> void:
+		# Reliquie della run in fila, sotto il pannello.
+		var n := mini(w.relics.size(), 24)
+		var x := 240 - n * 9
+		for i in n:
+			c.draw_texture(PixelArt.item_icon("relic", w.relics[i]), Vector2(x + i * 18, 244))
+	_wire(s, on_pause)
+	s.key.connect(func(code: String):
+		if code == "KeyP":
+			on_pause("back"))
+	_open(s, select)
+
+
+func on_pause(id: String) -> void:
+	var keep := screen.focused_index() if screen != null else 0
+	if pause_screen == "main":
+		match id:
+			"resume", "back":
+				_resume()
+			"options", "controls":
+				pause_screen = id
+				abandon_armed = false
+				show_pause()
+			"saveexit":
+				# La run è già salvata all'ingresso della stanza: si esce e basta.
+				_clear_hints()
+				menu_message = _t("pause.saveexit.done")
+				show_title()
+			"abandon":
+				if abandon_armed:
+					end_run("abandon")
+				else:
+					abandon_armed = true
+					show_pause(keep)
+		return
+	if pause_screen == "controls" and on_controls(id):
+		show_pause(keep)
+		return
+	if id == "back":
+		var from := pause_screen
+		pause_screen = "main"
+		show_pause(PAUSE_IDS.find(from))
+		return
+	adjust_option(id, 0)
+	show_pause(keep)
+
+
+func _resume() -> void:
+	mode = "play"
+	game.paused = false
+	_close_screen()
+
+
+# ─── Tutorial ──────────────────────────────────────────────────────────
+
+func _hint_due(id: String, w: World, ev: Array) -> bool:
+	var combat: bool = w.node.kind == "start" or w.node.kind == "combat"
+	match id:
+		"move":
+			return w.tick >= 20
+		"attack":
+			return w.tick >= 200 and not w.enemies.is_empty()
+		"voice":
+			return w.tick >= 420 and w.voices.any(func(v): return v.active)
+		"dash":
+			return ev.any(func(e): return e.type == "hurt") or (w.tick >= 900 and combat)
+		"chord":
+			return ev.any(func(e): return e.type == "chord") or (w.rooms_cleared >= 2 and w.chords == 0)
+		"pickup":
+			return w.pickups.any(func(p): return p.kind in ["relic", "boon", "score"])
+		"doors":
+			return w.cleared and w.doors.size() > 1 and w.pickups.is_empty() and w.rooms_cleared >= 1
+		"fiato":
+			return w.partitura != null and w.player.fiato >= float(GameData.PARTITURA_BY_ID.get(w.partitura, {}).get("cost", 100))
+		"shop":
+			return w.node.kind == "shop"
+		"event":
+			return w.node.kind == "event"
+		"boss":
+			return (w.node.kind == "boss" or w.node.kind == "miniboss") and w.boss != null
+	return false
+
+
+## Suggerimenti brevi la prima volta che succede qualcosa (src/game/tutorial.ts): uno alla volta, per
+## HINT_SECONDS, mai durante pannelli e menu; quelli già visti restano nel profilo.
+func _update_hints() -> void:
+	var ev := _pending_events
+	_pending_events = []
+	var w := game.w
+	if mode != "play" or w == null or w.mode != "run" or not profile.settings.hints:
+		return
+	if w.phase == "room":
+		for id in HINT_IDS:
+			if not profile.tutorial.has(id) and not hint_queue.has(id) and _hint_due(id, w, ev):
+				hint_queue.append(id)
+	if hint_until > 0 and _time > hint_until:
+		hint_until = 0
+		game.hud.hint_text = ""
+	if hint_until == 0 and not hint_queue.is_empty() and w.phase == "room":
+		var id: String = hint_queue.pop_front()
+		var key := "tut.%s.pad" % id if HINT_PAD.has(id) and _pad() else "tut." + id
+		game.hud.hint_text = _t(key, key_params())
+		hint_until = _time + HINT_SECONDS
+		profile.tutorial.append(id)
+		_save()
+
+
+func _clear_hints() -> void:
+	hint_queue = []
+	hint_until = 0
+	game.hud.hint_text = ""
+
+
+# ─── Riga di comando: run diretta, schermate per le verifiche ──────────
+
+func _quick_run_requested() -> bool:
+	for k in ["seed", "bot", "room", "boss", "choice", "weapon", "biome"]:
+		if args.has(k):
+			return true
+	return false
+
+
+## Run diretta come prima di G4 (verifiche): seed, Strumento e bioma dalla riga di comando, niente salvataggi.
+func _quick_run() -> void:
+	var s: String = args.get("seed", Rng.random_seed())
+	# Niente suggerimenti del tutorial sopra gli screenshot delle verifiche.
+	profile.settings.hints = false
+	var weapon: String = args.get("weapon", "diapason")
+	_save_enabled = false
+	run_cfg = null
+	run_ranked = false
+	var w := World.new(s, {"weapon": weapon, "biome": int(args.get("biome", "0"))})
+	mode = "play"
+	game.bot = args.has("bot")
+	game.keep_panels = args.has("choice") or args.has("room")
+	game.start(w)
+	if args.has("boss"):
+		w.debug_go_boss()
+		w.enter_node(w.map.layers[w.map.layers.size() - 1][0])
+	if args.has("room"):
+		for n in w.map.nodes:
+			if n.kind == args.room:
+				w.enter_node(n)
+				if w.altar != null:
+					# Davanti all'altare: con `bot` l'evento si apre al primo tasto Interagisci.
+					w.player.x = w.altar.x
+					w.player.y = w.altar.y + 16
+				break
+	if args.has("choice"):
+		w.open_choice(args.choice if args.choice != "1" else "ottoni")
+
+
+## Profilo dimostrativo per gli screenshot: qualche run, una vittoria, metà delle cose viste.
+func _demo_profile() -> Dictionary:
+	var p := Profile.new_profile(0)
+	p.runs = 14
+	p.wins = 2
+	p.echi = 640
+	p.unlocks = GameData.UNLOCKS.slice(0, 8).map(func(u): return u.id)
+	p.heat = {"corazza": 2, "ferocia": 1, "cronometro": 2}
+	p.heatBest = {"arco": 3}
+	p.tutorial = Profile.TUTORIAL_ALL.duplicate()
+	for i in GameData.ENEMY_LIST.size():
+		if i % 2 == 0:
+			p.seen.enemies.append(GameData.ENEMY_LIST[i].id)
+	for r in GameData.ALL_RELICS.slice(0, 60):
+		p.seen.relics.append(r.id)
+	for b in GameData.BOONS.slice(0, 20):
+		p.seen.boons.append(b.id)
+	for b in GameData.BIOMES.slice(0, 3):
+		p.seen.biomes.append(b.id)
+	var bosses: Array = GameData.BOSSES.keys().slice(0, 3)
+	p.seen.bosses = bosses
+	for b in bosses:
+		p.bossKills[b] = 2
+	p.seen.lore = GameData.LORE.slice(0, 4).map(func(l): return l.id)
+	return p
+
+
+func _open_for_shot(which: String) -> void:
+	_save_enabled = false
+	match which:
+		"title":
+			show_title()
+		"options", "controls", "challenges", "save":
+			show_title()
+			menu_screen = which
+			show_menu_screen()
+		"setup", "seedrun":
+			open_setup("menu", "K7QX2P" if which == "seedrun" else null)
+		"heat":
+			open_setup("menu", null)
+			open_heat()
+		"codex":
+			open_codex("menu")
+			codex_cat = int(args.get("cat", "0"))
+			show_codex()
+		"hub":
+			enter_hub()
+		"talk":
+			enter_hub()
+			start_talk(args.get("npc", "maestro"))
+		"organ":
+			enter_hub()
+			show_organ()
+		"pause", "encore", "summary", "epilogue":
+			launch({"seed": "PAUSA", "character": "corifea", "weapon": "arco", "arrangement": "arco_base", "heat": {}, "pool": []}, true)
+			game.bot = true
+			await get_tree().create_timer(1.5).timeout
+			match which:
+				"pause":
+					_on_pause_requested()
+				"encore":
+					show_encore()
+				"summary":
+					end_run("dead")
+				"epilogue":
+					outcome = "victory"
+					game.paused = true
+					epilogue = [{"id": "primo", "line": 1}]
+					show_epilogue()
+		_:
+			show_splash()

@@ -1,9 +1,19 @@
+class_name Game
 extends Node2D
-## Scena di gioco: fa girare World a passo fisso (60 Hz, accumulatore come in main.ts, con il rallentatore di Fx),
-## legge l'input, passa gli eventi a Fx e disegna vista e HUD a 480×270. Pausa con Esc, nuova run dalla schermata finale.
-## Tasti di debug (solo build di debug): F4 libera la stanza, F8 va al boss.
-## Riga di comando (dopo `--`): seed=XXXX, weapon=arco, biome=0..4, boss (parte dal boss), bot (gioca da solo),
-## room=shop|event|secret|elite (entra nella prima stanza di quel tipo), choice[=timbro] (apre subito la scelta di un dono), shot=<file.png> e frames=<n> (salva uno screenshot dopo n frame ed esce): servono alle verifiche.
+## Fa girare un World (run o Sagrato) a passo fisso (60 Hz, accumulatore come in main.ts, con il rallentatore
+## di Fx e la velocità delle Opzioni), legge l'input, passa gli eventi a Fx e disegna vista e HUD a 480×270.
+## Non decide i menu: avvisa l'App (game/app.gd) con i segnali. Tasti di debug (build di debug): F4 libera
+## la stanza, F8 va al boss.
+
+signal ended(outcome: String)
+## Dopo il Silenzio: concludere o ricominciare da capo.
+signal encore
+signal room_entered
+signal talk(npc: String)
+signal portal
+signal pause_requested
+## Tutti gli eventi del tick, prima che Fx li consumi (toast, tutorial).
+signal sim_events(events: Array)
 
 const STEP := 1.0 / 60.0
 const MAX_STEPS_PER_FRAME := 5
@@ -13,12 +23,16 @@ var fx := Fx.new()
 var view: WorldView
 var hud: Hud
 var sampler := InputSampler.new()
-var _paused := false
+var paused := false
+## Velocità del gioco (Opzioni: accessibilità).
+var speed := 1.0
+## Il bot gioca al posto tuo (verifiche e screenshot).
+var bot := false
+## Con il bot, i pannelli di scelta restano aperti (screenshot).
+var keep_panels := false
 var _acc := 0.0
-var _args := {}
-var _frames := 0
-var _bot_t := 0
 var _bot: Bot = null
+var _done := false
 
 
 func _ready() -> void:
@@ -27,51 +41,39 @@ func _ready() -> void:
 	add_child(view)
 	hud = Hud.new()
 	hud.fx = fx
+	hud.end_panels = false
 	add_child(hud)
-	hud.chosen.connect(_choose)
-	hud.restart_requested.connect(_new_run)
-	for a in OS.get_cmdline_user_args():
-		var kv := a.trim_prefix("--").split("=", true, 1)
-		_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	_new_run(_args.get("seed", ""))
-	if _args.has("boss"):
-		w.debug_go_boss()
-		w.enter_node(w.map.layers[w.map.layers.size() - 1][0])
-	if _args.has("room"):
-		for n in w.map.nodes:
-			if n.kind == _args.room:
-				w.enter_node(n)
-				if w.altar != null:
-					# Davanti all'altare: con `bot` l'evento si apre al primo tasto Interagisci.
-					w.player.x = w.altar.x
-					w.player.y = w.altar.y + 16
-				break
-	if _args.has("choice"):
-		w.open_choice(_args.choice if _args.choice != "1" else "ottoni")
+	hud.chosen.connect(func(i: int): sampler.choose = i)
 
 
-func _new_run(seed_text := "") -> void:
-	var s := seed_text if seed_text != "" else Rng.random_seed()
-	w = World.new(s, {"weapon": _args.get("weapon", "diapason"), "biome": int(_args.get("biome", "0"))})
+func start(world: World) -> void:
+	w = world
 	view.w = w
 	hud.w = w
 	_bot = null
+	_done = false
+	paused = false
 	fx.clear_all()
 	fx.hp_lag = w.player.hp
-	_consume_events()
+	fx.consume(w)
+	w.events.clear()
 	_acc = 0
-	print("Nuova run, seed %s" % s)
 
 
-func _choose(i: int) -> void:
-	sampler.choose = i
+func stop() -> void:
+	w = null
+	view.w = null
+	hud.w = null
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"pause") and w.phase != "dead" and w.phase != "victory":
-		_paused = not _paused
-		hud.paused = _paused
-	if OS.is_debug_build() and event is InputEventKey and event.pressed:
+	if w == null or paused:
+		return
+	if event.is_action_pressed(&"pause"):
+		if w.mode == "hub" or (w.phase != "dead" and w.phase != "victory" and w.phase != "choice" and w.phase != "event"):
+			get_viewport().set_input_as_handled()
+			pause_requested.emit()
+	if OS.is_debug_build() and event is InputEventKey and event.pressed and w.mode == "run":
 		match event.physical_keycode:
 			KEY_F4:
 				w.debug_clear_room()
@@ -79,44 +81,66 @@ func _unhandled_input(event: InputEvent) -> void:
 				w.debug_go_boss()
 
 
-func _consume_events() -> void:
-	fx.consume(w)
-	w.events.clear()
-
-
 func _process(delta: float) -> void:
 	if w == null:
 		return
-	if not _paused:
-		_acc += minf(delta, 0.1) * (T.slowmo_scale if fx.slowmo > 0 else 1.0)
+	if not paused:
+		_acc += minf(delta, 0.1) * (T.slowmo_scale if fx.slowmo > 0 else 1.0) * (speed if w.mode == "run" else 1.0)
 		var steps := 0
-		while _acc >= STEP and steps < MAX_STEPS_PER_FRAME:
+		while _acc >= STEP and steps < MAX_STEPS_PER_FRAME and w != null and not paused:
 			var mouse := view.get_local_mouse_position()
-			_bot_t += 1
-			w.step(_bot_input() if _args.has("bot") else sampler.sample(w, mouse))
-			_consume_events()
+			w.step(_bot_input() if bot else sampler.sample(w, mouse))
+			_handle_events()
 			_acc -= STEP
 			steps += 1
 		if steps == MAX_STEPS_PER_FRAME:
 			_acc = 0
+		if w == null:
+			return
 		fx.update(delta, w)
-	view.alpha = 1.0 if _paused else _acc / STEP
-	view.interact_key = "Y" if sampler.using_pad else "E"
+		if not _done and w.mode == "run":
+			if w.phase == "dead" and w.over_ticks > 40:
+				_done = true
+				ended.emit("dead")
+			elif w.phase == "victory" and w.over_ticks > 90:
+				_done = true
+				encore.emit()
+	view.alpha = 1.0 if paused else _acc / STEP
+	view.interact_key = hud.interact_key
 	hud.pad = sampler.using_pad
-	_frames += 1
-	if _args.has("shot") and _frames == int(_args.get("frames", "240")):
-		var img := get_viewport().get_texture().get_image()
-		img.resize(img.get_width() * 3, img.get_height() * 3, Image.INTERPOLATE_NEAREST)
-		img.save_png(_args.shot)
-		get_tree().quit()
+	hud.paused = false
 
 
-## Bot per le verifiche: lo stesso di test_runs e tools/sim.gd (sim/bot.gd). Con `choice` o `room`
-## lascia aperti i pannelli, così lo screenshot li mostra.
+## Un giro "Da capo" riparte: la run torna a girare.
+func resume_after_encore() -> void:
+	_done = false
+	_acc = 0
+
+
+func _handle_events() -> void:
+	var evs := w.events.duplicate()
+	sim_events.emit(evs)
+	for ev in evs:
+		match ev.type:
+			"roomEnter":
+				room_entered.emit()
+			"talk":
+				if w.mode == "hub":
+					talk.emit(ev.npc)
+			"hubPortal":
+				if w.mode == "hub":
+					portal.emit()
+	if w == null:
+		return
+	fx.consume(w)
+	w.events.clear()
+
+
+## Bot per le verifiche: lo stesso di test_runs e tools/sim.gd (sim/bot.gd).
 func _bot_input() -> InputFrame:
 	if _bot == null:
 		_bot = Bot.new()
 	var inp := _bot.input(w)
-	if _args.has("choice") or _args.has("room"):
+	if keep_panels:
 		inp.choose = -1
 	return inp

@@ -1,0 +1,320 @@
+class_name MenuScreen
+extends Control
+## Una schermata di menu in pixel art a 480×270: titolo, righe d'informazione, voci (PixelButton) e la
+## descrizione della voce col focus. Navigazione nativa: il focus dei Control di Godot si sposta nelle
+## quattro direzioni cercando la voce più vicina sullo schermo (con giro da capo), con frecce, tasti di
+## movimento scelti nei Comandi, d-pad e levetta; Invio/A sceglie, Esc/B torna indietro, il mouse punta.
+## Le voci `adjustable` usano sinistra/destra per cambiare valore (Opzioni). Le liste lunghe scorrono.
+
+signal picked(id: String)
+signal adjusted(id: String, dir: int)
+signal back_requested
+## Tasto non di navigazione (codice del browser, es. "KeyR", "Backspace"), per le scorciatoie di schermata.
+signal key(code: String)
+## Il focus è passato a un'altra voce.
+signal focus_moved(id: String)
+
+const W := 480
+const H := 270
+const INK := Color("#05060c")
+const GOLD := "#ffcf5c"
+const CREAM := "#f1e6c0"
+const MUTED := "#8c95bd"
+
+var title := ""
+var title_color: Variant = GOLD
+var info := ""
+var message := ""
+var message_color: Variant = GOLD
+var hint := ""
+## Testo al posto della descrizione della voce col focus (se non vuoto).
+var desc_override := ""
+var desc_color: Variant = CREAM
+## Riquadro del pannello scuro; vuoto: nessun pannello (la scena dietro resta visibile).
+var panel := Rect2(60, 14, 360, 242)
+var show_desc := true
+## Dove scrivere la descrizione (y) e quante righe al massimo.
+var desc_y := 206
+var desc_lines := 4
+## Disegno aggiuntivo della schermata (riceve questo Control).
+var drawer: Callable
+## Mentre è vero, ogni tasto va a `key` (riassegnazione dei Comandi).
+var capture := false
+## Opacità dello sfondo scuro su tutto lo schermo (sopra il gioco in pausa, per esempio).
+var dim := 0.0
+## Falso: i tasti di movimento dei Comandi non spostano il focus (si sta scrivendo un seed).
+var nav_keys := true
+
+var _buttons: Array[PixelButton] = []
+var _clip: Control
+var _inner: Control
+var _list_rect := Rect2()
+var _row_h := 13
+
+
+func _init() -> void:
+	size = Vector2(W, H)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+
+func _ready() -> void:
+	get_viewport().gui_focus_changed.connect(_on_focus)
+
+
+## Voci in colonna. `items`: [{id, label, desc?, color?, primary?, disabled?, adjustable?, meter?}].
+## opts: x, y, w, row (altezza), rows (righe visibili prima di scorrere), align.
+func list(items: Array, opts := {}) -> void:
+	var x: float = opts.get("x", panel.position.x + 12)
+	var y: float = opts.get("y", panel.position.y + 34)
+	var w: float = opts.get("w", panel.size.x - 24)
+	_row_h = opts.get("row", 13)
+	var rows: int = opts.get("rows", items.size())
+	_list_rect = Rect2(x, y, w, _row_h * mini(rows, items.size()))
+	_clip = Control.new()
+	_clip.clip_contents = true
+	_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clip.position = _list_rect.position
+	_clip.size = _list_rect.size
+	add_child(_clip)
+	_inner = Control.new()
+	_inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inner.size = Vector2(w, _row_h * items.size())
+	_clip.add_child(_inner)
+	for i in items.size():
+		var it: Dictionary = items[i]
+		var b := button(it)
+		b.align = opts.get("align", 0)
+		add(b, Rect2(0, i * _row_h, w, _row_h - 1), _inner)
+
+
+## Griglia di caselle che scorre per righe. opts: x, y, cols, cell (Vector2), rows (righe visibili).
+func grid(items: Array, opts := {}) -> void:
+	var cols: int = opts.get("cols", 8)
+	var cell: Vector2 = opts.get("cell", Vector2(32, 26))
+	var rows_total := ceili(items.size() / float(cols))
+	var rows: int = opts.get("rows", rows_total)
+	_row_h = int(cell.y)
+	_list_rect = Rect2(opts.get("x", panel.position.x + 12), opts.get("y", panel.position.y + 34), cell.x * cols, cell.y * mini(rows, rows_total))
+	_clip = Control.new()
+	_clip.clip_contents = true
+	_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clip.position = _list_rect.position
+	_clip.size = _list_rect.size
+	add_child(_clip)
+	_inner = Control.new()
+	_inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inner.size = Vector2(cell.x * cols, cell.y * rows_total)
+	_clip.add_child(_inner)
+	for i in items.size():
+		add(button(items[i]), Rect2((i % cols) * cell.x, (i / cols) * cell.y, cell.x - 2, cell.y - 2), _inner)
+
+
+## Una voce dalle chiavi di un dizionario (vedi `list`).
+static func button(it: Dictionary) -> PixelButton:
+	var b := PixelButton.new()
+	b.id = it.get("id", "")
+	b.label = it.get("label", "")
+	b.desc = it.get("desc", "")
+	b.color = it.get("color", CREAM)
+	b.primary = it.get("primary", false)
+	b.disabled = it.get("disabled", false)
+	b.locked = it.get("locked", false)
+	b.selected = it.get("selected", false)
+	b.adjustable = it.get("adjustable", false)
+	b.meter = it.get("meter", -1.0)
+	b.icon = it.get("icon")
+	b.card = it.get("card", false)
+	return b
+
+
+func add(b: PixelButton, r: Rect2, parent: Control = null) -> PixelButton:
+	b.position = r.position
+	b.size = r.size
+	(parent if parent != null else self).add_child(b)
+	_buttons.append(b)
+	b.pressed.connect(func(): _pick(b))
+	return b
+
+
+func buttons() -> Array[PixelButton]:
+	return _buttons
+
+
+func focused() -> PixelButton:
+	var f := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	return f if f is PixelButton and _buttons.has(f) else null
+
+
+func focused_id() -> String:
+	var f := focused()
+	return f.id if f != null else ""
+
+
+func focused_index() -> int:
+	return _buttons.find(focused())
+
+
+func focus_index(i: int) -> void:
+	if _buttons.is_empty():
+		return
+	var b := _buttons[clampi(i, 0, _buttons.size() - 1)]
+	if b.is_inside_tree():
+		b.grab_focus()
+	else:
+		b.ready.connect(b.grab_focus, CONNECT_ONE_SHOT)
+
+
+func focus_id(id: String) -> void:
+	for i in _buttons.size():
+		if _buttons[i].id == id:
+			focus_index(i)
+			return
+	focus_index(0)
+
+
+func _pick(b: PixelButton) -> void:
+	if not b.disabled:
+		picked.emit(b.id)
+
+
+func _on_focus(c: Control) -> void:
+	if not (c is PixelButton and _buttons.has(c)):
+		return
+	# Lista che scorre: la voce col focus resta visibile.
+	if _inner != null and c.get_parent() == _inner:
+		var top := -_inner.position.y
+		if c.position.y < top:
+			_inner.position.y = -c.position.y
+		elif c.position.y + _row_h > top + _list_rect.size.y:
+			_inner.position.y = -(c.position.y + _row_h - _list_rect.size.y)
+	queue_redraw()
+	focus_moved.emit(c.id)
+
+
+# ─── Input ─────────────────────────────────────────────────────────────
+
+func _dir(e: InputEvent) -> Vector2i:
+	for pair in [[&"ui_up", Vector2i.UP], [&"ui_down", Vector2i.DOWN], [&"ui_left", Vector2i.LEFT], [&"ui_right", Vector2i.RIGHT]]:
+		if e.is_action_pressed(pair[0], true):
+			return pair[1]
+	# I tasti di movimento scelti nei Comandi muovono anche i menu (solo tastiera: il gamepad ha già ui_*).
+	if e is InputEventKey and nav_keys:
+		for pair in [[&"up", Vector2i.UP], [&"down", Vector2i.DOWN], [&"left", Vector2i.LEFT], [&"right", Vector2i.RIGHT]]:
+			if InputMap.has_action(pair[0]) and e.is_action_pressed(pair[0], true):
+				return pair[1]
+	return Vector2i.ZERO
+
+
+func _input(e: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if capture:
+		if e is InputEventKey and e.pressed and not e.echo:
+			key.emit(KeyMap.code_of(e))
+			get_viewport().set_input_as_handled()
+		return
+	var d := _dir(e)
+	if d != Vector2i.ZERO:
+		get_viewport().set_input_as_handled()
+		var f := focused()
+		if f == null:
+			focus_index(0)
+		elif f.adjustable and d.x != 0:
+			adjusted.emit(f.id, d.x)
+			queue_redraw()
+		else:
+			var n := _neighbor(f, d)
+			if n != null:
+				n.grab_focus()
+		return
+	if e.is_action_pressed(&"ui_accept"):
+		get_viewport().set_input_as_handled()
+		var f := focused()
+		if f != null:
+			_pick(f)
+		return
+	if e.is_action_pressed(&"ui_cancel"):
+		get_viewport().set_input_as_handled()
+		back_requested.emit()
+		return
+	if e is InputEventKey and e.pressed and not e.echo:
+		var code := KeyMap.code_of(e)
+		if code != "":
+			key.emit(code)
+	elif e is InputEventJoypadButton and e.pressed:
+		key.emit("Pad%d" % e.button_index)
+
+
+## La voce più vicina in direzione `d` (centro contro centro, penalizzando lo scarto laterale, prima nel cono di 45°);
+## se non ce n'è, il giro da capo: la più lontana dalla parte opposta, sulla stessa linea.
+func _neighbor(from: PixelButton, d: Vector2i) -> PixelButton:
+	var o := from.get_global_rect().get_center()
+	var best: PixelButton = null
+	var best_s := INF
+	var wrap: PixelButton = null
+	var wrap_s := INF
+	for b in _buttons:
+		if b == from or not b.is_visible_in_tree() or b.focus_mode == Control.FOCUS_NONE:
+			continue
+		var p := b.get_global_rect().get_center() - o
+		var along := p.x * d.x + p.y * d.y
+		var side := absf(p.y if d.x != 0 else p.x)
+		if along > 0.5:
+			# Prima le voci dentro un cono di 45° nella direzione scelta, poi le altre.
+			var s := along + side * 2.0 + (0.0 if side <= along else 10000.0)
+			if s < best_s:
+				best_s = s
+				best = b
+		elif along < -0.5:
+			var s := along + side * 4.0
+			if s < wrap_s:
+				wrap_s = s
+				wrap = b
+	return best if best != null else wrap
+
+
+# ─── Disegno ───────────────────────────────────────────────────────────
+
+func _process(_d: float) -> void:
+	queue_redraw()
+
+
+func _draw() -> void:
+	if dim > 0:
+		draw_rect(Rect2(0, 0, W, H), Color(INK, dim))
+	if panel.size.x > 0:
+		draw_rect(panel, Color(0.03, 0.04, 0.08, 0.9))
+		draw_rect(panel.grow(-0.5), Color("#3a4370"), false, 1.0)
+		draw_rect(panel.grow(-2.5), Color(1, 0.81, 0.36, 0.25), false, 1.0)
+	var cx := panel.get_center().x if panel.size.x > 0 else W / 2.0
+	var y := panel.position.y + 6
+	if title != "":
+		PixelArt.big_text(self, title, cx, y, title_color, 1, 1)
+		y += 13
+	if info != "":
+		for line in PixelArt.wrap(PixelArt.plain(info), int(panel.size.x) - 24):
+			PixelArt.text_shadow(self, line, cx, y, MUTED, 1, 1)
+			y += 7
+	if _inner != null and _inner.size.y > _list_rect.size.y:
+		# Frecce di scorrimento.
+		if _inner.position.y < 0:
+			PixelArt.text_shadow(self, "↑", _list_rect.end.x - 6, _list_rect.position.y - 6, MUTED)
+		if _inner.position.y + _inner.size.y > _list_rect.size.y + 1:
+			PixelArt.text_shadow(self, "↓", _list_rect.end.x - 6, _list_rect.end.y + 1, MUTED)
+	if drawer.is_valid():
+		drawer.call(self)
+	var dy := desc_y
+	if message != "":
+		for line in PixelArt.wrap(PixelArt.plain(message), int(panel.size.x) - 24):
+			PixelArt.big_text(self, line, cx, dy - 12, message_color, 1, 1)
+			dy += 10
+	if show_desc:
+		var f := focused()
+		var text := desc_override if desc_override != "" else (f.desc if f != null else "")
+		if text != "":
+			var lines := PixelArt.wrap(PixelArt.plain(text), int(panel.size.x) - 24)
+			for i in mini(lines.size(), desc_lines):
+				PixelArt.big_text(self, lines[i], cx, dy + i * 10, desc_color if i == 0 or desc_override == "" else CREAM, 1, 1)
+	if hint != "":
+		PixelArt.text_shadow(self, PixelArt.plain(hint), cx, panel.end.y - 9 if panel.size.x > 0 else H - 10, MUTED, 1, 1)

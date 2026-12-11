@@ -49,3 +49,28 @@ static func hypot(x: float, y: float) -> float:
 
 static func clampf64(v: float, lo: float, hi: float) -> float:
 	return lo if v < lo else (hi if v > hi else v)
+
+
+## `n.toString(36).toUpperCase()` per interi non negativi.
+static func base36(n: int) -> String:
+	const DIGITS := "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	if n <= 0:
+		return "0"
+	var s := ""
+	while n > 0:
+		s = DIGITS[n % 36] + s
+		n /= 36
+	return s
+
+
+## `parseInt(s, 36)` per stringhe di sole cifre base 36 (maiuscole o minuscole); -1 se non valida.
+static func parse36(s: String) -> int:
+	if s.is_empty():
+		return -1
+	var n := 0
+	for ch in s.to_upper():
+		var d := "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".find(ch)
+		if d < 0:
+			return -1
+		n = n * 36 + d
+	return n

@@ -44,6 +44,8 @@ const GLYPHS_3X5 := {
 	"Y": "101101010010010", "Z": "111001010100111",
 	"-": "000000111000000", ".": "000000000000010", ":": "000010000010000", "!": "010010010000010",
 	"+": "000010111010000", "/": "001001010100100", "%": "101001010100101", "'": "010010000000000",
+	"↑": "010111010010010", "↓": "010010010111010", "←": "001010100010001", "→": "100010001010100",
+	"<": "001010100010001", ">": "100010001010100", "?": "111001010000010", ",": "000000000010100",
 }
 const ACCENTS := {"À": "A", "È": "E", "É": "E", "Ì": "I", "Ò": "O", "Ù": "U"}
 
@@ -136,6 +138,16 @@ static func event_frame(id: String, f: int, used: bool) -> Texture2D:
 	var frames: int = e.frames
 	var frame := ((f % frames) + frames) % frames
 	return _region("event_" + id, Rect2i(frame * int(e.w), (1 if used else 0) * int(e.h), e.w, e.h))
+
+
+## Fotogramma di un personaggio del Sagrato (npcArt.ts); null se non ha animazione (si usa lo sprite).
+static func npc_frame(id: String, f: int) -> Texture2D:
+	var n: Dictionary = index().npc
+	if not n.ids.has(id):
+		return null
+	var frames: int = n.frames
+	var frame := ((f % frames) + frames) % frames
+	return _region(id, Rect2i(frame * int(n.w), 0, n.w, n.h))
 
 
 ## Icona 16x16 di un oggetto (itemIcons.ts): kind relic|boon|partitura, oppure categoria con `cat:<nome>:<timbro>`.

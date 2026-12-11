@@ -10,12 +10,27 @@ class ErrorCounter extends Logger:
 	var count := 0
 
 	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String, _editor_notify: bool, _error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
-		count += 1
+		# Gli avvisi (push_warning) sono rifiuti previsti, non errori.
+		if _error_type != Logger.ERROR_TYPE_WARNING:
+			count += 1
 
 
-func _init() -> void:
+var _ran := false
+
+
+## I test partono al primo frame: prima la radice non è ancora nell'albero e i nodi aggiunti (test_app)
+## non riceverebbero _ready.
+func _process(_delta: float) -> bool:
+	if not _ran:
+		_ran = true
+		_run_all()
+	return false
+
+
+func _run_all() -> void:
 	var errors := ErrorCounter.new()
 	OS.add_logger(errors)
+	TestCase.tree = self
 	var files := DirAccess.get_files_at("res://tests")
 	files.sort()
 	# `-- only=builds` esegue solo tests/test_builds.gd.
