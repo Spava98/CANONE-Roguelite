@@ -6,7 +6,8 @@ const CHIME_RADIUS := 9.0
 const ORGAN_RADIUS := 8.0
 
 
-static func build(id: String, mirror: bool) -> Dictionary:
+## `gd`: aggiunge gli oggetti di scena di rooms_gd.json (non nella stanza di partenza, che resta quella di TS).
+static func build(id: String, mirror: bool, gd := false) -> Dictionary:
 	var t: Dictionary = GameData.ROOMS[id]
 	var mx := func(x: float) -> float: return 2 * SimConst.CENTER_X - x if mirror else x
 	var organs := []
@@ -21,6 +22,11 @@ static func build(id: String, mirror: bool) -> Dictionary:
 	var obstacles := []
 	for p in t.pillars:
 		obstacles.append({"x": mx.call(p[0]), "y": float(p[1]), "r": float(p[2])})
+	var props := []
+	if gd and GameData.ROOMS_GD.has(id):
+		props = GameData.ROOMS_GD[id].get("props", [])
+	for g in props.size():
+		obstacles.append_array(prop_circles(props[g], g, mx))
 	for i in organs.size():
 		obstacles.append({"x": organs[i].x, "y": organs[i].y, "r": ORGAN_RADIUS, "organ": i})
 	for i in chimes.size():
@@ -38,5 +44,94 @@ static func build(id: String, mirror: bool) -> Dictionary:
 	return {
 		"organs": organs, "chimes": chimes, "crumble": t.get("crumble", 0), "countdown": t.get("countdown", 0),
 		"silences": silences, "obstacles": obstacles, "pools": pools, "currents": currents,
-		"waveEvery": t.get("waveEvery", 0), "reward": reward,
+		"waveEvery": t.get("waveEvery", 0), "reward": reward, "gd": not props.is_empty(),
 	}
+
+
+## Un oggetto lungo come fila di cerchi (la sim conosce solo ostacoli circolari). Ogni cerchio porta `prop`
+## (tipo) e `group` (indice dell'oggetto); il primo ha `lead` con centro e misure, per disegnarlo una volta.
+## pew: ["pew", x, y, lunghezza], 10 px di spessore, cerchi r 5 a passo ~7,5. tomb: ["tomb", x, y], 34×14, 3 cerchi r 7.
+static func prop_circles(p: Array, g: int, mx: Callable) -> Array:
+	var kind: String = p[0]
+	var cx: float = mx.call(float(p[1]))
+	var cy := float(p[2])
+	var length := float(p[3]) if kind == "pew" else 34.0
+	var thick := 10.0 if kind == "pew" else 14.0
+	var r := thick / 2
+	var n := roundi((length - thick) / 7.5) + 1 if kind == "pew" else 3
+	var out := []
+	for i in n:
+		var x := cx - length / 2 + r + (length - thick) * i / (n - 1)
+		var c := {"x": x, "y": cy, "r": r, "prop": kind, "group": g}
+		if i == 0:
+			c.lead = {"x": cx, "y": cy, "w": length, "h": thick, "variant": int(p[1] + p[2]) % 3}
+		out.append(c)
+	return out
+
+
+## Layout di una stanza della mappa (MapGen): una 1×1 è build(); una stanza grande cuce i template delle sue
+## celle (n.parts), spostati di 480×270 per cella. Poi toglie gli ostacoli davanti alle porte.
+static func build_room(n: Dictionary, gd := false) -> Dictionary:
+	var l: Dictionary
+	if n.parts.is_empty():
+		l = build(n.template, n.mirror, gd)
+	else:
+		l = {}
+		for k in n.parts.size():
+			var part: Dictionary = n.parts[k]
+			var p := build(part.template, part.mirror, gd)
+			var ox := float(part.dx) * MapGen.CELL_W
+			var oy := float(part.dy) * MapGen.CELL_H
+			for key in ["organs", "chimes", "silences", "pools", "currents"]:
+				for o in p[key]:
+					o.x += ox
+					o.y += oy
+			var organ0: int = l.organs.size() if k > 0 else 0
+			var chime0: int = l.chimes.size() if k > 0 else 0
+			for o in p.obstacles:
+				o.x += ox
+				o.y += oy
+				if o.has("organ"):
+					o.organ += organ0
+				if o.has("chime"):
+					o.chime += chime0
+				if o.has("group"):
+					o.group += 1000 * k
+				if o.has("lead"):
+					o.lead.x += ox
+					o.lead.y += oy
+			if k == 0:
+				l = p
+				continue
+			for key in ["organs", "chimes", "silences", "pools", "currents", "obstacles"]:
+				l[key].append_array(p[key])
+			l.gd = l.gd or p.gd
+	var points := []
+	for d in n.doors:
+		if not d.dead:
+			points.append(MapGen.entry_pos(n, d))
+	clear_doorways(l, points)
+	return l
+
+
+## Le porte restano libere: via colonne e oggetti di scena (interi) a meno di 28 px dal passaggio.
+## Organi e campane restano: sono macchine della stanza, non arredi.
+static func clear_doorways(l: Dictionary, points: Array) -> void:
+	var groups := {}
+	var near := {}
+	for i in l.obstacles.size():
+		var o: Dictionary = l.obstacles[i]
+		if o.has("organ") or o.has("chime"):
+			continue
+		for pt in points:
+			if Vector2(o.x, o.y).distance_to(pt) < o.r + 28:
+				near[i] = true
+				if o.has("group"):
+					groups[o.group] = true
+	var keep := []
+	for i in l.obstacles.size():
+		var o: Dictionary = l.obstacles[i]
+		if near.has(i) or (o.has("group") and groups.has(o.group)):
+			continue
+		keep.append(o)
+	l.obstacles = keep

@@ -1,6 +1,7 @@
 class_name Fx
 extends RefCounted
-## Solo presentazione: particelle, numeri, anelli, scossa, lampi, rallentatore, cartelli (porting di fx.ts, senza audio).
+## Solo presentazione: particelle, numeri, anelli, scossa, lampi, rallentatore, cartelli, effetti sonori e musica
+## (porting di fx.ts). Senza `audio` (test, strumenti) resta muto.
 ## Consuma gli eventi della simulazione e non la influenza mai (usa un RNG suo).
 
 const VOICE_COLORS := ["#6fd6ff", "#ff9de0", "#9dff9a", "#ffd27a", "#c4a6ff"]
@@ -30,6 +31,11 @@ var banner_life := 0.0
 var banner_max := 1.0
 var hp_lag := float(T.player_max_hp)
 var _rng := Rng.new(0xc0ffee)
+## AudioEngine e musica adattiva; null: niente suoni.
+var audio: AudioEngine = null
+var music: Music = null
+## Campane per frame: con tante Voci se ne sentono al massimo tre.
+var _bell_sounds := 0
 
 
 func rand() -> float:
@@ -96,7 +102,14 @@ static func _t(key: String, params := {}) -> String:
 
 ## Da chiamare dopo ogni tick di simulazione, prima di svuotare w.events.
 func consume(w: World) -> void:
+	var active_voices := 0
+	if audio != null:
+		for v in w.voices:
+			if v.active:
+				active_voices += 1
 	for ev in w.events:
+		if audio != null:
+			_sound(w, ev, active_voices)
 		match ev.type:
 			"beat":
 				if not ev.get("half", false):
@@ -244,8 +257,9 @@ func consume(w: World) -> void:
 						_popup(ev.x, ev.y - 12, "+%d" % int(ev.value), "#ffd27a")
 					"score":
 						_burst(ev.x, ev.y, 24, 40, 160, 0.5, "#9be7ff", true)
-					"boon":
-						_burst(ev.x, ev.y, 24, 40, 160, 0.5, "#ffffff", true)
+					"key":
+						_burst(ev.x, ev.y, 18, 30, 140, 0.5, "#ffcf5c", true)
+						_popup(ev.x, ev.y - 16, _t("popup.key"), "#ffcf5c")
 			"heal":
 				_burst(ev.x, ev.y, 16, 20, 90, 0.6, "#9dff9a", true, 0, -1, 1.2)
 				_popup(ev.x, ev.y - 16, "+%d" % int(ev.amount), "#9dff9a")
@@ -261,12 +275,23 @@ func consume(w: World) -> void:
 			"roomClear":
 				slowmo = T.slowmo_seconds
 				_banner(_t("banner.clear"), 1.2)
-			"choiceMade":
-				_flash("#ffffff", 0.12)
+			"formGain":
+				# Tre oggetti dello stesso Timbro: la Forma, col suo nome a tutto schermo.
+				var tc: String = GameData.TIMBRO_COLOR[ev.timbro]
+				_flash(tc, 0.18)
+				_burst(ev.x, ev.y, 48, 50, 200, 0.9, tc, true)
+				_ring(ev.x, ev.y, 6, 70, 0.6, tc)
+				_banner(_t("form.gain", {"name": _t("form.%s.name" % ev.timbro)}), 2.0, tc)
 			"buy":
 				_burst(ev.x, ev.y, 16, 30, 140, 0.5, "#ffd27a", true)
 			"denied":
 				_popup(ev.x, ev.y - 22, _t("banner.denied"), "#ff6b6b")
+			"doorLocked":
+				# Scritta un passo dentro la stanza, così non esce dallo schermo.
+				var inw := World.door_inward(ev.side)
+				_popup(ev.x + inw.x * 44, ev.y + inw.y * 22 - (10 if inw.y == 0 else 0), _t("popup.locked"), "#ff6b6b")
+				_burst(ev.x, ev.y, 6, 20, 70, 0.25, "#ffd27a", false)
+				_trauma(0.12)
 			"fountain":
 				_burst(ev.x, ev.y, 40, 30, 160, 0.8, "#6fd6ff", true, 0, -1, 0.8)
 			"hazardHit":
@@ -326,6 +351,168 @@ func consume(w: World) -> void:
 			ghosts.append({"x": v.x, "y": v.y, "face": v.face, "life": 0.18, "max": 0.18, "color": PixelArt.col(voice_color(i))})
 
 
+## Effetti sonori e musica di un evento (gli stessi di fx.ts).
+func _sound(w: World, ev: Dictionary, active_voices: int) -> void:
+	var a := audio
+	var mine: bool = ev.get("voice", -1) < 0
+	match ev.type:
+		"beat":
+			if music != null:
+				music.set_context(w.biome.id, (w.boss.boss.phase if w.boss.boss != null else 1) if w.boss != null and not w.boss.dead else 0)
+				music.on_beat(int(ev.n), ev.half, active_voices, 2 if w.boss != null else (0 if w.cleared else 1))
+		"swing":
+			a.play("swingHeavy" if ev.get("heavy", false) else "swing", 1.0 if mine else 1.3, 1.0 if mine else 0.45)
+		"parryStart":
+			a.play("parryStart")
+		"parry":
+			a.play("parry")
+		"fire":
+			a.play("bow", 1.0 + ev.charge * 0.3 if mine else 1.4, 1.0 if mine else 0.45)
+		"detonate":
+			if ev.count > 0:
+				a.play("boom", 1.2)
+		"bellPlace":
+			a.play("bellPlace")
+		"bellRing":
+			if _bell_sounds < 3:
+				_bell_sounds += 1
+				a.play("bell", 1.0 if mine else 1.5 + ev.voice * 0.25, 0.9 if mine else 0.4)
+		"beam":
+			if ev.get("on", false):
+				a.play("beamOn", 1.0 if mine else 1.3, 1.0 if mine else 0.4)
+		"pulse":
+			a.play("pulse", 0.8 + ev.streak * 0.15, 1.0 if mine else 0.45)
+		"battuta":
+			a.play("slam", 1.3 if mine else 1.6, 0.8 if mine else 0.35)
+		"hit":
+			if ev.kind == "status":
+				if ev.get("kill", false):
+					a.play("kill", 1.3)
+			elif ev.kind == "weapon" or ev.kind == "dash" or ev.kind == "reflect":
+				a.play("shieldHit" if ev.get("shield", false) else ("hitHeavy" if ev.get("heavy", false) else "hit"), 1.0 if mine else 1.3, 1.0 if mine else 0.55)
+				if music != null:
+					music.hit_note(int(ev.get("combo", 0)), not mine)
+		"chord":
+			if music != null:
+				music.chord_stab()
+		"dash":
+			a.play("dash", 1.0 if mine else 1.4, 1.0 if mine else 0.4)
+		"hurt":
+			a.play("hurt")
+		"death":
+			a.play("death")
+		"enemyDie":
+			if ev.get("boss", false):
+				a.play("bossPhase", 1.5)
+			else:
+				a.play("kill", 1.45 - ev.r * 0.07)
+		"windup":
+			a.play("windupHeavy" if ev.ai == "slammer" or ev.ai == "boss" else "windup")
+		"lunge":
+			a.play("lunge")
+		"shoot":
+			a.play("shoot")
+		"slam":
+			a.play("slam")
+		"shield":
+			a.play("shield")
+		"spawn":
+			a.play("spawn")
+		"projHit":
+			if ev.get("reflect", false) and ev.get("deflect", false):
+				a.play("reflect")
+			elif ev.get("deflect", false):
+				a.play("deflect")
+		"status":
+			if ev.status == "burn":
+				a.play("burn")
+		"partitura":
+			a.play("choose", 0.8)
+			a.play("bossPhase", 2.0)
+		"eventOpen":
+			a.play("relic", 0.7)
+		"eventDone":
+			a.play("choose")
+		"secretOpen":
+			a.play("doors", 1.3)
+		"fusion":
+			a.play("relic", 1.3)
+			a.play("choose")
+		"reaction":
+			a.play("charge", 0.8)
+		"lightning":
+			a.play("zap")
+		"explode":
+			a.play("boom")
+		"pickup":
+			match ev.kind:
+				"note":
+					a.play("note", 1.0 + rand() * 0.25)
+				"relic":
+					a.play("relic")
+				"pile":
+					a.play("coins")
+				"score":
+					a.play("relic", 1.2)
+				"key":
+					a.play("buy", 1.25)
+					a.play("shieldHit", 1.3)
+		"heal":
+			a.play("heal")
+		"roomClear":
+			if music != null:
+				music.fanfare()
+			a.play("doors")
+		"formGain":
+			a.play("choose")
+		"buy":
+			a.play("buy")
+		"denied":
+			a.play("denied")
+		"doorLocked":
+			a.play("shieldHit", 0.6)
+			a.play("denied", 0.8)
+		"doorUnlock":
+			a.play("shieldHit", 1.2)
+			a.play("doors", 1.4)
+		"fountain":
+			a.play("water")
+		"hazardWarn":
+			if ev.kind == "pipe":
+				a.play("pipeWarn")
+		"hazardHit":
+			a.play("pipe" if ev.kind == "pipe" else ("splash" if ev.kind == "emerge" else "slam"))
+		"waveWarn":
+			a.play("waveWarn")
+		"waveGo":
+			a.play("wave")
+		"submerge", "emerge":
+			a.play("splash", 1.0 if ev.type == "emerge" else 0.8)
+		"summon":
+			a.play("spawn", 0.8)
+		"bossPhase":
+			a.play("bossPhase")
+		"organ":
+			a.play("pulse", 0.9 if ev.get("tuned", false) else 0.6)
+		"steal":
+			a.play("denied", 0.8)
+		"voiceFree":
+			a.play("relic", 0.6)
+		"toll":
+			a.play("bell", 0.9)
+		"pitOpen":
+			a.play("slam", 0.7)
+		"tune":
+			a.play("parry", 0.7)
+		"biome":
+			a.play("bell", 0.6)
+		"victory":
+			if music != null:
+				music.fanfare()
+		"charged":
+			a.play("charge")
+
+
 static func _decay(list: Array, dt: float) -> Array:
 	var out := []
 	for o in list:
@@ -337,6 +524,7 @@ static func _decay(list: Array, dt: float) -> Array:
 
 ## Avanza gli effetti in tempo reale (continuano anche durante l'hitstop).
 func update(dt: float, w: World) -> void:
+	_bell_sounds = 0
 	var alive := []
 	for p in parts:
 		p.life -= dt

@@ -24,19 +24,15 @@ func test_porta_maledetta() -> void:
 		if found:
 			break
 		var w := World.new("MALEDETTA%d" % s)
-		var node = null
-		for n in w.map.nodes:
-			if n.get("cursed", false) and n.reward != "boon":
-				node = n
-				break
-		if node == null:
+		var node := w.debug_room("cursed")
+		if node.is_empty() or node.reward == "timbro":
 			continue
 		found = true
 		w.enter_node(node)
 		check(w.relics.any(func(id): return GameData.RELIC_BY_ID[id].rarity == "dissonance"), "Dissonanza ricevuta")
 		w.debug_clear_room()
 		idle(w, 3)
-		check_eq(w.pickups.filter(func(p): return p.kind != "note").size(), 2, "ricompensa doppia")
+		check_eq(w.pickups.filter(func(p): return p.kind not in ["note", "key"]).size(), 2, "ricompensa doppia")
 	check(found, "porta maledetta trovata")
 
 
@@ -116,9 +112,9 @@ func test_cuore_di_pietra() -> void:
 
 func test_orchestra() -> void:
 	var w := _w()
-	for id in ["ottoni_brace", "organo_tensione", "archi_vibrato", "legni_germoglio"]:
-		w.boons.append({"id": id, "rarity": "common", "level": 1})
-	Inventory.rebuild_sources(w)
+	# Un oggetto per Timbro conta un Timbro: quattro Timbri, ma Orchestra si ferma a +3.
+	for id in ["candela", "pila", "ceralacca_rossa", "inchiostro_seppia"]:
+		w.add_relic(id)
 	w.add_relic("orchestra")
 	check_eq(w.voices.size(), 4, "Voci")
 
@@ -139,10 +135,7 @@ func _shop_price(with_coin: bool) -> float:
 	var w := World.new("SCONTO")
 	if with_coin:
 		w.add_relic("moneta_forata")
-	for n in w.map.nodes:
-		if n.kind == "shop":
-			w.enter_node(n)
-			break
+	w.enter_node(w.debug_room("shop"))
 	for p in w.pedestals:
 		if p.kind == "heal":
 			return p.price

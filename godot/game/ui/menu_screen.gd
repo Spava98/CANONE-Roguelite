@@ -32,6 +32,8 @@ var desc_override := ""
 var desc_color: Variant = CREAM
 ## Riquadro del pannello scuro; vuoto: nessun pannello (la scena dietro resta visibile).
 var panel := Rect2(60, 14, 360, 242)
+## Falso: niente riquadro e testi allineati a sinistra (menu principale, sopra la cattedrale).
+var frame := true
 var show_desc := true
 ## Dove scrivere la descrizione (y) e quante righe al massimo.
 var desc_y := 206
@@ -50,6 +52,8 @@ var _clip: Control
 var _inner: Control
 var _list_rect := Rect2()
 var _row_h := 13
+## Righe di voci delle sezioni (`sections`): su e giù passano alla riga accanto, senza saltare quelle corte.
+var _rows: Array = []
 
 
 func _init() -> void:
@@ -110,6 +114,61 @@ func grid(items: Array, opts := {}) -> void:
 		add(button(items[i]), Rect2((i % cols) * cell.x, (i / cols) * cell.y, cell.x - 2, cell.y - 2), _inner)
 
 
+## Sezioni con un titolo e una griglia di caselle, una sotto l'altra, che scorrono insieme (gli oggetti della run).
+## `secs`: [{label, color, items}]. opts: x, y, w, h (area visibile), cell (Vector2).
+func sections(secs: Array, opts := {}) -> void:
+	var cell: Vector2 = opts.get("cell", Vector2(24, 22))
+	var w: float = opts.get("w", panel.size.x - 24)
+	var cols := maxi(1, int(w / cell.x))
+	_row_h = int(cell.y)
+	_list_rect = Rect2(opts.get("x", panel.position.x + 12), opts.get("y", panel.position.y + 34), w, opts.get("h", 180.0))
+	_clip = Control.new()
+	_clip.clip_contents = true
+	_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clip.position = _list_rect.position
+	_clip.size = _list_rect.size
+	add_child(_clip)
+	_inner = Control.new()
+	_inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clip.add_child(_inner)
+	var heads := []
+	var y := 0.0
+	for sec in secs:
+		heads.append([sec, y])
+		var top := y
+		y += 11
+		for i in sec.items.size():
+			if i % cols == 0:
+				_rows.append([])
+			var b := button(sec.items[i])
+			b.bare = true
+			# Col focus sulla prima riga si vede anche il titolo della sezione.
+			if i < cols:
+				b.set_meta("top", top)
+			add(b, Rect2((i % cols) * cell.x, y + (i / cols) * cell.y, cell.x - 2, cell.y - 2), _inner)
+			_rows[-1].append(b)
+		y += ceili(sec.items.size() / float(cols)) * cell.y + 3
+	_inner.size = Vector2(w, maxf(0, y - 5))
+	_inner.draw.connect(func() -> void:
+		for h in heads:
+			var tw := PixelArt.big_width(h[0].label)
+			PixelArt.big_text(_inner, h[0].label, 0, h[1], h[0].color)
+			_inner.draw_rect(Rect2(tw + 4, h[1] + 5, maxf(0, w - tw - 8), 1), Color(PixelArt.col(h[0].color), 0.3)))
+
+
+func _neighbor_row(from: PixelButton, d: Vector2i) -> PixelButton:
+	for r in _rows.size():
+		var i: int = _rows[r].find(from)
+		if i < 0:
+			continue
+		if d.y != 0:
+			var row: Array = _rows[posmod(r + d.y, _rows.size())]
+			return row[mini(i, row.size() - 1)]
+		# Sinistra e destra scorrono tutte le caselle in ordine di lettura.
+		return _buttons[posmod(_buttons.find(from) + d.x, _buttons.size())]
+	return null
+
+
 ## Una voce dalle chiavi di un dizionario (vedi `list`).
 static func button(it: Dictionary) -> PixelButton:
 	var b := PixelButton.new()
@@ -125,6 +184,7 @@ static func button(it: Dictionary) -> PixelButton:
 	b.meter = it.get("meter", -1.0)
 	b.icon = it.get("icon")
 	b.card = it.get("card", false)
+	b.aura = it.get("aura")
 	return b
 
 
@@ -184,8 +244,9 @@ func _on_focus(c: Control) -> void:
 	# Lista che scorre: la voce col focus resta visibile.
 	if _inner != null and c.get_parent() == _inner:
 		var top := -_inner.position.y
-		if c.position.y < top:
-			_inner.position.y = -c.position.y
+		var first: float = c.get_meta("top", c.position.y)
+		if first < top:
+			_inner.position.y = -first
 		elif c.position.y + _row_h > top + _list_rect.size.y:
 			_inner.position.y = -(c.position.y + _row_h - _list_rect.size.y)
 	queue_redraw()
@@ -228,6 +289,11 @@ func _input(e: InputEvent) -> void:
 			if n != null:
 				n.grab_focus()
 		return
+	if e is InputEventMouseButton and e.pressed and not _rows.is_empty() and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var step := _row_h * (-1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+		_inner.position.y = clampf(_inner.position.y - step, minf(0, _list_rect.size.y - _inner.size.y), 0)
+		get_viewport().set_input_as_handled()
+		return
 	if e.is_action_pressed(&"ui_accept"):
 		get_viewport().set_input_as_handled()
 		var f := focused()
@@ -249,6 +315,8 @@ func _input(e: InputEvent) -> void:
 ## La voce più vicina in direzione `d` (centro contro centro, penalizzando lo scarto laterale, prima nel cono di 45°);
 ## se non ce n'è, il giro da capo: la più lontana dalla parte opposta, sulla stessa linea.
 func _neighbor(from: PixelButton, d: Vector2i) -> PixelButton:
+	if not _rows.is_empty():
+		return _neighbor_row(from, d)
 	var o := from.get_global_rect().get_center()
 	var best: PixelButton = null
 	var best_s := INF
@@ -280,14 +348,35 @@ func _process(_d: float) -> void:
 	queue_redraw()
 
 
+## Riquadro: pietra quasi nera, bordo blu della cattedrale, filetto d'oro interrotto da un rombo agli angoli.
+func _draw_panel() -> void:
+	var p := panel
+	draw_rect(p, Color(0.012, 0.02, 0.045, 0.93))
+	draw_rect(p.grow(-0.5), Color("#1e3e5b"), false, 1.0)
+	var g := Color("#a5742f")
+	var i := p.grow(-2)
+	var a := Color(g, 0.55)
+	draw_rect(Rect2(i.position.x + 6, i.position.y, i.size.x - 12, 1), a)
+	draw_rect(Rect2(i.position.x + 6, i.end.y - 1, i.size.x - 12, 1), a)
+	draw_rect(Rect2(i.position.x, i.position.y + 6, 1, i.size.y - 12), a)
+	draw_rect(Rect2(i.end.x - 1, i.position.y + 6, 1, i.size.y - 12), a)
+	for x in [i.position.x + 1, i.end.x - 4]:
+		for y in [i.position.y + 1, i.end.y - 4]:
+			draw_rect(Rect2(x + 1, y, 1, 3), g)
+			draw_rect(Rect2(x, y + 1, 3, 1), g)
+			draw_rect(Rect2(x + 1, y + 1, 1, 1), Color("#ffe9a0"))
+
+
 func _draw() -> void:
 	if dim > 0:
 		draw_rect(Rect2(0, 0, W, H), Color(INK, dim))
-	if panel.size.x > 0:
-		draw_rect(panel, Color(0.03, 0.04, 0.08, 0.9))
-		draw_rect(panel.grow(-0.5), Color("#3a4370"), false, 1.0)
-		draw_rect(panel.grow(-2.5), Color(1, 0.81, 0.36, 0.25), false, 1.0)
+	if panel.size.x > 0 and frame:
+		_draw_panel()
 	var cx := panel.get_center().x if panel.size.x > 0 else W / 2.0
+	var al := 1
+	if not frame:
+		cx = panel.position.x + 12
+		al = 0
 	var y := panel.position.y + 6
 	if title != "":
 		PixelArt.big_text(self, title, cx, y, title_color, 1, 1)
@@ -307,7 +396,7 @@ func _draw() -> void:
 	var dy := desc_y
 	if message != "":
 		for line in PixelArt.wrap(PixelArt.plain(message), int(panel.size.x) - 24):
-			PixelArt.big_text(self, line, cx, dy - 12, message_color, 1, 1)
+			PixelArt.big_text(self, line, cx, dy - 12, message_color, 1, al)
 			dy += 10
 	if show_desc:
 		var f := focused()
@@ -315,6 +404,6 @@ func _draw() -> void:
 		if text != "":
 			var lines := PixelArt.wrap(PixelArt.plain(text), int(panel.size.x) - 24)
 			for i in mini(lines.size(), desc_lines):
-				PixelArt.big_text(self, lines[i], cx, dy + i * 10, desc_color if i == 0 or desc_override == "" else CREAM, 1, 1)
+				PixelArt.big_text(self, lines[i], cx, dy + i * 10, desc_color if i == 0 or desc_override == "" else CREAM, 1, al)
 	if hint != "":
-		PixelArt.text_shadow(self, PixelArt.plain(hint), cx, panel.end.y - 9 if panel.size.x > 0 else H - 10, MUTED, 1, 1)
+		PixelArt.text_shadow(self, PixelArt.plain(hint), cx, panel.end.y - 9 if panel.size.x > 0 else H - 10, MUTED, 1, al)

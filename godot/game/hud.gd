@@ -29,10 +29,12 @@ var _c: Node2D
 var _low_hp_vignette: Texture2D
 var _dash_was_ready := true
 var _dash_flash := 0
-## Pannello aperto: "", "choice", "event", "dead", "victory"; con le aree cliccabili e la voce evidenziata.
+## Pannello aperto: "", "event", "dead", "victory"; con le aree cliccabili e la voce evidenziata.
 var _panel := ""
 var _hits: Array[Rect2] = []
 var _sel := 0
+## Camera della vista (WorldView.cam): per mettere il pannello della porta accanto alla porta.
+var cam := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -59,9 +61,7 @@ func _process(_delta: float) -> void:
 	if w == null:
 		return
 	var kind := ""
-	if w.phase == "choice" and w.choice != null:
-		kind = "choice"
-	elif w.phase == "event" and w.event != null:
+	if w.phase == "event" and w.event != null:
 		kind = "event"
 	elif w.phase == "dead" and w.over_ticks > 40 and end_panels:
 		kind = "dead"
@@ -96,7 +96,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k: int = event.physical_keycode - KEY_1
-		if k >= 0 and k < 9 and (_panel == "choice" or _panel == "event"):
+		if k >= 0 and k < 9 and _panel == "event":
 			_activate(k)
 
 
@@ -142,8 +142,6 @@ func _draw() -> void:
 	if fx != null and fx.fade > 0:
 		_c.draw_rect(Rect2(0, 0, VIEW_W, VIEW_H), Color(INK, fx.fade))
 	match _panel:
-		"choice":
-			_draw_choice()
 		"event":
 			_draw_event()
 		"dead", "victory":
@@ -226,29 +224,27 @@ func _draw_hud() -> void:
 
 	_icon("note", "#ffd27a", 9, 25)
 	_text(str(w.notes), 14, 23, "#ffd27a")
+	if w.mode == "run":
+		_icon("key", "#ffcf5c" if w.keys > 0 else "#6b7299", 9, 36)
+		_text(str(w.keys), 14, 33, "#ffcf5c" if w.keys > 0 else "#6b7299")
 	var vl := GameData.t("hud.voices")
 	_text(vl, 40, 23, "#8c95bd")
 	for i in w.voices.size():
 		_c.draw_rect(Rect2(42 + vl.length() * 4 + i * 6, 23, 4, 5), _col(Fx.voice_color(i) if w.voices[i].active else "#2a2f4d"))
 
-	# Inventario compatto: doni e reliquie, trasparente quando la Corifea ci passa sotto.
-	var per_row := 12
-	var step := 14
-	var inv_y := 31
-	var near := p.x < 4 + per_row * step + 12 and p.y < inv_y + 2 * step + 18
-	var mod := Color(1, 1, 1, 0.3 if near else 1.0)
-	var boon_ids := []
-	var levels := []
-	for b in w.boons:
-		boon_ids.append(b.id)
-		levels.append(b.level)
-	_inv_row(boon_ids, "boon", inv_y, levels, mod, per_row, step)
-	_inv_row(w.relics, "relic", inv_y + step if not w.boons.is_empty() else inv_y, [], mod, per_row, step)
-
+	var right_y := 12
 	if w.mode == "run":
-		_text("%s  %s %d/%d" % [GameData.t("hud.biome.%s" % w.biome.id), GameData.t("hud.room"), int(w.node.layer) + 1, w.total_rooms], VIEW_W - 8, 4, CREAM, 1, 2)
-	_text("%s %d" % [GameData.t("hud.kills"), w.kills], VIEW_W - 8, 12, "#8c95bd", 1, 2)
-	_text("%s %d" % [GameData.t("hud.chords"), w.chords], VIEW_W - 8, 20, "#ffcf5c", 1, 2)
+		var n := int(w.map.n)
+		var label := "%s  %s %d/%d" % [GameData.t("hud.biome.%s" % w.biome.id), GameData.t("hud.choices"), mini(int(w.map.choices), n), n] if n > 0 else GameData.t("hud.biome.%s" % w.biome.id)
+		_text(label, VIEW_W - 8, 4, CREAM, 1, 2)
+		# Minimappa: le stanze intorno, come in Isaac. Trasparente quando l'eroe ci passa sotto.
+		var mr := Rect2(VIEW_W - 8 - MINI_W, 13, MINI_W, MINI_H)
+		var hero := Vector2(p.x, p.y) - cam
+		var under := mr.grow(10).has_point(hero)
+		draw_map(_c, w, mr, 2, 0.35 if under else 1.0)
+		right_y = int(mr.end.y) + 3
+	_text("%s %d" % [GameData.t("hud.kills"), w.kills], VIEW_W - 8, right_y, "#8c95bd", 1, 2)
+	_text("%s %d" % [GameData.t("hud.chords"), w.chords], VIEW_W - 8, right_y + 8, "#ffcf5c", 1, 2)
 	if w.countdown > 0 and not w.cleared:
 		var secs := ceili(w.countdown / 60.0)
 		_text("%s %d" % [GameData.t("hud.countdown"), secs], VIEW_W / 2, 18, "#ff5a7a" if secs <= 10 else CREAM, 2, 1)
@@ -270,30 +266,26 @@ func _draw_hud() -> void:
 	var beat := (w.tick / T.beat_ticks) % 4
 	var ph := float(w.tick % T.beat_ticks) / T.beat_ticks
 	var my := VIEW_H - 11
+	# Metronomo del battito: in basso al centro, ma nell'angolo in basso a sinistra quando la stanza ha una
+	# porta in basso, aperta o murata (mappa esplorabile), per non coprirla.
+	var mx := VIEW_W / 2.0 - 18
+	# Conta anche le porte murate dei rami scartati (closed), che la vista disegna nel muro.
+	if w.mode == "run" and w.node.has("doors"):
+		for d in w.node.doors:
+			if d.side == "s" and (not d.dead or d.get("closed", false)) and absf(MapGen.door_pos(w.node, d).x - cam.x - VIEW_W / 2.0) < 40:
+				mx = 10
 	for i in 4:
 		var on := i == beat
 		var size := 5 + roundi(fx.beat_pulse * 2) if on else 5
-		_c.draw_rect(Rect2(roundi(VIEW_W / 2.0 - 18 + i * 10 - (size - 5) / 2.0), roundi(my - (size - 5) / 2.0), size, size), _col("#ffcf5c" if on else "#2a2f4d"))
-	_c.draw_rect(Rect2(VIEW_W / 2 - 18, my + 7, 35, 1), _col("#4a5488"))
-	_c.draw_rect(Rect2(roundi(VIEW_W / 2.0 - 18 + ph * 34), my + 6, 2, 3), _col("#ffcf5c"))
+		_c.draw_rect(Rect2(roundi(mx + i * 10 - (size - 5) / 2.0), roundi(my - (size - 5) / 2.0), size, size), _col("#ffcf5c" if on else "#2a2f4d"))
+	_c.draw_rect(Rect2(mx, my + 7, 35, 1), _col("#4a5488"))
+	_c.draw_rect(Rect2(roundi(mx + ph * 34), my + 6, 2, 3), _col("#ffcf5c"))
 	if w.stress:
 		_text("%s %d/%d" % [GameData.t("hud.stress"), w.enemies.size(), w.projectiles.size()], VIEW_W / 2, 30, "#ff5a7a", 1, 1)
 	if fx.banner_life > 0:
 		var k := fx.banner_life / fx.banner_max
 		var a := minf(1, minf(k * 3, (1 - k) * 8 + 0.1))
 		_text(fx.banner, VIEW_W / 2, 52, Color(fx.banner_color, a), 3, 1)
-
-
-func _inv_row(ids: Array, kind: String, y: int, levels: Array, mod: Color, per_row: int, step: int) -> void:
-	var fits := per_row - 1 if ids.size() > per_row else ids.size()
-	for i in fits:
-		var gx := 4 + i * step
-		_c.draw_texture(PixelArt.item_icon(kind, ids[i]), Vector2(gx, y), mod)
-		var lv: int = levels[i] if i < levels.size() else 1
-		for l in range(1, lv):
-			_c.draw_rect(Rect2(gx + 12, y + 13 - l * 2, 2, 1), Color(1, 1, 1, mod.a))
-	if fits < ids.size():
-		_text("+%d" % (ids.size() - fits), 4 + fits * step + 1, y + 4, Color(_col(CREAM), mod.a))
 
 
 # ─── Pannelli ──────────────────────────────────────────────────────────
@@ -304,92 +296,158 @@ func _frame(r: Rect2, border: Color, fill := Color(0.04, 0.05, 0.1, 0.94)) -> vo
 	_c.draw_rect(Rect2(r.position + Vector2(0.5, 0.5), r.size - Vector2.ONE), border, false, 1.0)
 
 
-static func boon_desc(opt: Dictionary) -> String:
-	var def: Dictionary = GameData.BOON_BY_ID[opt.id]
-	var power := GameData.boon_power("rare" if opt.rarity == "duo" else opt.rarity, int(opt.level))
-	var params := {}
-	for k in def.get("show", {}):
-		var v: float = def.show[k] * power
-		params[k] = str(int(round(v))) if absf(v - round(v)) < 0.05 or v >= 10 else "%.1f" % v
-	return PixelArt.plain(GameData.t("boon.%s.desc" % opt.id, params))
-
-
-func _draw_choice() -> void:
-	var ch: Dictionary = w.choice
-	_c.draw_rect(Rect2(0, 0, VIEW_W, VIEW_H), Color(INK, 0.72))
-	var tcol: String = GameData.TIMBRO_COLOR.get(ch.timbro, CREAM)
-	PixelArt.big_text(_c, GameData.t("choice.title.%s" % ch.timbro), VIEW_W / 2, 26, tcol, 2, 1)
-	var n: int = ch.options.size()
-	var cw := 140
-	var gap := 10
-	var x0 := VIEW_W / 2 - (n * cw + (n - 1) * gap) / 2
-	for i in n:
-		var opt: Dictionary = ch.options[i]
-		var r := Rect2(x0 + i * (cw + gap), 60, cw, 150)
-		_hits.append(r)
-		var rc := _col(GameData.BOON_RARITY_COLOR.get(opt.rarity, "#c8d0ff"))
-		var sel := i == _sel
-		_frame(r, rc if sel else Color(rc, 0.45), Color(0.07, 0.07, 0.15, 0.97) if sel else Color(0.04, 0.05, 0.1, 0.94))
-		if sel:
-			_c.draw_rect(Rect2(r.position.x, r.position.y - 3, r.size.x, 2), rc)
-		PixelArt.text_shadow(_c, str(i + 1), r.position.x + 5, r.position.y + 4, "#8c95bd")
-		var icon := PixelArt.item_icon("boon", opt.id)
-		_c.draw_texture_rect(icon, Rect2(r.position.x + cw / 2 - 16, r.position.y + 8, 32, 32), false)
-		var y := r.position.y + 46
-		for line in PixelArt.wrap(GameData.t("boon.%s.name" % opt.id), cw - 12):
-			PixelArt.big_text(_c, line, r.position.x + cw / 2, y, rc, 1, 1)
-			y += 11
-		var tag := GameData.t("rarity.%s" % opt.rarity)
-		if opt.level > 1:
-			tag += "  Lv %d" % opt.level
-		PixelArt.big_text(_c, tag, r.position.x + cw / 2, y, "#8c95bd", 1, 1)
-		y += 13
-		if opt.get("replaces") != null:
-			PixelArt.big_text(_c, "> " + GameData.t("boon.%s.name" % opt.replaces), r.position.x + cw / 2, y, "#ffab6b", 1, 1)
-			y += 13
-		for line in PixelArt.wrap(boon_desc(opt), cw - 12):
-			if y > r.end.y - 12:
-				break
-			PixelArt.big_text(_c, line, r.position.x + 6, y, CREAM)
-			y += 11
-	PixelArt.text_shadow(_c, "1-3 / CLIC", VIEW_W / 2, 240, "#4a5488", 1, 1)
-
-
 func _draw_event() -> void:
 	var ev: Dictionary = w.event
 	_c.draw_rect(Rect2(0, 0, VIEW_W, VIEW_H), Color(INK, 0.72))
-	var panel := Rect2(40, 24, 400, 222)
-	_frame(panel, _col("#c4a6ff", 0.6))
-	PixelArt.big_text(_c, GameData.t("event.%s.title" % ev.id), VIEW_W / 2, 32, "#c4a6ff", 2, 1)
-	var y := 60.0
-	for line in PixelArt.wrap(PixelArt.plain(GameData.t("event.%s.text" % ev.id)), 380):
-		PixelArt.big_text(_c, line, VIEW_W / 2, y, CREAM, 1, 1)
-		y += 11
-	y = maxf(y + 8, 130)
+	var x0 := 192.0
+	var cw := 238.0
+	var text := PixelArt.wrap(PixelArt.plain(GameData.t("event.%s.text" % ev.id)), int(cw))
+	# Prima le misure (testo, scelte), poi il riquadro alto quanto serve, centrato in verticale.
+	var tail := RegEx.create_from_string("\\s*\\([^)]*\\)\\s*$")
+	var rows := []
+	var oh := 0.0
 	for i in ev.options.size():
 		var opt: Dictionary = ev.options[i]
-		var label := "%d. %s" % [i + 1, PixelArt.plain(GameData.t("event.%s.%s" % [ev.id, opt.id]))]
-		var cost = opt.get("cost")
-		if cost is Dictionary and not cost.is_empty():
-			var parts := []
-			if cost.get("notes"):
-				parts.append(GameData.t("event.cost.notes", {"n": int(cost.notes)}))
-			if cost.get("hp"):
-				parts.append(GameData.t("event.cost.hp", {"n": int(cost.hp)}))
-			if cost.get("relic"):
-				parts.append(GameData.t("event.cost.relic"))
-			label += "  (" + ", ".join(parts) + ")"
-		var lines := PixelArt.wrap(label, 372)
-		var r := Rect2(50, y, 380, lines.size() * 11 + 6)
-		_hits.append(r)
 		var ok := RunEvents.option_valid(w, opt)
+		var chips := _event_chips(opt)
+		var chips_w := 0.0
+		for ch in chips:
+			chips_w += _chip_width(ch) + 3
+		var label := "%d. %s" % [i + 1, tail.sub(PixelArt.plain(GameData.t("event.%s.%s" % [ev.id, opt.id])), "")]
+		var lines := PixelArt.wrap(label, int(cw - 14 - chips_w))
+		var why := "" if ok else _event_lack(opt)
+		var h := lines.size() * 11 + 6 + (10 if why != "" else 0)
+		rows.append([opt, ok, chips, lines, why, h])
+		oh += h + 4
+	var body := maxf(132.0, text.size() * 11 + 8 + oh)
+	var ph := 32 + body + 22
+	var top := roundf((VIEW_H - ph) / 2)
+	_frame(Rect2(40, top, 400, ph), _col("#c4a6ff", 0.6))
+	PixelArt.big_text(_c, GameData.t("event.%s.title" % ev.id), VIEW_W / 2, top + 8, "#c4a6ff", 2, 1)
+	_draw_event_portrait(ev.id, Rect2(50, top + 32, 132, 132))
+	var y := top + 32
+	for line in text:
+		PixelArt.big_text(_c, line, x0, y, CREAM)
+		y += 11
+	y += 8
+	for i in rows.size():
+		var row: Array = rows[i]
+		var ok: bool = row[1]
+		var chips: Array = row[2]
+		var r := Rect2(x0, y, cw, row[5])
+		_hits.append(r)
 		var sel = i == _sel
 		_frame(r, _col("#c4a6ff") if sel and ok else _col("#4a5488"), Color(0.08, 0.07, 0.16, 0.97) if sel else Color(0.04, 0.05, 0.1, 0.94))
 		var ly := y + 3
-		for line in lines:
+		for line in row[3]:
 			PixelArt.big_text(_c, line, r.position.x + 4, ly, CREAM if ok else "#4a5488")
 			ly += 11
+		if row[4] != "":
+			PixelArt.text_shadow(_c, String(row[4]).to_upper(), r.position.x + 12, ly + 1, "#ff6b6b", 1)
+		var cx := r.end.x - 4
+		for k in range(chips.size() - 1, -1, -1):
+			cx -= _chip_width(chips[k])
+			_draw_chip(chips[k], cx, y + 4, ok)
+			cx -= 3
 		y = r.end.y + 4
+	PixelArt.text_shadow(_c, "1-%d / CLIC" % ev.options.size(), 116, top + ph - 12, "#4a5488", 1, 1)
+
+
+## Il ritratto: la scena rifatta in attesa ingrandita 2×, su un fondo di navata; se non c'è, la scena vecchia o un "?".
+func _draw_event_portrait(id: String, r: Rect2) -> void:
+	_frame(r, _col("#c4a6ff", 0.6), Color("#0d1122"))
+	var inner := r.grow(-2)
+	_c.draw_rect(Rect2(inner.position.x, inner.end.y - 34, inner.size.x, 34), Color("#1a2036"))
+	_c.draw_rect(Rect2(inner.position.x, inner.end.y - 34, inner.size.x, 1), Color("#262e4a"))
+	var t := w.tick * 1000.0 / 60.0
+	if PixelArt.has_event2(id):
+		var info := PixelArt.event2_info(id)
+		var foot := inner.end.y - 12
+		var ex := inner.position.x + inner.size.x / 2
+		_c.draw_set_transform(Vector2(ex, foot), 0, Vector2(2, 2))
+		var sh := PackedVector2Array()
+		for k in 16:
+			var a := k * TAU / 16
+			sh.append(Vector2(cos(a) * 22, sin(a) * 3.5))
+		_c.draw_colored_polygon(sh, Color(INK, 0.5))
+		_c.draw_texture(PixelArt.event2_frame(id, "idle", t), Vector2(-int(info.w) / 2, -int(info.foot)))
+		_c.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	else:
+		var old := PixelArt.event_frame(id, w.tick / 8, false)
+		if old != null:
+			var sz := old.get_size() * 2
+			_c.draw_texture_rect(old, Rect2(inner.position.x + (inner.size.x - sz.x) / 2, inner.end.y - 10 - sz.y, sz.x, sz.y), false)
+		else:
+			PixelArt.big_text(_c, "?", inner.position.x + inner.size.x / 2, inner.position.y + 44, "#c8d0ff", 4, 1)
+
+
+## Le icone di una scelta: prima i costi (rossi), poi gli esiti. Ogni chip è [icona, colore, testo].
+func _event_chips(opt: Dictionary) -> Array:
+	var out := []
+	var cost = opt.get("cost")
+	if cost is Dictionary:
+		if cost.get("notes"):
+			out.append(["notes", "#ff6b6b", "-%d" % int(cost.notes)])
+		if cost.get("hp"):
+			out.append(["heal", "#ff6b6b", "-%d" % int(cost.hp)])
+		if cost.get("relic"):
+			out.append(["relic", "#ff6b6b", "-"])
+	_outcome_chips(opt.get("outcomes", []), out)
+	return out
+
+
+func _outcome_chips(list: Array, out: Array) -> void:
+	for o in list:
+		match o.kind:
+			"healFrac":
+				out.append(["heal", "#7ee08a", "%d%%" % roundi(float(o.frac) * 100)])
+			"damage":
+				out.append(["heal", "#ff6b6b", "-%d" % int(o.amount)])
+			"maxHp":
+				out.append(["heart_broken" if o.amount < 0 else "heal", "#ff6b6b" if o.amount < 0 else "#7ee08a", "%+d" % int(o.amount)])
+			"notes":
+				out.append(["notes", "#ffcf5c", "+%d" % int(o.amount)])
+			"relic":
+				out.append(["relic", GameData.RELIC_RARITY_COLOR.get(o.get("rarity", "common"), "#c8d0ff"), ""])
+			"dissonance":
+				out.append(["dissonance", "#b05cff", ""])
+			"removeDissonance":
+				out.append(["dissonance", "#7ee08a", "-"])
+			"partitura":
+				out.append(["partitura", "#9be7ff", ""])
+			"fight":
+				out.append(["fight", "#ff8a3d", ""])
+				_outcome_chips(o.get("reward", []), out)
+			"gamble":
+				out.append(["gamble", CREAM, "%d%%" % roundi(float(o.get("chance", 0.5)) * 100)])
+				_outcome_chips(o.get("win", []), out)
+
+
+func _chip_width(ch: Array) -> float:
+	var s: String = ch[2]
+	return 8.0 + (PixelArt.text_width(s) + 1 if s != "" else 0)
+
+
+func _draw_chip(ch: Array, x: float, y: float, ok: bool) -> void:
+	var col: Variant = ch[1] if ok else "#4a5488"
+	var s: String = ch[2]
+	var ix := x
+	if s != "":
+		PixelArt.text_shadow(_c, s, x, y + 1, col, 1)
+		ix += PixelArt.text_width(s) + 1
+	_c.draw_texture(PixelArt.icon(ch[0], col), Vector2(ix, y))
+
+
+## Perché una scelta non si può fare: le stringhe event.lack.*.
+func _event_lack(opt: Dictionary) -> String:
+	var c: Dictionary = opt.get("cost", {})
+	if c.has("notes") and w.notes < c.notes:
+		return GameData.t("event.lack.notes", {"n": int(c.notes) - w.notes})
+	if c.has("hp") and w.player.hp <= c.hp:
+		return GameData.t("event.lack.hp")
+	if c.get("relic"):
+		return GameData.t("event.lack.relic")
+	return ""
 
 
 func _draw_end() -> void:
@@ -406,3 +464,169 @@ func _draw_end() -> void:
 	_hits.append(r)
 	_frame(r, _col("#ffcf5c"))
 	PixelArt.big_text(_c, GameData.t("menu.newrun"), VIEW_W / 2, 184, "#ffcf5c", 1, 1)
+
+
+# ─── Mappa esplorabile: minimappa ───────────────────────────────────────
+
+const MINI_W := 50
+const MINI_H := 40
+## Una cella della mappa: 9×7 px più 1 px di spazio.
+const MAP_CW := 10
+const MAP_CH := 8
+
+
+## Disegna la mappa del bioma in `r`: le celle entro `radius` dalla stanza di adesso (−1: tutta la mappa, centrata).
+## Attuale bianca, visitate grigie, viste solo col bordo. Dietro ogni porta ancora da aprire, la cella con l'icona
+## del tipo offerto; le stanze scartate restano sbarrate da una X rossa, con la loro icona.
+static func draw_map(c: CanvasItem, w: World, r: Rect2, radius: int, alpha := 1.0) -> void:
+	var m := w.map
+	c.draw_rect(r, Color(INK, 0.55 * alpha))
+	var cur: Dictionary = w.node
+	if cur.get("offgrid", false):
+		for n in m.nodes:
+			if int(n.id) == int(cur.doors[0].to):
+				cur = n
+	var k := 1
+	var focus := Vector2(float(cur.cell[0]) + (float(cur.size[0]) - 1) / 2, float(cur.cell[1]) + (float(cur.size[1]) - 1) / 2)
+	if radius < 0:
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for n in m.nodes:
+			if n.offgrid:
+				continue
+			lo = Vector2(minf(lo.x, n.cell[0]), minf(lo.y, n.cell[1]))
+			hi = Vector2(maxf(hi.x, n.cell[0] + n.size[0] - 1), maxf(hi.y, n.cell[1] + n.size[1] - 1))
+		for key in m.ghosts:
+			var g: PackedStringArray = String(key).split(",")
+			lo = Vector2(minf(lo.x, float(g[0])), minf(lo.y, float(g[1])))
+			hi = Vector2(maxf(hi.x, float(g[0])), maxf(hi.y, float(g[1])))
+		focus = (lo + hi) / 2
+		# Mappa intera: celle più grandi (fino a 2×) se ci sta.
+		var span := hi - lo + Vector2.ONE
+		k = clampi(floori(minf(r.size.x / (span.x * MAP_CW), r.size.y / (span.y * MAP_CH))), 1, 2)
+	var cw := MAP_CW * k
+	var ch := MAP_CH * k
+	var center := r.get_center()
+	var seen := {}
+	for n in m.nodes:
+		if n.visited:
+			for d in n.doors:
+				if int(d.to) >= 0:
+					seen[int(d.to)] = true
+	for n in m.nodes:
+		if n.offgrid or not (n.visited or seen.has(int(n.id))):
+			continue
+		var x0 := center.x + (float(n.cell[0]) - focus.x) * cw - (cw - 1) / 2.0
+		var y0 := center.y + (float(n.cell[1]) - focus.y) * ch - (ch - 1) / 2.0
+		var box := Rect2(roundf(x0), roundf(y0), float(n.size[0]) * cw - 1, float(n.size[1]) * ch - 1)
+		if not r.grow(-1).encloses(box) and not r.intersects(box):
+			continue
+		box = box.intersection(r.grow(-1))
+		if box.size.x < 1 or box.size.y < 1:
+			continue
+		var here := int(n.id) == int(cur.id)
+		if here:
+			c.draw_rect(box, Color(1, 1, 1, alpha))
+		elif n.visited:
+			c.draw_rect(box, Color(0.55, 0.58, 0.74, 0.9 * alpha))
+		else:
+			c.draw_rect(box, Color(0.29, 0.33, 0.53, 0.9 * alpha), false, 1.0)
+		var ic := WorldView.node_icon(n)
+		if n.kind in ["shop", "fountain", "event", "boss", "miniboss"] and box.size.x >= 7:
+			var tex := PixelArt.icon(ic[0], ic[1])
+			var ts := tex.get_size()
+			var at := box.get_center() - (ts - Vector2.ONE) / 2
+			c.draw_texture(tex, Vector2(roundf(at.x), roundf(at.y)), Color(1, 1, 1, alpha))
+		if not n.visited:
+			continue
+		var left := left_behind(w, n)
+		if left != "":
+			_map_left(c, box, left, n.kind in ["shop", "fountain", "event", "boss", "miniboss"], alpha)
+		for d in n.doors:
+			if int(d.to) >= 0 or d.dead:
+				continue
+			var cx := center.x + (float(d.cell[0]) - focus.x) * cw
+			var cy := center.y + (float(d.cell[1]) - focus.y) * ch
+			var tick: Rect2
+			match d.side:
+				"n": tick = Rect2(roundf(cx) - 1, roundf(cy - (ch - 1) / 2.0) - 2, 3, 2)
+				"s": tick = Rect2(roundf(cx) - 1, roundf(cy + (ch - 1) / 2.0) + 1, 3, 2)
+				"w": tick = Rect2(roundf(cx - (cw - 1) / 2.0) - 2, roundf(cy) - 1, 2, 3)
+				_: tick = Rect2(roundf(cx + (cw - 1) / 2.0) + 1, roundf(cy) - 1, 2, 3)
+			if r.encloses(tick):
+				c.draw_rect(tick, Color(1, 0.82, 0.48, alpha))
+			var off = d.get("offer")
+			if off != null:
+				var t: Vector2i = MapGen._v(d.cell) + MapGen.DIR[d.side]
+				_map_cell(c, r, center, focus, cw, ch, t, WorldView.offer_node(off), false, alpha, off.get("locked", false))
+	for key in m.ghosts:
+		var parts: PackedStringArray = String(key).split(",")
+		_map_cell(c, r, center, focus, cw, ch, Vector2i(int(parts[0]), int(parts[1])), WorldView.offer_node({"kind": m.ghosts[key], "reward": "none"}), true, alpha)
+
+
+## Cosa è rimasto da raccogliere in una stanza già visitata (o nella sua stanza segreta), dal più prezioso: "relic",
+## "score", "key", "heal", "notes"; "" se niente. Vale anche per i banchi non comprati (non per il cambio merce).
+## La stanza in cui si è non conta: quello che c'è si vede.
+static func left_behind(w: World, n: Dictionary) -> String:
+	var found := {}
+	var rooms := [n]
+	if int(n.get("secretId", -1)) >= 0:
+		rooms.append(w.map.nodes[int(n.secretId)])
+	for q in rooms:
+		if int(q.id) == int(w.node.id) or q.get("state") == null:
+			continue
+		for pk in q.state.pickups:
+			if not pk.dead:
+				var kind: String = pk.kind
+				found["notes" if kind in ["note", "pile"] else kind] = true
+		for ped in q.state.pedestals:
+			if not ped.sold and (ped.kind in ["heal", "key"] or ped.relic != null):
+				found[ped.kind if ped.kind in ["heal", "key"] else "relic"] = true
+	for k in ["relic", "score", "key", "heal", "notes"]:
+		if found.has(k):
+			return k
+	# Un tipo di oggetto nuovo si segnala comunque.
+	return "" if found.is_empty() else "relic"
+
+
+## Il segno di un oggetto lasciato: la sua icona nella cella; dove c'è già l'icona della stanza, o la
+## cella è tagliata dal bordo della minimappa, un bollino nell'angolo.
+static func _map_left(c: CanvasItem, box: Rect2, kind: String, badge: bool, alpha: float) -> void:
+	var col: String = {"relic": "#ffcf5c", "score": "#9be7ff", "heal": "#ff6b81", "notes": "#ffd27a", "key": "#ffcf5c"}[kind]
+	if badge or box.size.x < 7 or box.size.y < 7:
+		var b := Rect2(box.end.x - 3, box.position.y - 1, 4, 4)
+		c.draw_rect(b, Color(INK, alpha))
+		c.draw_rect(b.grow(-1), Color(Color(col), alpha))
+		return
+	# La chiave intera è più alta della cella: sulla mappa ne sta una piccola.
+	if kind == "key":
+		kind = "key_small"
+	var tex := PixelArt.icon(kind, col)
+	var at := box.get_center() - (tex.get_size() - Vector2.ONE) / 2
+	var dark := PixelArt.icon(kind, "#05070f")
+	c.draw_texture(dark, Vector2(roundf(at.x) + 1, roundf(at.y)), Color(1, 1, 1, alpha))
+	c.draw_texture(tex, Vector2(roundf(at.x), roundf(at.y)), Color(1, 1, 1, alpha))
+
+
+## Una cella di stanza non ancora nata sulla mappa: l'offerta di una porta, o (`crossed`) una stanza scartata.
+static func _map_cell(c: CanvasItem, r: Rect2, center: Vector2, focus: Vector2, cw: int, ch: int, cell: Vector2i, n: Dictionary, crossed: bool, alpha: float, locked := false) -> void:
+	var x0 := center.x + (float(cell.x) - focus.x) * cw - (cw - 1) / 2.0
+	var y0 := center.y + (float(cell.y) - focus.y) * ch - (ch - 1) / 2.0
+	var box := Rect2(roundf(x0), roundf(y0), cw - 1, ch - 1)
+	if not r.grow(-1).encloses(box):
+		return
+	# Chiusa a chiave: bordo d'oro.
+	c.draw_rect(box, Color(Color("#ffb52e"), alpha) if locked else Color(0.29, 0.33, 0.53, (0.5 if crossed else 0.9) * alpha), false, 1.0)
+	var ic := WorldView.node_icon(n)
+	if n.kind in ["shop", "fountain", "event", "boss", "miniboss"]:
+		var tex := PixelArt.icon(ic[0], ic[1])
+		var ts := tex.get_size()
+		var at := box.get_center() - (ts - Vector2.ONE) / 2
+		c.draw_texture(tex, Vector2(roundf(at.x), roundf(at.y)), Color(1, 1, 1, (0.45 if crossed else 1.0) * alpha))
+	elif not crossed:
+		var col := Color(ic[1])
+		c.draw_rect(Rect2(box.get_center() - Vector2(1, 1), Vector2(2, 2)), Color(col, alpha))
+	if crossed:
+		var red := Color(0.85, 0.22, 0.26, alpha)
+		c.draw_line(box.position, box.end - Vector2.ONE, red, 1.0)
+		c.draw_line(Vector2(box.end.x - 1, box.position.y), Vector2(box.position.x, box.end.y - 1), red, 1.0)

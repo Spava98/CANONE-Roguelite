@@ -48,10 +48,315 @@ func test_organaro_seconda_fase_e_vittoria() -> void:
 		w.step(InputFrame.new())
 		if e.boss.attack != "":
 			seen[e.boss.attack] = true
-	check(seen.has("toccata") or seen.has("diluvio"), "attacchi della seconda fase")
+	check(seen.has("fuga") and seen.has("tastiera"), "attacchi della seconda fase")
 	_strike(w, e, e.max_hp)
 	idle(w, 200, NO_INVULN)
 	check_eq(w.phase, "victory", "esito nell'area finale")
+
+
+## Organaro rifatto (docs/plan/boss-redesign.md): ciclo, finestra di sfinimento, transizioni invulnerabili, terza fase.
+func test_organaro_ciclo_e_sfinimento() -> void:
+	var r := _boss_world("organaro")
+	var w: World = r[0]
+	var e: Enemy = r[1]
+	var order := []
+	var spent := 0
+	for i in 2400:
+		w.player.invuln = 999
+		w.step(InputFrame.new())
+		if e.boss.attack != "" and (order.is_empty() or order[-1] != e.boss.attack):
+			order.append(e.boss.attack)
+		if e.boss.spent > 0:
+			spent += 1
+	check(order.size() >= 6, "attacchi in 40 s: %d" % order.size())
+	# Ogni terzo attacco è il Pedale, ed è seguito dalla finestra di sfinimento.
+	for i in range(2, order.size(), 3):
+		check_eq(order[i], "pedale", "attacco %d del ciclo" % i)
+	check(spent >= 60, "sfinito dopo il Pedale")
+	check(absf(e.x - 240.0) < 5 and absf(e.y - 86.0) < 5, "resta alla consolle (%.1f, %.1f)" % [e.x, e.y])
+
+
+func test_organaro_transizioni_e_terza_fase() -> void:
+	var r := _boss_world("organaro")
+	var w: World = r[0]
+	var e: Enemy = r[1]
+	_strike(w, e, e.max_hp * 0.36)
+	w.player.invuln = 999
+	w.step(InputFrame.new())
+	check_eq(e.boss.phase, 2, "seconda fase")
+	check_eq(e.boss.form, 2, "seconda forma")
+	var hp := e.hp
+	_strike(w, e, 500)
+	check_eq(e.hp, hp, "invulnerabile durante la trasformazione")
+	idle(w, 160)
+	_strike(w, e, e.hp - e.max_hp * 0.29)
+	w.player.invuln = 999
+	w.step(InputFrame.new())
+	check_eq(e.boss.phase, 3, "terza fase")
+	check(e.boss.dark, "stanza al buio")
+	var seen := {}
+	var looks := {}
+	for i in 4000:
+		w.player.invuln = 999
+		w.player.hp = w.player.max_hp
+		w.step(InputFrame.new())
+		if e.boss.attack != "":
+			seen[e.boss.attack] = true
+		for pr in w.projectiles:
+			if not pr.friendly and pr.look != "":
+				looks[pr.look] = true
+		e.hp = minf(e.hp, e.max_hp * 0.29)
+	for a in ["toccata", "ripieno"]:
+		check(seen.has(a), "terza fase: %s" % a)
+	check(looks.has("nota") and looks.has("croma"), "proiettili con la loro forma: %s" % [looks.keys()])
+
+
+func test_acquasantiera_fonte_pozze_e_acqua_viva() -> void:
+	var r := _boss_world("acquasantiera")
+	var w: World = r[0]
+	var e: Enemy = r[1]
+	var def: Dictionary = GameData.BOSSES["acquasantiera"]
+	# Fase 1: ferma nel fonte; l'aspersione lascia gocce a terra; dopo il Battesimo è sfinita.
+	var drops := false
+	var spent := false
+	for i in 1500:
+		w.player.invuln = 999
+		w.player.hp = w.player.max_hp
+		w.step(InputFrame.new())
+		drops = drops or w.hazards.any(func(h): return h.kind == "drop")
+		spent = spent or e.boss.spent > 0
+		if i > 300:
+			check(MathX.hypot(e.x - def.home[0], e.y - def.home[1]) < 6, "fase 1: resta nel fonte")
+		if e.boss.spent > 0:
+			check_eq(e.boss.last, "battesimo", "sfinita solo dopo il Battesimo")
+	check(drops, "l'aspersione lascia gocce a terra")
+	check(spent, "finestra di sfinimento")
+	# Fase 2: compaiono le pozze; il Tuffo la porta su una pozza e lega una Conchiglia.
+	_strike(w, e, e.hp - e.max_hp * 0.64)
+	w.player.invuln = 999
+	w.step(InputFrame.new())
+	check_eq(e.boss.phase, 2, "seconda fase")
+	check(e.boss.pools_on, "pozze benedette")
+	idle(w, 160)
+	var on_pool := false
+	var after_tuffo := ""
+	var pool_shot := false
+	var prev := ""
+	for i in 2400:
+		w.player.invuln = 999
+		w.player.hp = w.player.max_hp
+		w.step(InputFrame.new())
+		if prev == "tuffo" and e.boss.attack != "tuffo" and after_tuffo == "":
+			after_tuffo = e.boss.chain if e.boss.chain != "" else e.boss.attack
+			on_pool = BossSys._nearest_pool(def, e.x, e.y, -1, 2.0) >= 0
+		prev = e.boss.attack
+		if e.boss.attack == "canone":
+			for pr in w.projectiles:
+				if not pr.friendly and pr.look == "benedetta" and BossSys._nearest_pool(def, pr.x, pr.y, -1, 3.0) >= 0 and MathX.hypot(pr.x - e.x, pr.y - e.y) > 20:
+					pool_shot = true
+		e.hp = maxf(e.hp, e.max_hp * 0.4)
+	check(on_pool, "il Tuffo finisce su una pozza")
+	check_eq(after_tuffo, "conchiglia2", "il Tuffo lega la Conchiglia")
+	check(pool_shot, "il Canone spara dalle pozze")
+	# Fase 3: le pozze si asciugano, riflessi; la Scia lascia gocce che schizzano ai lati.
+	_strike(w, e, e.hp - e.max_hp * 0.29)
+	w.player.invuln = 999
+	w.step(InputFrame.new())
+	check_eq(e.boss.phase, 3, "terza fase")
+	check(not e.boss.pools_on and e.boss.shine, "pozze asciutte, riflessi")
+	var seen := {}
+	var looks := {}
+	var burst := false
+	for i in 4000:
+		w.player.invuln = 999
+		w.player.hp = w.player.max_hp
+		var pending: int = e.boss.trail.size()
+		w.step(InputFrame.new())
+		burst = burst or e.boss.trail.size() < pending
+		if e.boss.attack != "":
+			seen[e.boss.attack] = true
+		for pr in w.projectiles:
+			if not pr.friendly and pr.look != "":
+				looks[pr.look] = true
+		e.hp = minf(e.hp, e.max_hp * 0.29)
+	for a in ["scia", "pioggia", "gorgo", "battesimo3"]:
+		check(seen.has(a), "terza fase: %s" % a)
+	check(burst, "le gocce della Scia schizzano")
+	check(looks.has("benedetta") and looks.has("spruzzo"), "proiettili con la loro forma: %s" % [looks.keys()])
+
+
+func test_corale_rigo_responsorio_e_dies_irae() -> void:
+	var r := _boss_world("corale")
+	var w: World = r[0]
+	var e: Enemy = r[1]
+	var def: Dictionary = GameData.BOSSES["corale"]
+	# Fase 1: la corsia libera del Tetragramma cammina di un passo; l'Amen corre lungo le corsie; poi sfinito.
+	var walks := []
+	var horiz := false
+	var spent := false
+	for i in 2000:
+		w.player.invuln = 999
+		w.player.hp = w.player.max_hp
+		w.step(InputFrame.new())
+		if e.boss.attack == "tetragramma" and e.boss.at > 1 and (walks.is_empty() or walks[-1] != e.boss.rep):
+			walks.append(e.boss.rep)
+		elif e.boss.attack != "tetragramma" and not walks.is_empty() and walks[-1] != -9:
+			walks.append(-9)
+		for pr in w.projectiles:
+			if not pr.friendly and pr.look == "virga" and absf(pr.vy) < 0.01 and absf(pr.vx) > 1:
+				horiz = true
+		if e.boss.spent > 0:
+			spent = true
+			check_eq(e.boss.last, "amen", "sfinito solo dopo l'Amen")
+	var steps := 0
+	for i in range(1, walks.size()):
+		if walks[i] != -9 and walks[i - 1] != -9:
+			check_eq(absi(walks[i] - walks[i - 1]), 1, "la corsia libera si sposta di un passo")
+			steps += 1
+	check(steps > 0, "il Tetragramma ha battute")
+	check(horiz, "l'Amen corre lungo le corsie")
+	check(spent, "finestra di sfinimento")
+	# Fase 2: gli stalli rispondono al versetto; il coro esce dagli stalli, al massimo 4.
+	_strike(w, e, e.hp - e.max_hp * 0.64)
+	w.player.invuln = 999
+	w.step(InputFrame.new())
+	check_eq(e.boss.phase, 2, "seconda fase")
+	check(e.boss.stalls_on, "stalli in scena")
+	idle(w, 160)
+	var from_stall := false
+	var most := 0
+	for i in 3000:
+		w.player.invuln = 999
+		w.player.hp = w.player.max_hp
+		w.step(InputFrame.new())
+		if e.boss.attack == "versetto":
+			for pr in w.projectiles:
+				if not pr.friendly and pr.look == "punctum" and (pr.x < 60 or pr.x > 420) and absf(pr.y - 138) < 30:
+					from_stall = true
+		most = maxi(most, w.enemies.filter(func(o): return o.parent_id == e.id and not o.dead).size())
+		e.hp = maxf(e.hp, e.max_hp * 0.4)
+	check(from_stall, "il coro risponde dagli stalli")
+	check(most > 0 and most <= 4, "coro evocato con un tetto: %d" % most)
+	# Fase 3: rigo inciso, le pagine partono una alla volta.
+	_strike(w, e, e.hp - e.max_hp * 0.29)
+	w.player.invuln = 999
+	w.step(InputFrame.new())
+	check_eq(e.boss.phase, 3, "terza fase")
+	check(e.boss.staff_on and not e.boss.stalls_on, "rigo inciso, stalli spenti")
+	var seen := {}
+	var one_by_one := true
+	var flying := 0
+	for i in 4000:
+		w.player.invuln = 999
+		w.player.hp = w.player.max_hp
+		w.step(InputFrame.new())
+		if e.boss.attack != "":
+			seen[e.boss.attack] = true
+		var now := 0
+		for pr in e.boss.orbit:
+			if not pr.dead and (absf(pr.vx) > 1 or absf(pr.vy) > 1):
+				now += 1
+		if now > flying + 1:
+			one_by_one = false
+		flying = now
+		e.hp = minf(e.hp, e.max_hp * 0.29)
+	for a in ["pagine", "contrappunto", "tetragramma3", "amen3"]:
+		check(seen.has(a), "terza fase: %s" % a)
+	check(one_by_one, "le pagine partono una alla volta")
+
+
+func test_sagrestano_mazzo_e_serrata() -> void:
+	var r := _boss_world("sagrestano")
+	var w: World = r[0]
+	var e: Enemy = r[1]
+	# Fase 1: il mazzo torna al boss lasciando chiavi che poi partono; sfinito solo dopo il mazzo.
+	var bunch_far := false
+	var keys_fly := false
+	var spent := false
+	for i in 2400:
+		w.player.invuln = 999
+		w.player.hp = w.player.max_hp
+		w.step(InputFrame.new())
+		for pr in e.boss.orbit:
+			if not pr.dead and MathX.hypot(pr.x - e.x, pr.y - e.y) > 80:
+				bunch_far = true
+		for pr in w.projectiles:
+			if not pr.friendly and pr.look == "chiave" and (absf(pr.vx) > 1 or absf(pr.vy) > 1):
+				keys_fly = true
+		if e.boss.spent > 0:
+			spent = true
+			check_eq(e.boss.last, "mazzo", "sfinito solo dopo il mazzo")
+		e.hp = maxf(e.hp, e.max_hp * 0.5)
+	check(bunch_far, "il mazzo va lontano")
+	check(keys_fly, "le chiavi partono")
+	check(spent, "finestra dopo il mazzo")
+	# Fase 2: la Serrata chiude un terzo della stanza e ferisce più volte; poi due mazzi.
+	_strike(w, e, e.hp - e.max_hp * 0.44)
+	w.player.invuln = 999
+	w.step(InputFrame.new())
+	check_eq(e.boss.phase, 2, "seconda fase")
+	var gate := false
+	var two := false
+	for i in 2400:
+		w.player.invuln = 999
+		w.player.hp = w.player.max_hp
+		w.step(InputFrame.new())
+		for h in w.hazards:
+			if h.kind == "gate":
+				gate = true
+				check(h.has("rearm"), "la cancellata ferisce di nuovo")
+		if e.boss.attack == "mazzo2" and e.boss.orbit.size() == 2:
+			two = true
+	check(gate, "serrata")
+	check(two, "due mazzi")
+
+
+func test_cantoria_tre_voci_e_lamento() -> void:
+	var r := _boss_world("cantoria")
+	var w: World = r[0]
+	var e: Enemy = r[1]
+	var def: Dictionary = GameData.BOSSES["cantoria"]
+	var seen := {}
+	var drops := false
+	var spent := false
+	for i in 3000:
+		w.player.invuln = 999
+		w.player.hp = w.player.max_hp
+		w.step(InputFrame.new())
+		if e.boss.attack != "":
+			seen[e.boss.attack] = true
+			if e.boss.attack == "canone" and e.boss.at > 20:
+				check(BossView.choir_lit(w, e, e.boss, def).size() >= 1, "il canone accende i coristi")
+		for h in w.hazards:
+			if h.kind == "notedrop":
+				drops = true
+		if e.boss.spent > 0:
+			spent = true
+			check_eq(e.boss.last, "canone", "sfinito solo dopo il canone")
+		e.hp = maxf(e.hp, e.max_hp * 0.5)
+	for a in ["acuto", "eco", "pioggia", "canone"]:
+		check(seen.has(a), "prima fase: %s" % a)
+	check(drops, "pioggia di note")
+	check(spent, "finestra dopo il canone")
+	_strike(w, e, e.hp - e.max_hp * 0.44)
+	w.player.invuln = 999
+	w.step(InputFrame.new())
+	check_eq(e.boss.phase, 2, "seconda fase")
+	check(e.boss.lament_on, "il lamento dalla voce caduta")
+	var lament := false
+	var duet := false
+	for i in 1500:
+		w.player.invuln = 999
+		w.player.hp = w.player.max_hp
+		w.step(InputFrame.new())
+		for pr in w.projectiles:
+			if not pr.friendly and MathX.hypot(pr.x - e.boss.lament_x, pr.y - e.boss.lament_y) < 3:
+				lament = true
+		if e.boss.attack == "duetto":
+			duet = true
+		e.hp = maxf(e.hp, e.max_hp * 0.2)
+	check(lament, "il lamento canta")
+	check(duet, "duetto")
 
 
 func test_bioma_successivo_con_la_stessa_build() -> void:
@@ -105,7 +410,7 @@ func test_carica_del_sagrestano() -> void:
 	w.player.px = 240
 	w.player.y = 200
 	w.player.py = 200
-	e.boss.attack = "carica"
+	e.boss.attack = "affondo"
 	e.boss.at = 0
 	e.boss.rep = 0
 	e.boss.hit = false
@@ -122,15 +427,11 @@ func test_carica_del_sagrestano() -> void:
 
 func test_mini_boss_a_meta_bioma() -> void:
 	var w := World.new("MINIBOSS")
-	var node = null
-	for n in w.map.nodes:
-		if n.kind == "miniboss":
-			node = n
-			break
-	check(node != null, "stanza del mini-boss")
-	if node == null:
+	var node := w.debug_room("miniboss")
+	check(not node.is_empty(), "stanza del mini-boss")
+	if node.is_empty():
 		return
-	check(node.layer > 1 and node.layer < w.map.layers.size() - 3, "a metà bioma")
+	check(node.layer >= ceili(w.map.n / 2.0) and node.layer <= w.map.n, "a metà bioma")
 	w.enter_node(node)
 	var boss: Enemy = null
 	for x in w.enemies:
@@ -148,7 +449,7 @@ func test_mini_boss_a_meta_bioma() -> void:
 
 func _at_silence(true_final: bool) -> World:
 	var w := World.new("FINALE", {"biome": 4, "trueFinal": true_final})
-	w.enter_node(w.map.layers[w.map.layers.size() - 1][0])
+	w.enter_node(w.debug_boss_room())
 	check(w.boss != null and w.boss.def.id == "silenzio", "stanza del Silenzio")
 	return w
 

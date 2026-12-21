@@ -28,6 +28,38 @@ func _done(app: App) -> void:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 
 
+func test_splash_inno_e_tasto() -> void:
+	var app := _app()
+	check(app.audio.track_playing(), "l'inno suona sulla schermata iniziale")
+	var e := InputEventKey.new()
+	e.keycode = KEY_SPACE
+	e.physical_keycode = KEY_SPACE
+	e.pressed = true
+	app._unhandled_input(e)
+	check(app.splash_scene.leaving(), "il tasto accende la vetrata")
+	check_eq(app.mode, "splash", "il menu aspetta la fine della transizione")
+	app._unhandled_input(e)
+	for i in ceili(SplashScene.EXIT / 0.1) + 1:
+		app.splash_scene._process(0.1)
+	check_eq(app.mode, "title", "dopo il nero si apre il menu")
+	app._process(0.0)
+	check(app.splash_scene.visible and app.splash_scene.menu, "la cattedrale resta dietro al menu")
+	check_eq(app.splash_scene.pan_to, SplashScene.MENU_PAN, "con la vista spostata per le voci")
+	app.on_menu("options")
+	app._process(0.0)
+	check_eq(app.splash_scene.pan_to, 0.0, "nelle Opzioni la vista torna al centro")
+	app.on_menu("back")
+	check(app.audio.track_playing(), "l'inno continua nel menu")
+	app.on_menu("back")
+	check_eq(app.mode, "splash", "Esc torna alla schermata iniziale")
+	check(not app.splash_scene.leaving() and app.audio.track_playing(), "che riparte da capo, con l'inno che continua")
+	app.show_title()
+	app.on_menu("sagrato")
+	app._process(0.0)
+	check_eq(app._hymn, 0.0, "entrando nel Sagrato l'inno sfuma")
+	_done(app)
+
+
 func test_menu_sagrato_e_stazioni() -> void:
 	var app := _app()
 	check_eq(app.mode, "splash", "si parte dallo splash")
@@ -191,6 +223,69 @@ func _key(app: App, code: Key) -> void:
 		app.get_viewport().push_input(e)
 
 
+func _pad(app: App, button: JoyButton) -> void:
+	for pressed in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = button
+		e.pressed = pressed
+		app.get_viewport().push_input(e)
+
+
+## Controller Xbox: A conferma e B torna indietro nei menu (le ui_* di Godot hanno solo la tastiera).
+func test_navigazione_col_controller() -> void:
+	var app := _app()
+	app.show_title()
+	_pad(app, JOY_BUTTON_DPAD_UP)
+	check_eq(app.screen.focused_id(), "controls", "croce su: giro da capo")
+	_pad(app, JOY_BUTTON_A)
+	check_eq(app.menu_screen, "controls", "A apre i Comandi")
+	_pad(app, JOY_BUTTON_B)
+	check_eq(app.menu_screen, "main", "B torna al menu")
+	# Cambiare i Comandi ricostruisce l'InputMap: A resta una sola volta in ui_accept.
+	Actions.apply_keys(Actions.DEFAULT_KEYS)
+	var a_events := InputMap.action_get_events(&"ui_accept").filter(
+		func(e): return e is InputEventJoypadButton and e.button_index == JOY_BUTTON_A)
+	check_eq(a_events.size(), 1, "niente doppioni dopo apply_keys")
+	_done(app)
+
+
+## La A che conferma "Gioca" non deve valere anche come scatto nel Sagrato; premuta di nuovo sì.
+func test_conferma_col_pad_non_fa_lo_scatto() -> void:
+	var app := _app()
+	_hold_pad(JOY_BUTTON_A, true)
+	app.enter_hub()
+	var g := app.game
+	check(Input.is_action_pressed(&"dash"), "A è premuta")
+	check(not g.sampler.sample(g.w, Vector2.ZERO).dash_pressed, "la conferma non fa lo scatto")
+	_hold_pad(JOY_BUTTON_A, false)
+	g.sampler.sample(g.w, Vector2.ZERO)
+	_hold_pad(JOY_BUTTON_A, true)
+	check(g.sampler.sample(g.w, Vector2.ZERO).dash_pressed, "ripremuta, A fa lo scatto")
+	# Anche chiudere la pausa con A.
+	g.paused = true
+	g.paused = false
+	check(not g.sampler.sample(g.w, Vector2.ZERO).dash_pressed, "chiudere la pausa non fa lo scatto")
+	_hold_pad(JOY_BUTTON_A, false)
+	_done(app)
+
+
+func _hold_pad(button: JoyButton, pressed: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	e.pressed = pressed
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+## Abbandonare durante un boss: nel Sagrato non deve partire la sua animazione di morte.
+func test_boss_abbandonato_non_muore_nel_sagrato() -> void:
+	var app := _app()
+	BossView._last = {"id": "organaro", "x": 240.0, "y": 100.0, "tick": 900, "anim": "idle", "ms": 0.0, "loop": true}
+	app.enter_hub()
+	check(BossView._last.is_empty() and BossView._death.is_empty(), "nessun boss ricordato nel Sagrato")
+	_done(app)
+
+
 func test_navigazione_nativa() -> void:
 	var app := _app()
 	app.show_title()
@@ -227,4 +322,82 @@ func test_navigazione_nativa() -> void:
 	check_eq(app.typed_seed, "WA1", "seed scritto con la tastiera")
 	_key(app, KEY_BACKSPACE)
 	check_eq(app.typed_seed, "WA", "Backspace cancella")
+	_done(app)
+
+
+func test_pausa_oggetti() -> void:
+	var app := _app()
+	app.start_run("OGGETTI", "arco")
+	var w: World = app.game.w
+	# Senza oggetti la sezione si apre lo stesso e si torna indietro.
+	app._on_pause_requested()
+	app.on_pause("items")
+	check_eq(app.screen.buttons().size(), 0, "nessun oggetto")
+	app.on_pause("back")
+	check_eq(app.pause_screen, "main", "indietro alla pausa")
+	check_eq(app.screen.focused_id(), "items", "il focus torna su Oggetti")
+	for id in ["squillo", "fiammata", "rogo", "saetta", "colofonia", "corona", "monodia", "faretra", "lacrima_d_organo", "accendino_voltaico"]:
+		w.add_relic(id)
+	w.set_partitura("coda")
+	# Gruppi per tipo, non per rarità.
+	var secs: Array = app.item_sections(w)
+	check_eq(secs.map(func(s): return s.id), ["active", "passive", "weapon", "boss", "fusion", "dissonance", "form"], "gruppi per tipo")
+	check_eq(secs.map(func(s): return s.entries.size()), [1, 6, 1, 1, 1, 1, 2], "quanti oggetti per gruppo")
+	check_eq(secs[1].entries[0].name, GameData.t("relic.corona.name"), "prima le più rare")
+	for g in secs:
+		for e in g.entries:
+			check(e.desc != "" and e.tags != "" and e.aura != null, "%s ha effetto, etichette e aura" % e.name)
+	check_eq(secs[1].entries[0].aura, GameData.RELIC_RARITY_COLOR.legendary, "aura del colore della rarità")
+	check_eq(secs[6].entries.map(func(e): return e.locked), [false, true], "Fanfara presa, Ripieno in ombra")
+	app.on_pause("items")
+	var s: MenuScreen = app.screen
+	check_eq(s.focused_id(), "i:0", "focus sull'attivo")
+	# Controller: giù passa di riga in riga senza saltare i gruppi, sinistra e destra scorrono tutto.
+	_pad(app, JOY_BUTTON_DPAD_DOWN)
+	check_eq(s.focused_id(), "i:1", "giù: primo passivo")
+	for i in 5:
+		_pad(app, JOY_BUTTON_DPAD_RIGHT)
+	check_eq(s.focused_id(), "i:6", "ultimo passivo")
+	_pad(app, JOY_BUTTON_DPAD_DOWN)
+	check_eq(s.focused_id(), "i:7", "giù: il gruppo corto non si salta")
+	# Tastiera.
+	_key(app, KEY_RIGHT)
+	check_eq(s.focused_id(), "i:8", "destra passa al gruppo dopo")
+	_key(app, KEY_UP)
+	check_eq(s.focused_id(), "i:7", "su torna alla riga prima")
+	# Mouse: basta passarci sopra.
+	var m := InputEventMouseMotion.new()
+	m.position = s.buttons()[3].get_global_rect().get_center()
+	m.global_position = m.position
+	app.get_viewport().push_input(m, true)
+	check_eq(s.focused_id(), "i:3", "il mouse sceglie l'oggetto")
+	_pad(app, JOY_BUTTON_B)
+	check_eq(app.pause_screen, "main", "B torna alla pausa")
+	check_eq(app.mode, "pause", "ancora in pausa")
+	_done(app)
+
+
+## Ogni oggetto, Partitura e Forma ha un testo, e la sua scheda sta nel pannello in tutte e due le lingue.
+func test_schede_degli_oggetti_nel_pannello() -> void:
+	var app := _app()
+	var was := GameData.lang
+	for l in ["it", "en"]:
+		GameData.lang = l
+		var entries := GameData.ALL_RELICS.map(func(r): return app._relic_entry(r.id))
+		for p in GameData.PARTITURE:
+			var w := World.new("SCHEDE")
+			w.partitura = p.id
+			entries.append(app.item_sections(w)[0].entries[0])
+		var all := World.new("SCHEDE")
+		all.relics = ["candela", "pila", "ceralacca_rossa", "inchiostro_seppia", "grancassa", "canto"]
+		entries.append_array(app.item_sections(all)[-1].entries)
+		check_eq(entries.size(), GameData.ALL_RELICS.size() + GameData.PARTITURE.size() + 6, "tutte le voci (%s)" % l)
+		for e in entries:
+			check(not String(e.desc).contains(".desc") and not String(e.name).contains(".name"), "testo di %s (%s)" % [e.name, l])
+			var h := 56.0
+			for line in App.item_card_lines(e, 162):
+				h += line[2]
+				check(PixelArt.big_width(line[0]) <= 158, "%s (%s): riga troppo larga" % [e.name, l])
+			check(h <= 202, "%s (%s): scheda troppo alta (%d)" % [e.name, l, h])
+	GameData.lang = was
 	_done(app)

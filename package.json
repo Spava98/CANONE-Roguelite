@@ -12,7 +12,8 @@
     "sim": "vite-node src/tools/sim.ts",
     "golden": "vite-node src/tools/golden.ts",
     "export-data": "vite-node src/tools/export-data.ts",
-    "bake-art": "vite-node src/tools/bake-art.ts"
+    "bake-art": "vite-node src/tools/bake-art.ts",
+    "export-sprite-defs": "vite-node src/tools/export-sprite-defs.ts"
   },
   "devDependencies": {
     "typescript": "^5.6.0",

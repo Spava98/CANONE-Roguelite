@@ -136,10 +136,8 @@ func _win_and_loop(seed_text: String) -> World:
 
 
 func _layout(w: World) -> String:
-	var rows := []
-	for l in w.map.layers:
-		rows.append(",".join(l.map(func(n): return "%s:%s" % [n.kind, n.get("template", "")])))
-	return "|".join(rows)
+	# La mappa esplorata sempre allo stesso modo (prima porta, prima opzione) dalla stanza iniziale.
+	return MapGen.map_hash(MapGen.autoplay(MapGen.generate(w._map_seed, w.biome)))
 
 
 func test_da_capo() -> void:
@@ -196,7 +194,7 @@ func _fingerprint(w: World) -> Dictionary:
 	return {
 		"tick": w.tick, "node": w.node.id, "biome": w.biome.id, "phase": w.phase, "hp": w.player.hp, "maxHp": w.player.max_hp, "fiato": w.player.fiato,
 		"x": w.player.x, "y": w.player.y, "notes": w.notes, "kills": w.kills, "chords": w.chords, "relics": w.relics.duplicate(),
-		"boons": w.boons.map(func(b): return "%s:%s:%d" % [b.id, b.rarity, b.level]),
+		"forms": w.forms.duplicate(),
 		"enemies": w.enemies.map(func(e): return "%s:%d:%d:%d" % [e.def.id, MathX.jround(e.x), MathX.jround(e.y), MathX.jround(e.hp)]),
 		"offers": w.offer_log.size(), "voices": w.voices.size(), "stats": JSON.stringify(w.stats),
 	}
@@ -282,7 +280,7 @@ func test_tiene_la_build() -> void:
 	var cfg := _cfg("SALVA3")
 	var a := RunSave.world_for(cfg, false)
 	var s := _play_until_room(a, cfg, 6)
-	check(s.cp.relics.size() + s.cp.boons.size() > 0, "build non vuota")
+	check(s.cp.relics.size() > 0, "build non vuota")
 	var b := RunSave.resume(s)
 	check_eq(b.relics, a.relics, "reliquie")
 	check_eq(b.notes, a.notes, "Note")
@@ -307,8 +305,8 @@ func test_personaggi_arrangiamenti_contrappunto() -> void:
 func test_checkpoint_non_valido() -> void:
 	var w := World.new("SALVA4", {"weapon": "arco"})
 	var cp: Dictionary = w.checkpoint.duplicate(true)
-	cp.v = 2
-	check(not w.restore(cp), "altro formato")
+	cp.v = 1
+	check(not w.restore(cp), "formato vecchio (mappa a strati)")
 	cp = w.checkpoint.duplicate(true)
 	cp.node = 9999
 	check(not w.restore(cp), "stanza inesistente")

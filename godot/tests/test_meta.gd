@@ -19,6 +19,23 @@ func _sets(c: Dictionary) -> Dictionary:
 	return out
 
 
+## I vettori TS hanno ancora i doni (docs/plan/doni-in-oggetti.md): si toglie `seen.boons` dal profilo atteso.
+func _no_boons(p: Variant) -> Variant:
+	if not (p is Dictionary) or not p.has("seen"):
+		return p
+	var out: Dictionary = p.duplicate(true)
+	out.seen.erase("boons")
+	return out
+
+
+## Configurazione senza le reliquie chiuse e i Duetti, che in Godot vengono dai pacchetti di reliquie (test_profile).
+func _meta_cmp(c: Dictionary) -> Dictionary:
+	var out := c.duplicate()
+	out.erase("lockedRelics")
+	out.erase("duets")
+	return out
+
+
 func test_codici_run() -> void:
 	var g = golden("meta.json")
 	if g == null:
@@ -90,10 +107,10 @@ func test_catena_di_run_sul_profilo() -> void:
 		check_eq(_null_if_empty(debut.unlocked), row.debut, "run %d debutto" % i)
 		check_same(lore.found, row.lore, "run %d lore" % i)
 		check_same(shop, row.shop, "run %d Organo" % i)
-		check_same(p, row.profile, "run %d profilo" % i)
-		check_same(_sets(MetaConfig.from_unlocks(p.unlocks)), row.meta, "run %d configurazione" % i)
+		check_same(p, _no_boons(row.profile), "run %d profilo" % i)
+		check_same(_meta_cmp(_sets(MetaConfig.from_unlocks(p.unlocks))), _meta_cmp(row.meta), "run %d configurazione" % i)
 		i += 1
-	check_same(p, g.final, "profilo finale")
+	check_same(p, _no_boons(g.final), "profilo finale")
 
 
 func test_esportazione() -> void:
@@ -119,7 +136,7 @@ func test_migrazioni() -> void:
 	if g == null:
 		return
 	for row in g.migrations:
-		check_same(Profile.migrate(row.raw), row.out, "migrazione di %s" % JSON.stringify(row.raw))
+		check_same(Profile.migrate(row.raw), _no_boons(row.out), "migrazione di %s" % JSON.stringify(row.raw))
 
 
 func test_tasti() -> void:

@@ -7,7 +7,7 @@ class_name Challenges
 
 ## Pool delle sfide: tutto il contenuto, nessun potere permanente né Note iniziali.
 static func pool() -> Array:
-	return GameData.UNLOCKS.filter(func(u): return u.kind in ["relics", "boons", "partiture"]).map(func(u): return u.id)
+	return GameData.UNLOCKS.filter(func(u): return u.kind in ["relics", "partiture"]).map(func(u): return u.id)
 
 
 static func daily_id(t: int) -> String:

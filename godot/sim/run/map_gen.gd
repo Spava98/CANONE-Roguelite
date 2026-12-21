@@ -1,120 +1,570 @@
 class_name MapGen
-## Mappa a strati di un bioma (src/game/run/map.ts). Ogni stanza ha una porta verso ciascuna stanza
-## dello strato successivo. Una stanza (MapNode) è un Dictionary con le chiavi della versione TS:
-## {id, layer, kind, reward, timbro, template, mirror, seed, fountain, cursed, elite, event, secretId, boss}.
-## La mappa: {seed, biome, layers: Array[Array[node]], nodes: Array[node]}.
+## Mappa esplorabile di un bioma, in stile Isaac (docs/plan/mappa-esplorabile.md, revisione 2: percorso ramificato).
+## Si parte dalla stanza iniziale nella cella (0,0). Ogni porta inesplorata ha già il suo tipo di stanza (`offer`,
+## deciso dal seed quando nasce la stanza in cui sta); la stanza dietro nasce quando la attraversi, e le altre porte
+## inesplorate della stanza da cui esci si chiudono per sempre (celle sbarrate in `ghosts`). Negozio, evento, fonte e
+## mini-boss scartati spariscono per il bioma (`banned`). Dopo `n` scelte l'unica porta nuova è l'Anticamera, poi il boss.
+##
+## La mappa: {seed, biome, key, n, choices, nodes, cells, counts, events, lastKinds, banned, ghosts, miniDone,
+## restNext, anteId, bossId}. `nodes[id]` è una stanza: le chiavi di sempre {id, layer, kind, reward, timbro,
+## template, mirror, seed, fountain, cursed, elite, event, secretId, boss} più {cell, size, parts, doors, visited,
+## state, offgrid}. Una porta: {side ("n"/"e"/"s"/"w"), cell (cella assoluta della stanza su cui si apre), to (id o
+## -1), dead, closed (chiusa perché scartata), offer (solo se inesplorata: {kind, reward, timbro?, event?, boss?, locked?})}.
+## Tutto è un Dictionary di numeri, stringhe e liste: il checkpoint salva la mappa intera (normalize() dopo il JSON).
 
-const REWARD_WEIGHTS := [["boon", 34], ["relic", 30], ["notes", 18], ["heal", 14], ["partitura", 9]]
+## "timbro": una reliquia della famiglia del Timbro della stanza (n.timbro).
+const REWARD_WEIGHTS := [["timbro", 28], ["relic", 28], ["notes", 20], ["heal", 15], ["partitura", 9]]
+## Opzioni alle porte: [tipo, peso, dalla scelta].
+const OPTION_WEIGHTS := [["combat", 50, 1], ["elite", 10, 3], ["cursed", 6, 2], ["event", 14, 2], ["shop", 8, 3], ["fountain", 8, 3]]
+const LIMITS := {"event": 3, "shop": 1, "fountain": 1}
+## Stanze uniche: se una porta le offriva e prendi un'altra porta, spariscono per il bioma.
+const UNIQUE := ["shop", "fountain", "event", "miniboss"]
+## Stanze chiuse a chiave (offer.locked): per entrarci la prima volta serve una chiave. Ogni stanza ha sempre almeno
+## una porta nuova senza serratura, quante che siano le chiavi in tasca (_roll_offers).
+const LOCKED := ["shop", "event"]
+const FIGHTS := ["combat", "elite", "cursed", "start"]
+## Uscite nuove di una stanza: 1, 2 o 3.
+const EXIT_WEIGHTS := [[1, 35], [2, 45], [3, 20]]
+## Celle consentite: −BOUND…BOUND.
+const BOUND := 4
+const CELL_W := 480.0
+const CELL_H := 270.0
+const SIDES := ["n", "e", "s", "w"]
+const DIR := {"n": Vector2i(0, -1), "e": Vector2i(1, 0), "s": Vector2i(0, 1), "w": Vector2i(-1, 0)}
+const OPPOSITE := {"n": "s", "s": "n", "e": "w", "w": "e"}
 
 
-## Ricompense diverse tra loro per uno stesso strato, estratte senza ripetizione.
-static func _draw_rewards(rng: Rng, n: int) -> Array:
-	var bag := REWARD_WEIGHTS.duplicate()
-	var out := []
-	var i := 0
-	while i < n and not bag.is_empty():
-		var total := 0.0
-		for entry in bag:
-			total += entry[1]
-		var r := rng.next() * total
-		var k := 0
-		while k < bag.size() - 1:
-			r -= bag[k][1]
-			if r < 0:
-				break
-			k += 1
-		out.append(bag[k][0])
-		bag.remove_at(k)
-		i += 1
-	return out
+static func _key(seed_text: String, biome: Dictionary) -> String:
+	return "%s::map" % seed_text if biome.index == 0 else "%s::map::%s" % [seed_text, biome.id]
+
+
+static func _rng(m: Dictionary, tag: String) -> Rng:
+	return Rng.new(Rng.hash_string("%s::%s" % [m.key, tag]))
+
+
+static func _ck(c: Vector2i) -> String:
+	return "%d,%d" % [c.x, c.y]
+
+
+static func _v(a: Variant) -> Vector2i:
+	return Vector2i(int(a[0]), int(a[1]))
+
+
+static func _weighted(rng: Rng, bag: Array) -> int:
+	var total := 0.0
+	for e in bag:
+		total += e[1]
+	var r := rng.next() * total
+	var k := 0
+	while k < bag.size() - 1:
+		r -= bag[k][1]
+		if r < 0:
+			break
+		k += 1
+	return k
 
 
 static func _node(id: int, layer: int, kind: String, reward: String, template: String) -> Dictionary:
 	return {
 		"id": id, "layer": layer, "kind": kind, "reward": reward, "timbro": null, "template": template,
 		"mirror": false, "seed": 0, "fountain": false, "cursed": false, "elite": false, "event": null, "secretId": -1, "boss": null,
+		"cell": [0, 0], "size": [1, 1], "parts": [], "doors": [], "visited": false, "state": null, "offgrid": false,
 	}
 
 
-## Genera la mappa di un bioma dal seed. Usa solo lo stream della mappa: le azioni del giocatore non la cambiano.
-static func generate(seed_text: String, biome: Dictionary = GameData.BIOMES[0]) -> Dictionary:
-	var key := "%s::map" % seed_text if biome.index == 0 else "%s::map::%s" % [seed_text, biome.id]
-	var rng := Rng.new(Rng.hash_string(key))
-	var count: int = int(biome.roomsMin) + rng.int_below(int(biome.roomsMax - biome.roomsMin) + 1)
-	var rest := count / 2
-	var layers := []
-	var nodes := []
-	var mk := func(layer: int, kind: String, reward: String, template: String) -> Dictionary:
-		var n := _node(nodes.size(), layer, kind, reward, template)
-		n.timbro = rng.pick(GameData.TIMBRO_IDS) if reward == "boon" else null
-		n.mirror = rng.chance(0.5)
-		n.seed = rng.next_u32()
-		n.cursed = kind == "combat" and layer >= 2 and reward != "heal" and rng.chance(0.18)
-		n.elite = kind == "combat" and not n.cursed and layer >= 3 and rng.chance(0.2)
-		nodes.append(n)
-		return n
+## Scelte concesse in un bioma: roomsMin−1 … roomsMax−1 (7 o 8); nessuna nel bioma finale.
+static func choices_for(rng: Rng, biome: Dictionary) -> int:
+	if biome.get("final", false):
+		return 0
+	return int(biome.roomsMin) - 1 + rng.int_below(int(biome.roomsMax - biome.roomsMin) + 1)
 
-	layers.append([mk.call(0, "start", "boon", biome.rooms[0])])
-	for l in range(1, count):
-		if l == count - 1:
-			var n: Dictionary = mk.call(l, "shop", "none", "anticamera")
-			n.fountain = true
-			layers.append([n])
-		elif l == rest - 1 and count >= 5 and not biome.minibosses.is_empty():
-			# Mini-boss a metà bioma, subito prima del riposo.
-			var n: Dictionary = mk.call(l, "miniboss", "relic", biome.bossRoom)
-			n.boss = rng.pick(biome.minibosses)
-			layers.append([n])
-		elif l == rest and count >= 5:
-			layers.append([mk.call(l, "shop", "none", "bottega"), mk.call(l, "fountain", "none", "fonte")])
+
+## Nuova mappa di un bioma: solo la stanza iniziale. Usa solo lo stream della mappa: le azioni di
+## combattimento non la cambiano.
+static func generate(seed_text: String, biome: Dictionary = GameData.BIOMES[0]) -> Dictionary:
+	var m := {
+		"seed": seed_text, "biome": biome.id, "key": _key(seed_text, biome), "n": 0, "choices": 0, "nodes": [], "cells": {},
+		"counts": {}, "events": [], "lastKinds": [], "banned": [], "ghosts": {}, "miniDone": false, "restNext": false,
+		"anteId": -1, "bossId": -1,
+	}
+	var rng := _rng(m, "start")
+	m.n = choices_for(rng, biome)
+	var start := _node(0, 0, "start", "timbro", biome.rooms[0])
+	start.timbro = rng.pick(GameData.TIMBRO_IDS)
+	start.mirror = rng.chance(0.5)
+	start.seed = rng.next_u32()
+	m.nodes.append(start)
+	m.cells[_ck(Vector2i.ZERO)] = 0
+	_roll_exits(m, start, rng, 2 + rng.int_below(2))
+	_ensure_exit(m, start, rng)
+	_roll_offers(m, start)
+	return m
+
+
+static func biome_of(m: Dictionary) -> Dictionary:
+	for b in GameData.BIOMES:
+		if b.id == m.biome:
+			return b
+	return GameData.BIOMES[0]
+
+
+# ─── Geometria ──────────────────────────────────────────────────────────
+
+static func cells_of(n: Dictionary) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var o := _v(n.cell)
+	for dy in int(n.size[1]):
+		for dx in int(n.size[0]):
+			out.append(o + Vector2i(dx, dy))
+	return out
+
+
+## Confini dell'arena della stanza, in coordinate della stanza (una 1×1 è quella di sempre).
+static func arena(n: Dictionary) -> Rect2:
+	var w := float(n.size[0]) * CELL_W
+	var h := float(n.size[1]) * CELL_H
+	return Rect2(SimConst.ARENA_X0, SimConst.ARENA_Y0, w - CELL_W + SimConst.ARENA_X1 - SimConst.ARENA_X0, h - CELL_H + SimConst.ARENA_Y1 - SimConst.ARENA_Y0)
+
+
+## Centro di una porta sul muro, in coordinate della stanza.
+static func door_pos(n: Dictionary, d: Dictionary) -> Vector2:
+	var a := arena(n)
+	var local := _v(d.cell) - _v(n.cell)
+	match d.side:
+		"n": return Vector2(local.x * CELL_W + SimConst.CENTER_X, a.position.y)
+		"s": return Vector2(local.x * CELL_W + SimConst.CENTER_X, a.end.y)
+		"w": return Vector2(a.position.x, local.y * CELL_H + SimConst.CENTER_Y)
+	return Vector2(a.end.x, local.y * CELL_H + SimConst.CENTER_Y)
+
+
+## Dove compare l'eroe entrando da una porta: un passo dentro la stanza.
+static func entry_pos(n: Dictionary, d: Dictionary) -> Vector2:
+	var p := door_pos(n, d)
+	match d.side:
+		"n": return p + Vector2(0, 14)
+		"s": return Vector2(p.x, p.y - 18)
+		"w": return p + Vector2(16, 0)
+	return p - Vector2(16, 0)
+
+
+static func _free(m: Dictionary, c: Vector2i) -> bool:
+	return absi(c.x) <= BOUND and absi(c.y) <= BOUND and not m.cells.has(_ck(c)) and not m.ghosts.has(_ck(c))
+
+
+## Porte ancora da aprire: non collegate e non murate.
+static func frontier(m: Dictionary) -> Array:
+	var out := []
+	for n in m.nodes:
+		for i in n.doors.size():
+			var d: Dictionary = n.doors[i]
+			if int(d.to) < 0 and not d.dead:
+				out.append([int(n.id), i])
+	return out
+
+
+## Muri su cui una stanza può avere una porta verso una cella libera (esclusi quelli già con una porta). La cella dietro
+## deve dare su uno spazio libero abbastanza grande da continuare il percorso (`_room_ahead`), così la stanza che
+## nascerà non è un vicolo cieco. `relax` 1 accetta anche le celle sbarrate, 2 anche quelle fuori dal limite, 3 tutto.
+static func _slots(m: Dictionary, n: Dictionary, relax := 0) -> Array:
+	var mine := {}
+	for c in cells_of(n):
+		mine[_ck(c)] = true
+	var used := {}
+	for d in n.doors:
+		used["%s:%s" % [_ck(_v(d.cell)), d.side]] = true
+	var need := clampi(int(m.n) - int(m.choices) + 1, 2, 5)
+	var out := []
+	for c in cells_of(n):
+		for s in SIDES:
+			var t: Vector2i = c + DIR[s]
+			if mine.has(_ck(t)) or used.has("%s:%s" % [_ck(c), s]) or m.cells.has(_ck(t)):
+				continue
+			if relax < 3 and _room_ahead(m, t, mine, relax, need if relax == 0 else 2) == 0:
+				continue
+			out.append([c, s])
+	return out
+
+
+## Quante celle percorribili (fino a `cap`) si raggiungono da `t` senza passare per stanze vere né per `mine`; 0 se
+## `t` stessa non lo è. Con `relax` 0 solo celle libere nel limite, 1 anche sbarrate, 2 anche fuori dal limite.
+static func _room_ahead(m: Dictionary, t: Vector2i, mine: Dictionary, relax: int, cap: int) -> int:
+	var ok := func(c: Vector2i) -> bool:
+		if m.cells.has(_ck(c)) or mine.has(_ck(c)):
+			return false
+		if relax < 2 and (absi(c.x) > BOUND or absi(c.y) > BOUND):
+			return false
+		return relax >= 1 or not m.ghosts.has(_ck(c))
+	if not ok.call(t):
+		return 0
+	var seen := {_ck(t): true}
+	var queue: Array[Vector2i] = [t]
+	while not queue.is_empty() and seen.size() < cap:
+		var c: Vector2i = queue.pop_front()
+		for s in SIDES:
+			var u: Vector2i = c + DIR[s]
+			if not seen.has(_ck(u)) and ok.call(u):
+				seen[_ck(u)] = true
+				queue.append(u)
+	return seen.size() if seen.size() >= cap else 0
+
+
+static func _roll_exits(m: Dictionary, n: Dictionary, rng: Rng, count: int) -> void:
+	var slots := _slots(m, n)
+	for i in range(slots.size() - 1, 0, -1):
+		var j := rng.int_below(i + 1)
+		var tmp = slots[i]
+		slots[i] = slots[j]
+		slots[j] = tmp
+	for k in mini(count, slots.size()):
+		n.doors.append({"side": slots[k][1], "cell": [slots[k][0].x, slots[k][0].y], "to": -1, "dead": false})
+
+
+## Mai bloccati: una stanza nuova senza porte da aprire ne riceve una, prima verso una cella sbarrata (che torna
+## libera), poi fuori dal limite.
+static func _ensure_exit(m: Dictionary, n: Dictionary, rng: Rng) -> void:
+	if n.doors.any(func(d): return int(d.to) < 0 and not d.dead):
+		return
+	for relax in [0, 1, 2, 3]:
+		var s := _slots(m, n, relax)
+		if not s.is_empty():
+			var pick: Array = s[rng.int_below(s.size())]
+			var t: Vector2i = pick[0] + DIR[pick[1]]
+			m.ghosts.erase(_ck(t))
+			n.doors.append({"side": pick[1], "cell": [pick[0].x, pick[0].y], "to": -1, "dead": false})
+			return
+
+
+# ─── Opzioni alle porte ────────────────────────────────────────────────
+
+## Numero della prossima scelta (1 = la prima porta dopo la stanza iniziale).
+static func next_choice(m: Dictionary) -> int:
+	return int(m.choices) + 1
+
+
+## L'offerta di una porta: il tipo di stanza che c'è dietro, in una lista (vuota se la porta non si può aprire).
+static func door_options(m: Dictionary, n: Dictionary, di: int) -> Array:
+	var d: Dictionary = n.doors[di]
+	if int(d.to) >= 0 or d.dead or int(m.anteId) >= 0 or d.get("offer") == null:
+		return []
+	return [d.offer]
+
+
+static func _make_offer(m: Dictionary, kind: String, rng: Rng, taken: Array) -> Dictionary:
+	var biome := biome_of(m)
+	var o := {"kind": kind, "reward": "none"}
+	if FIGHTS.has(kind):
+		var rbag := REWARD_WEIGHTS.filter(func(r): return not taken.any(func(p): return p.kind == kind and p.reward == r[0]))
+		if rbag.is_empty():
+			rbag = REWARD_WEIGHTS
+		o.reward = rbag[_weighted(rng, rbag)][0]
+		if o.reward == "timbro":
+			o.timbro = rng.pick(GameData.TIMBRO_IDS)
+	elif kind == "event":
+		var avail := GameData.EVENTS.filter(func(ev): return not m.events.has(ev.id))
+		o.event = rng.pick(avail if not avail.is_empty() else GameData.EVENTS).id
+	elif kind == "miniboss":
+		o.reward = "relic"
+		o.boss = rng.pick(biome.minibosses)
+	if LOCKED.has(kind):
+		o.locked = true
+	return o
+
+
+static func _allowed(m: Dictionary, kind: String, c: int, taken: Array) -> bool:
+	if m.banned.has(kind) or int(m.counts.get(kind, 0)) >= int(LIMITS.get(kind, 99)):
+		return false
+	return not (UNIQUE.has(kind) and taken.any(func(p): return p.kind == kind))
+
+
+## Dà un tipo di stanza a ogni porta inesplorata di `n` (deterministico: dipende dalla cella e dal numero della
+## scelta). Dopo `n` scelte è l'Anticamera; dopo il mini-boss negozio e fonte; mai due volte lo stesso tipo unico
+## nella stessa stanza; un combattimento se le ultime due stanze non lo erano; almeno una porta senza serratura.
+static func _roll_offers(m: Dictionary, n: Dictionary) -> void:
+	var c := next_choice(m)
+	var biome := biome_of(m)
+	var rng := _rng(m, "offer:%s:%d" % [_ck(_v(n.cell)), c])
+	var idx := []
+	for i in n.doors.size():
+		var d: Dictionary = n.doors[i]
+		if int(d.to) < 0 and not d.dead:
+			idx.append(i)
+	if idx.is_empty():
+		return
+	if c > int(m.n):
+		for i in idx:
+			n.doors[i].offer = {"kind": "ante", "reward": "none"}
+		return
+	var taken := []
+	var fixed := {}
+	if m.restNext:
+		var k := 0
+		for kind in ["shop", "fountain"]:
+			# Con una porta sola niente Bottega: sarebbe chiusa a chiave.
+			if k < idx.size() and _allowed(m, kind, c, taken) and not (LOCKED.has(kind) and idx.size() == 1):
+				fixed[idx[k]] = _make_offer(m, kind, rng, taken)
+				taken.append(fixed[idx[k]])
+				k += 1
+	if not m.miniDone and c >= ceili(int(m.n) / 2.0) and not biome.minibosses.is_empty() and not m.banned.has("miniboss"):
+		var free := idx.filter(func(i): return not fixed.has(i))
+		if not free.is_empty():
+			var i: int = free[rng.int_below(free.size())]
+			fixed[i] = _make_offer(m, "miniboss", rng, taken)
+			taken.append(fixed[i])
+	var last: Array = m.lastKinds
+	var need_fight: bool = last.size() >= 2 and not FIGHTS.has(last[-1]) and not FIGHTS.has(last[-2])
+	var todo := idx.size() - fixed.size()
+	for i in idx:
+		if fixed.has(i):
+			n.doors[i].offer = fixed[i]
+			continue
+		todo -= 1
+		var bag := OPTION_WEIGHTS.filter(func(e): return c >= e[2] and _allowed(m, e[0], c, taken))
+		if need_fight and not taken.any(func(p): return FIGHTS.has(p.kind)):
+			bag = bag.filter(func(e): return FIGHTS.has(e[0]))
+		# L'ultima porta da decidere è libera se le altre sono tutte chiuse a chiave.
+		if todo == 0 and taken.all(func(p): return LOCKED.has(p.kind)):
+			bag = bag.filter(func(e): return not LOCKED.has(e[0]))
+		if bag.is_empty():
+			bag = [OPTION_WEIGHTS[0]]
+		var o := _make_offer(m, bag[_weighted(rng, bag)][0], rng, taken)
+		taken.append(o)
+		n.doors[i].offer = o
+
+
+## Attraversa una porta inesplorata: la stanza dietro nasce adesso e le altre porte inesplorate di `from_id` si
+## chiudono per sempre. Ritorna l'id della stanza nuova (-1 se non si può).
+static func open_door(m: Dictionary, from_id: int, di: int) -> int:
+	var n: Dictionary = m.nodes[from_id]
+	var opts := door_options(m, n, di)
+	if opts.is_empty():
+		return -1
+	var o: Dictionary = opts[0]
+	var d: Dictionary = n.doors[di]
+	var c := next_choice(m)
+	# Le porte scartate: chiuse, la loro cella sbarrata, i tipi unici spariti per il bioma.
+	for j in n.doors.size():
+		var od: Dictionary = n.doors[j]
+		if j == di or int(od.to) >= 0 or od.dead:
+			continue
+		od.dead = true
+		od.closed = true
+		var off = od.get("offer")
+		var t2: Vector2i = _v(od.cell) + DIR[od.side]
+		if off != null:
+			if not m.cells.has(_ck(t2)):
+				m.ghosts[_ck(t2)] = off.kind
+			if UNIQUE.has(off.kind) and not m.banned.has(off.kind) and off.kind != o.kind:
+				m.banned.append(off.kind)
+		od.erase("offer")
+	d.erase("offer")
+	if o.kind != "ante":
+		m.choices = c
+		if o.kind == "miniboss":
+			m.miniDone = true
+		m.restNext = o.kind == "miniboss"
+		m.counts[o.kind] = int(m.counts.get(o.kind, 0)) + 1
+		m.lastKinds.append(o.kind)
+	var biome := biome_of(m)
+	var target: Vector2i = _v(d.cell) + DIR[d.side]
+	m.ghosts.erase(_ck(target))
+	var rng := _rng(m, "room:%s:%d:%s" % [_ck(target), c, o.kind])
+	var layer := c if o.kind != "ante" else int(m.n) + 1
+	var r := _node(m.nodes.size(), layer, o.kind, o.reward, "")
+	match o.kind:
+		"combat", "elite", "cursed":
+			r.kind = "combat"
+			r.elite = o.kind == "elite"
+			r.cursed = o.kind == "cursed"
+			r.timbro = o.get("timbro")
+			r.template = rng.pick(biome.rooms)
+		"event":
+			r.template = "evento"
+			r.event = o.event
+			m.events.append(o.event)
+		"shop":
+			r.template = "bottega"
+		"fountain":
+			r.template = "fonte"
+		"miniboss":
+			r.template = biome.bossRoom
+			r.boss = o.boss
+		"ante":
+			r.kind = "shop"
+			r.fountain = true
+			r.template = "anticamera"
+	r.mirror = rng.chance(0.5)
+	r.seed = rng.next_u32()
+	# Grandezza: solo i combattimenti normali, dalla seconda scelta.
+	var size := Vector2i.ONE
+	if o.kind == "combat" and c >= 2:
+		var roll := rng.next()
+		if roll < 0.08:
+			size = Vector2i(2, 2)
+		elif roll < 0.19:
+			size = Vector2i(2, 1)
+		elif roll < 0.30:
+			size = Vector2i(1, 2)
+	var origin := target
+	if size != Vector2i.ONE:
+		var fits := []
+		for oy in size.y:
+			for ox in size.x:
+				var org := target - Vector2i(ox, oy)
+				var ok := true
+				for yy in size.y:
+					for xx in size.x:
+						if not _free(m, org + Vector2i(xx, yy)):
+							ok = false
+				if ok:
+					fits.append(org)
+		if fits.is_empty():
+			size = Vector2i.ONE
 		else:
-			var size := 3 if rng.chance(0.45) else 2
-			var rewards := _draw_rewards(rng, size)
-			var layer := []
-			for r in rewards:
-				var template: String = rng.pick(biome.rooms)
-				layer.append(mk.call(l, "combat", r, template))
-			# Al più un evento per strato, al posto di una stanza di combattimento.
-			if l >= 2 and rng.chance(0.3):
-				var n: Dictionary = layer[rng.int_below(layer.size())]
-				n.kind = "event"
-				n.reward = "none"
-				n.template = "evento"
-				n.cursed = false
-				n.elite = false
-				n.event = rng.pick(GameData.EVENTS).id
-			# Stanza segreta: una crepa nel muro di una stanza di combattimento.
-			if l >= 2 and l <= count - 3 and rng.chance(0.35):
-				var host = null
-				for n in layer:
-					if n.kind == "combat":
-						host = n
-						break
-				if host != null:
-					var sec := _node(nodes.size(), l, "secret", "relic", "segreta")
-					sec.seed = rng.next_u32()
-					nodes.append(sec)
-					host.secretId = sec.id
-			layers.append(layer)
-	var boss_node: Dictionary = mk.call(count, "boss", "none", biome.bossRoom)
-	boss_node.boss = rng.pick(biome.bosses)
-	layers.append([boss_node])
-	return {"seed": seed_text, "biome": biome.id, "layers": layers, "nodes": nodes}
+			origin = fits[rng.int_below(fits.size())]
+	r.cell = [origin.x, origin.y]
+	r.size = [size.x, size.y]
+	if size != Vector2i.ONE:
+		for yy in size.y:
+			for xx in size.x:
+				var tpl: String = r.template if xx == 0 and yy == 0 else rng.pick(biome.rooms)
+				r.parts.append({"template": tpl, "mirror": r.mirror if xx == 0 and yy == 0 else rng.chance(0.5), "dx": xx, "dy": yy})
+	m.nodes.append(r)
+	for cc in cells_of(r):
+		m.cells[_ck(cc)] = r.id
+	d.to = r.id
+	r.doors.append({"side": OPPOSITE[d.side], "cell": [target.x, target.y], "to": from_id, "dead": false})
+	_link_neighbours(m, r)
+	if o.kind == "ante":
+		m.anteId = r.id
+		_place_boss(m, r, rng, biome)
+		for f in frontier(m):
+			m.nodes[f[0]].doors[f[1]].dead = true
+	else:
+		# Dopo `n` scelte una sola porta nuova: l'Anticamera.
+		var k: int = 1 if next_choice(m) > int(m.n) else EXIT_WEIGHTS[_weighted(rng, EXIT_WEIGHTS)][0] + (1 if size != Vector2i.ONE else 0)
+		_roll_exits(m, r, rng, k)
+		_ensure_exit(m, r, rng)
+		# Stanza segreta: una crepa nel muro di un combattimento.
+		if r.kind == "combat" and c >= 2 and rng.chance(0.35):
+			var sec := _node(m.nodes.size(), layer, "secret", "relic", "segreta")
+			sec.seed = rng.next_u32()
+			sec.offgrid = true
+			sec.cell = r.cell.duplicate()
+			sec.doors = [{"side": "s", "cell": r.cell.duplicate(), "to": r.id, "dead": false}]
+			m.nodes.append(sec)
+			r.secretId = sec.id
+		_roll_offers(m, r)
+	return r.id
+
+
+## Una porta inesplorata di un'altra stanza che dava su una cella ora occupata diventa un passaggio verso la stanza
+## nuova (come in Isaac, nascono degli anelli). L'Anticamera non ne riceve: lì la porta si chiude.
+static func _link_neighbours(m: Dictionary, r: Dictionary) -> void:
+	var mine := {}
+	for c in cells_of(r):
+		mine[_ck(c)] = true
+	for b in m.nodes:
+		if b == r or b.offgrid:
+			continue
+		for d in b.doors:
+			if int(d.to) >= 0 or d.dead:
+				continue
+			var t: Vector2i = _v(d.cell) + DIR[d.side]
+			if not mine.has(_ck(t)):
+				continue
+			if r.kind == "shop" and r.fountain:
+				d.dead = true
+				continue
+			d.to = r.id
+			r.doors.append({"side": OPPOSITE[d.side], "cell": [t.x, t.y], "to": b.id, "dead": false})
+
+
+## La stanza del boss accanto all'Anticamera, su una cella libera; se non ce n'è, fuori griglia.
+static func _place_boss(m: Dictionary, ante: Dictionary, rng: Rng, biome: Dictionary) -> void:
+	var bn := _node(m.nodes.size(), int(m.n) + 2, "boss", "none", biome.bossRoom)
+	bn.boss = rng.pick(biome.bosses)
+	bn.seed = rng.next_u32()
+	var a := _v(ante.cell)
+	var used := {}
+	for d in ante.doors:
+		used[d.side] = true
+	var side := ""
+	for pass_ in 2:
+		for s in ["n", "e", "w", "s"]:
+			var t0: Vector2i = a + DIR[s]
+			if side == "" and not used.has(s) and not m.cells.has(_ck(t0)) and (pass_ == 1 or not m.ghosts.has(_ck(t0))):
+				side = s
+	if side == "":
+		for s in ["n", "e", "w", "s"]:
+			if not used.has(s):
+				side = s
+				break
+		bn.offgrid = true
+	var t: Vector2i = a + DIR[side]
+	bn.cell = [t.x, t.y]
+	if not bn.offgrid:
+		m.cells[_ck(t)] = bn.id
+		m.ghosts.erase(_ck(t))
+	m.nodes.append(bn)
+	m.bossId = bn.id
+	ante.doors.append({"side": side, "cell": [a.x, a.y], "to": bn.id, "dead": false})
+	bn.doors.append({"side": OPPOSITE[side], "cell": [t.x, t.y], "to": ante.id, "dead": false})
+
+
+# ─── Salvataggio e test ─────────────────────────────────────────────────
+
+## Dopo un giro in JSON i numeri tornano float: rimette gli interi dove servono.
+static func normalize(m: Dictionary) -> Dictionary:
+	for k in ["n", "choices", "anteId", "bossId"]:
+		m[k] = int(m[k])
+	for k in m.cells:
+		m.cells[k] = int(m.cells[k])
+	for k in m.counts:
+		m.counts[k] = int(m.counts[k])
+	for n in m.nodes:
+		for k in ["id", "layer", "seed", "secretId"]:
+			n[k] = int(n[k])
+		n.cell = [int(n.cell[0]), int(n.cell[1])]
+		n.size = [int(n.size[0]), int(n.size[1])]
+		for p in n.parts:
+			p.dx = int(p.dx)
+			p.dy = int(p.dy)
+		for d in n.doors:
+			d.to = int(d.to)
+			d.cell = [int(d.cell[0]), int(d.cell[1])]
+	return m
 
 
 static func _or_dash(v: Variant) -> String:
 	return "-" if v == null else str(v)
 
 
-## Impronta della mappa per i test di riproducibilità (identica a mapHash della versione TS).
+## Impronta della mappa per i test di riproducibilità.
 static func map_hash(m: Dictionary) -> String:
-	var parts := PackedStringArray()
-	for l in m.layers:
-		var ns := PackedStringArray()
-		for n in l:
-			ns.append("%d.%s.%s.%s.%s.%d.%d.%d.%d.%d.%s.%d.%s" % [
-				n.id, n.kind, n.reward, _or_dash(n.timbro), n.template, 1 if n.mirror else 0, n.seed,
-				1 if n.fountain else 0, 1 if n.cursed else 0, 1 if n.elite else 0, _or_dash(n.event), n.secretId, _or_dash(n.boss),
-			])
-		parts.append(",".join(ns))
+	var parts := PackedStringArray(["n%d" % int(m.n)])
+	for n in m.nodes:
+		var ds := PackedStringArray()
+		for d in n.doors:
+			var off = d.get("offer")
+			ds.append("%s%d,%d>%d%s%s" % [d.side, int(d.cell[0]), int(d.cell[1]), int(d.to), "x" if d.dead else "",
+				":" + str(off.kind) + "." + str(off.reward) if off != null else ""])
+		parts.append("%d.%s.%s.%s.%s.%d.%d.%d.%d.%d.%s.%d.%s@%d,%d:%dx%d[%s]" % [
+			n.id, n.kind, n.reward, _or_dash(n.timbro), n.template, 1 if n.mirror else 0, n.seed,
+			1 if n.fountain else 0, 1 if n.cursed else 0, 1 if n.elite else 0, _or_dash(n.event), n.secretId, _or_dash(n.boss),
+			int(n.cell[0]), int(n.cell[1]), int(n.size[0]), int(n.size[1]), " ".join(ds),
+		])
 	return "|".join(parts)
+
+
+## Esplora la mappa con una regola fissa (la porta `pick` fra quelle da aprire, modulo quante sono) finché c'è il
+## boss: per i test.
+static func autoplay(m: Dictionary, pick := 0) -> Dictionary:
+	var guard := 0
+	while int(m.bossId) < 0 and guard < 64:
+		guard += 1
+		var f := frontier(m)
+		if f.is_empty():
+			break
+		var g: Array = f[pick % f.size()]
+		open_door(m, g[0], g[1])
+	return m

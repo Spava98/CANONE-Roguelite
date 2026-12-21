@@ -1,0 +1,1 @@
+{"anims": {"after_affronta": {"ms": 200, "n": 4, "row": 2}, "after_lascia": {"ms": 260, "n": 4, "row": 4}, "idle": {"ms": 130, "n": 10, "row": 0}, "react_affronta": {"ms": 90, "n": 10, "row": 1}, "react_lascia": {"ms": 80, "n": 8, "row": 3}}, "foot": 60, "glass": {"h": 43, "w": 21, "x": 22, "y": 10}, "h": 64, "w": 64}

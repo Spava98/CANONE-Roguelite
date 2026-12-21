@@ -3,7 +3,8 @@ extends SceneTree
 ## e il report dà esiti, vittorie per Strumento, biomi raggiunti e durata. Stessi seed della versione TS
 ## (SIM0, SIM1, … con lo Strumento a rotazione), così i due report si confrontano riga per riga.
 ## Avvio dalla cartella godot/:
-##   Godot_v4.6.2-stable_win64_console.exe --headless --path . -s res://tools/sim.gd -- [runs=N] [prudente]
+##   Godot_v4.6.2-stable_win64_console.exe --headless --path . -s res://tools/sim.gd -- [runs=N] [from=N] [prudente]
+## `from` è il numero del primo seed: con più processi si dividono le run (from=0, from=8, …).
 
 const MAX_TICKS := 60 * 60 * 60
 const ROOM_LIMIT := 60 * 60 * 4
@@ -11,16 +12,19 @@ const ROOM_LIMIT := 60 * 60 * 4
 
 func _init() -> void:
 	var runs := 200
+	var from := 0
 	var policy := Bot.AGGRESSIVE
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("runs="):
 			runs = int(a.trim_prefix("runs="))
+		elif a.begins_with("from="):
+			from = int(a.trim_prefix("from="))
 		elif a == "prudente":
 			policy = Bot.CAREFUL
 	var t0 := Time.get_ticks_msec()
 	var results := []
 	for i in runs:
-		results.append(_play_one("SIM%d" % i, GameData.WEAPON_IDS[i % GameData.WEAPON_IDS.size()], policy))
+		results.append(_play_one("SIM%d" % (from + i), GameData.WEAPON_IDS[(from + i) % GameData.WEAPON_IDS.size()], policy))
 	var secs := (Time.get_ticks_msec() - t0) / 1000.0
 	_report(results, runs, policy, secs)
 	var bad := results.filter(func(r): return r.outcome == "stuck" or r.outcome == "crash").size()
@@ -52,7 +56,8 @@ func _play_one(seed_text: String, weapon: String, policy: Dictionary) -> Diction
 				break
 	return {
 		"seed": seed_text, "weapon": weapon, "outcome": outcome, "ticks": w.tick, "layer": int(w.node.layer), "biome": w.biome_index,
-		"rooms": w.rooms_cleared, "relics": w.relics.size(), "boons": w.boons.size(), "kills": w.kills, "chords": w.chords, "boss_reached": boss_reached,
+		"rooms": w.rooms_cleared, "relics": w.relics.size(), "forms": w.forms.size(), "kills": w.kills, "chords": w.chords, "boss_reached": boss_reached,
+		"used": Array(w.offer_log).count("key"), "keys": w.keys,
 		"where": "%s/%s nemici=%d pulita=%s" % [w.node.kind, w.node.get("template", ""), w.enemies.size(), w.cleared],
 	}
 
@@ -79,7 +84,8 @@ func _report(results: Array, runs: int, policy: Dictionary, secs: float) -> void
 	for b in GameData.BIOMES:
 		reach.append("%s %s" % [b.id, pct.call(results.filter(func(r): return r.biome >= b.index).size())])
 	print("bioma raggiunto %s" % "  ".join(reach))
-	print("stanze pulite  %.1f  reliquie %.1f  doni %.1f" % [avg.call("rooms"), avg.call("relics"), avg.call("boons")])
+	print("stanze pulite  %.1f  reliquie %.1f  Forme %.1f" % [avg.call("rooms"), avg.call("relics"), avg.call("forms")])
+	print("chiavi usate   %.1f  avanzate %.1f" % [avg.call("used"), avg.call("keys")])
 	print("uccisioni      %.0f  Accordi %.0f" % [avg.call("kills"), avg.call("chords")])
 	for id in GameData.WEAPON_IDS:
 		var rs := results.filter(func(r): return r.weapon == id)

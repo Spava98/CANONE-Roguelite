@@ -34,7 +34,9 @@ static func pay_cost(w: World, opt: Dictionary) -> void:
 ## Una Partitura diversa da quella in mano.
 static func pick_partitura(w: World) -> String:
 	var avail := GameData.PARTITURE.filter(func(p): return p.id != w.partitura and not w.meta.lockedPartiture.has(p.id))
-	return w.loot_rng.pick(avail).id
+	var waiting := w.waiting_items()
+	var fresh := avail.filter(func(p): return not waiting.has(p.id))
+	return w.loot_rng.pick(fresh if not fresh.is_empty() else avail).id
 
 
 ## Applica le conseguenze di una scelta. Tutto il caso passa dallo stream del bottino della stanza.
@@ -53,7 +55,9 @@ static func apply_outcomes(w: World, list: Array) -> void:
 			"notes":
 				Combat.add_notes(w, o.amount)
 			"relic":
-				var id = Inventory.pick_relic(w, rng, [], o.get("rarity"))
+				# `timbro`: la reliquia viene dalla famiglia di un Timbro a caso (gli eventi che davano un dono).
+				var t = rng.pick(GameData.TIMBRO_IDS) if o.get("timbro") else null
+				var id = Inventory.pick_relic(w, rng, [], o.get("rarity"), t)
 				if id != null:
 					w.add_relic(id)
 			"dissonance":
@@ -70,9 +74,6 @@ static func apply_outcomes(w: World, list: Array) -> void:
 					w.relics = w.relics.filter(func(r): return r != id)
 					Inventory.rebuild_sources(w)
 					w.emit({"type": "relicLost", "relic": id})
-			"boon":
-				var rarity = o.get("rarity")
-				w.open_choice(rng.pick(GameData.TIMBRO_IDS), 2 if rarity == "epic" else (1 if rarity == "rare" else 0))
 			"partitura":
 				w.set_partitura(pick_partitura(w))
 			"loseRelic":

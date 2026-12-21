@@ -4,8 +4,7 @@ extends RefCounted
 ## quindi è deterministico. Serve ai test di confronto con TS, alle simulazioni (tools/sim.gd) e al gioco (`bot`).
 ## Un'istanza per run: tiene la memoria anti-blocco che in TS sta in una WeakMap.
 
-const REWARD_SCORE := {"relic": 4.0, "boon": 3.5, "notes": 2.0, "heal": 1.0, "none": 0.0}
-const RARITY_RANK := {"duo": 4, "epic": 3, "rare": 2, "common": 1}
+const REWARD_SCORE := {"relic": 4.0, "timbro": 3.8, "notes": 2.0, "heal": 1.0, "none": 0.0}
 
 ## Politiche come in TS: prudenza (più alta = scansa prima e da più lontano) e frazione della portata.
 const AGGRESSIVE := {"buy": true, "caution": 1.0, "reach": 1.0}
@@ -24,23 +23,82 @@ func _init(policy: Dictionary = AGGRESSIVE) -> void:
 	pol = policy
 
 
-## Sceglie la porta con la ricompensa migliore, tenendo conto della vita e delle Note.
-static func prefer_rewards(w: World) -> int:
-	var best := 0
-	var best_score := -1.0
+## Quanto vale per il bot una stanza offerta alla porta ({kind, reward, timbro}), tenendo conto di vita e Note.
+static func option_score(w: World, o: Dictionary) -> float:
 	var hp_frac := w.player.hp / w.player.max_hp
-	for i in w.doors.size():
-		var n: Dictionary = w.map.nodes[w.doors[i].nodeId]
-		var s: float = REWARD_SCORE.get(n.reward, 0.0)
-		if n.reward == "heal" and hp_frac < 0.5:
-			s = 5.0
-		if n.kind == "shop":
+	var s: float = REWARD_SCORE.get(o.get("reward", "none"), 0.0)
+	if o.get("reward") == "heal" and hp_frac < 0.5:
+		s = 5.0
+	# A un passo da una Forma: il Timbro che la completa vale più di una reliquia qualsiasi.
+	var t = o.get("timbro")
+	if o.get("reward") == "timbro" and t != null and not w.forms.has(t) and int(Inventory.timbro_counts(w.relics).get(t, 0)) == GameData.FORM_SIZE - 1:
+		s = 4.2
+	match o.kind:
+		"shop":
 			s = 4.5 if w.notes >= 80 else 1.5
-		if n.kind == "fountain":
+		"fountain":
 			s = 5.0 if hp_frac < 0.65 else 0.5
-		if s > best_score:
-			best_score = s
+		"event":
+			s = 2.5
+		"miniboss":
+			s = 3.5 if hp_frac > 0.5 else 0.8
+		"elite":
+			s += 0.3 if hp_frac > 0.6 else -2.0
+		"cursed":
+			s -= 0.5
+	return s
+
+
+## L'opzione migliore fra quelle di una porta.
+static func best_option(w: World, opts: Array) -> int:
+	var best := 0
+	var best_score := -INF
+	for i in opts.size():
+		var sc := option_score(w, opts[i])
+		if sc > best_score:
+			best_score = sc
 			best = i
+	return best
+
+
+## La porta della stanza di adesso verso cui andare: verso il boss se c'è, se no verso la porta inesplorata (sono
+## tutte nell'ultima stanza aperta) col tipo di stanza migliore. Ricerca in ampiezza fra le stanze già aperte.
+static func pick_door(w: World) -> int:
+	var m := w.map
+	var start := int(w.node.id)
+	var goal_boss := int(m.bossId)
+	var first_door := {start: -1}
+	var dist := {start: 0}
+	var queue := [start]
+	var best := -1
+	var best_key := INF
+	while not queue.is_empty():
+		var id: int = queue.pop_front()
+		var n: Dictionary = m.nodes[id]
+		if goal_boss >= 0 and id == goal_boss:
+			return first_door[id]
+		for i in n.doors.size():
+			var d: Dictionary = n.doors[i]
+			if d.dead:
+				continue
+			var to := int(d.to)
+			if to < 0:
+				if goal_boss >= 0:
+					continue
+				var opts := MapGen.door_options(m, n, i)
+				if opts.is_empty() or (opts[0].get("locked", false) and w.keys <= 0):
+					continue
+				var sc := option_score(w, opts[best_option(w, opts)])
+				var key: float = dist[id] * 10.0 - sc
+				if key < best_key:
+					best_key = key
+					best = i if id == start else first_door[id]
+				continue
+			if dist.has(to):
+				continue
+			dist[to] = dist[id] + 1
+			first_door[to] = i if id == start else first_door[id]
+			queue.append(to)
 	return best
 
 
@@ -68,7 +126,7 @@ func _steer(w: World, tx: float, ty: float) -> Array:
 	dy /= d
 	var mx := dx
 	var my := dy
-	for ob in w.obstacles:
+	for ob in _steer_obstacles(w):
 		var ox: float = ob.x - p.x
 		var oy: float = ob.y - p.y
 		var along := ox * dx + oy * dy
@@ -89,6 +147,35 @@ func _steer(w: World, tx: float, ty: float) -> Array:
 		my += dx * _side * 1.2
 	var n := _len_or_one(mx, my)
 	return [mx / n, my / n]
+
+
+## Gli ostacoli come li vede il bot: le file di cerchi di un oggetto lungo (panca, tomba: `group`) diventano un
+## cerchio solo che le copre, così le spinte laterali non si annullano a metà fila e il bot gira attorno a un capo.
+static func _steer_obstacles(w: World) -> Array:
+	var out := []
+	var groups := {}
+	for ob in w.obstacles:
+		if not ob.has("group"):
+			out.append(ob)
+			continue
+		var g: int = ob.group
+		if not groups.has(g):
+			groups[g] = []
+		groups[g].append(ob)
+	for g in groups:
+		var list: Array = groups[g]
+		var cx := 0.0
+		var cy := 0.0
+		for ob in list:
+			cx += ob.x
+			cy += ob.y
+		cx /= list.size()
+		cy /= list.size()
+		var r := 0.0
+		for ob in list:
+			r = maxf(r, MathX.hypot(ob.x - cx, ob.y - cy) + ob.r)
+		out.append({"x": cx, "y": cy, "r": r})
+	return out
 
 
 func _track_stuck(w: World, wants_to_move: bool) -> void:
@@ -116,7 +203,7 @@ func _keep_range(w: World, target: Enemy, lo: float, hi: float) -> Array:
 	var sy := dx / d
 	var nx := p.x + sx * 14
 	var ny := p.y + sy * 14
-	if nx < SimConst.ARENA_X0 + 10 or nx > SimConst.ARENA_X1 - 10 or ny < SimConst.ARENA_Y0 + 10 or ny > SimConst.ARENA_Y1 - 10:
+	if nx < w.ax0 + 10 or nx > w.ax1 - 10 or ny < w.ay0 + 10 or ny > w.ay1 - 10:
 		sx = -sx
 		sy = -sy
 	if d < lo:
@@ -207,6 +294,15 @@ func _combat(w: World, out: InputFrame) -> void:
 			if e.state == "act" or e.t > e.def.windup - 4:
 				dodge_now = true
 	for h in w.hazards:
+		if h.has("hh"):
+			# Striscia (Tastiera): esci di lato.
+			var gx: float = absf(p.x - h.x) - h.hw
+			if gx < SimConst.PLAYER_R + 6 * caution and h.t > h.warn - 30 * caution and h.t < h.warn + h.act:
+				danger = true
+				away_x += 1.0 if p.x >= h.x else -1.0
+				if h.t > h.warn - 6:
+					dodge_now = true
+			continue
 		var d := MathX.hypot(p.x - h.x, p.y - h.y)
 		if d < h.r + SimConst.PLAYER_R + 6 * caution and h.t > h.warn - 30 * caution:
 			danger = true
@@ -259,7 +355,7 @@ func _combat(w: World, out: InputFrame) -> void:
 	if target != null:
 		mv = _weapon_tactics(w, target, out)
 	else:
-		mv = _steer(w, 240, 150)
+		mv = _steer(w, w.cx, w.cy)
 	if danger:
 		var m := _len_or_one(away_x, away_y)
 		mv = [away_x / m, away_y / m]
@@ -283,13 +379,19 @@ func _navigate(w: World, out: InputFrame) -> void:
 	var ty := -1.0
 	var interact := false
 	for pk in w.pickups:
+		# La Partitura appena lasciata, o uguale a quella in mano, non si insegue: il bot farebbe avanti e indietro.
+		if pk.kind == "score" and (pk.get("dropped", false) or pk.relic == w.partitura):
+			continue
 		if pk.kind != "note" and not pk.dead:
 			tx = pk.x
 			ty = pk.y
 			break
 	if tx < 0 and pol.buy:
 		var hp_frac := p.hp / p.max_hp
-		for kind in ["relic", "boon", "heal"]:
+		# Senza chiavi la prima cosa da comprare è una chiave; una di scorta, dopo le reliquie.
+		for kind in (["key", "relic", "heal"] if w.keys <= 0 else ["relic", "heal", "key"]):
+			if kind == "key" and w.keys >= 2:
+				continue
 			if kind == "heal" and hp_frac > 0.6:
 				continue
 			var ped = null
@@ -315,14 +417,18 @@ func _navigate(w: World, out: InputFrame) -> void:
 		interact = MathX.hypot(p.x - al.x, p.y - al.y) < 18
 	# Crepa nel muro: aprila e attraversala.
 	var c = w.crack
-	if tx < 0 and c != null:
+	if tx < 0 and c != null and not (c.open and w.map.nodes[w.node.secretId].visited):
 		tx = c.x - c.side * (-6 if c.open else 12)
 		ty = c.y
 		interact = not c.open and absf(p.x - c.x) < 20 and absf(p.y - c.y) < 14
 	if tx < 0 and not w.doors.is_empty():
-		var i := clampi(prefer_rewards(w), 0, w.doors.size() - 1)
-		tx = w.doors[i].x
-		ty = SimConst.ARENA_Y0 - 6
+		var di := pick_door(w)
+		for d in w.doors:
+			if int(d.index) == di:
+				var out_v := -World.door_inward(d.side) * 8
+				tx = d.x + out_v.x
+				ty = d.y + out_v.y
+				break
 	if tx >= 0:
 		var mv := _steer(w, tx, ty)
 		out.move_x = mv[0]
@@ -333,14 +439,6 @@ func _navigate(w: World, out: InputFrame) -> void:
 
 func input(w: World) -> InputFrame:
 	var out := InputFrame.new()
-	if w.phase == "choice":
-		var opts: Array = w.choice.options if w.choice != null else []
-		var best := 0
-		for i in opts.size():
-			if RARITY_RANK.get(opts[i].rarity, 0) > RARITY_RANK.get(opts[best].rarity, 0):
-				best = i
-		out.choose = best
-		return out
 	if w.phase == "event" and w.event != null:
 		var idx := -1
 		for i in w.event.options.size():

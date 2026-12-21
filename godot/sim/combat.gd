@@ -7,8 +7,8 @@ class_name Combat
 static func collide_arena(w: World, o: Variant, r: float) -> void:
 	if not w.pits.is_empty():
 		EnvSys.push_out_of_pits(w, o, r)
-	o.x = MathX.clampf64(o.x, SimConst.ARENA_X0 + r, SimConst.ARENA_X1 - r)
-	o.y = MathX.clampf64(o.y, SimConst.ARENA_Y0 + r, SimConst.ARENA_Y1 - r)
+	o.x = MathX.clampf64(o.x, w.ax0 + r, w.ax1 - r)
+	o.y = MathX.clampf64(o.y, w.ay0 + r, w.ay1 - r)
 	for ob in w.obstacles:
 		var dx: float = o.x - ob.x
 		var dy: float = o.y - ob.y
@@ -41,6 +41,7 @@ static func add_shot(w: World, o: Dictionary) -> Projectile:
 	pr.pierce = int(o.get("pierce", 0))
 	pr.stick = o.get("stick", false)
 	pr.burst = o.get("burst", false)
+	pr.look = o.get("look", "")
 	if o.get("home"):
 		pr.home = o.home
 		pr.home_t = int(o.get("homeT", 120))
@@ -91,6 +92,9 @@ static func _kill_enemy(w: World, e: Enemy, src: int, depth: int) -> void:
 ## Applica un colpo a un nemico. Se giocatore e Voce colpiscono lo stesso nemico entro la finestra, scatta l'Accordo.
 static func hit_enemy(w: World, e: Enemy, o: Dictionary) -> void:
 	if e.dead or e.under:
+		return
+	# I boss rifatti sono invulnerabili mentre cambiano fase (la trasformazione).
+	if e.boss != null and e.boss.transition > 0 and e.boss.def().get("gd", false):
 		return
 	var st := w.stats
 	var dmg: float = o.amount
@@ -271,7 +275,7 @@ static func swing_hits(w: World, x: float, y: float, dx: float, dy: float, s: Di
 	return hits
 
 
-## Lo scatto colpisce i nemici attraversati (dono Fiammata). Vale anche per le Voci.
+## Lo scatto colpisce i nemici attraversati (Fiammata, Glissando, Moto perpetuo, Battaglio: si sommano). Vale anche per le Voci.
 static func dash_strike_at(w: World, x: float, y: float, dx: float, dy: float, hit_set: Dictionary, src: int) -> void:
 	var ds = w.dash_strike
 	if ds == null:

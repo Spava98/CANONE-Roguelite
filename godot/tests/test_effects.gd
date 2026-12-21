@@ -64,8 +64,7 @@ func test_requiem_si_esaurisce() -> void:
 
 func test_fiammata() -> void:
 	var w := sandbox("EFFETTI")
-	w.boons.append({"id": "ottoni_fiammata", "rarity": "common", "level": 1})
-	Inventory.rebuild_sources(w)
+	w.add_relic("fiammata")
 	var e := dummy(w, w.player.x + 30, w.player.y)
 	w.step(frame({"moveX": 1.0, "dashPressed": true}))
 	idle(w, 12)
@@ -73,17 +72,13 @@ func test_fiammata() -> void:
 	check(e.status.burn.stacks > 0, "Bruciatura applicata")
 
 
-func test_dono_posseduto_torna_come_livello() -> void:
+func test_scatti_che_feriscono_si_sommano() -> void:
 	var w := sandbox("EFFETTI")
-	w.boons.append({"id": "ottoni_squillo", "rarity": "common", "level": 1})
-	Inventory.rebuild_sources(w)
-	for s in 20:
-		w.open_choice("ottoni")
-		for o in w.choice.options:
-			if o.id == "ottoni_squillo":
-				check_eq(int(o.level), 2, "livello del potenziamento")
-				return
-		w.step(frame({"choose": 0}))
-		w.boons = [{"id": "ottoni_squillo", "rarity": "common", "level": 1}]
-		Inventory.rebuild_sources(w)
-	check(false, "il potenziamento non è mai comparso")
+	w.add_relic("fiammata")
+	w.add_relic("glissando")
+	check_close(w.dash_strike.damage, 21.0, "12 + 9 danni")
+	var e := dummy(w, w.player.x + 30, w.player.y)
+	w.step(frame({"moveX": 1.0, "dashPressed": true}))
+	idle(w, 12)
+	check(e.status.burn.stacks > 0, "Bruciatura di Fiammata")
+	check(e.status.bleed.stacks > 0, "e Sanguinamento di Glissando")

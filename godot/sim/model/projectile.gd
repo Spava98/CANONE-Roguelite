@@ -26,3 +26,5 @@ var dead := false
 ## Ricerca del giocatore: rotazione massima per tick (radianti) e tick rimasti; 0 = nessuna.
 var home := 0.0
 var home_t := 0
+## Forma del proiettile nemico da disegnare ("" = punto; "croma", "goccia", "nota" per i boss rifatti).
+var look := ""

@@ -2,12 +2,12 @@ extends SimCase
 ## Porting di tests/synergies.test.ts: le sinergie di docs/sinergie.md, un test per riga con lo stesso numero.
 
 
-func _build(relics: Array, boons: Array = []) -> World:
+## Le sinergie che usavano i doni ora usano gli oggetti nati da quei doni (docs/plan/doni-in-oggetti.md).
+func _build(relics: Array) -> World:
 	var w := sandbox("SINERGIE")
 	w.player.invuln = FOREVER
 	for id in relics:
 		w.add_relic(id)
-	w.boons = boons.map(func(id): return {"id": id, "rarity": "common", "level": 1})
 	Inventory.rebuild_sources(w)
 	w.events.clear()
 	return w
@@ -34,11 +34,11 @@ func _reactions(evs: Array, id: String) -> int:
 
 
 func test_1_coro_di_fuoco() -> void:
-	var w := _build(["coro_di_braci"], ["ottoni_fanfara", "ottoni_rogo"])
+	var w := _build(["coro_di_braci", "rogo"])
 	var group := [_dummy(w, 200, 140), _dummy(w, 215, 140), _dummy(w, 200, 155)]
 	_chord(w, group[0])
 	for e in group:
-		check(e.status.burn.stacks >= 7, "gruppo incendiato (%d)" % e.status.burn.stacks)
+		check(e.status.burn.stacks >= 4, "gruppo incendiato (%d)" % e.status.burn.stacks)
 	w.events.clear()
 	group[1].hp = 1
 	Combat.hit_enemy(w, group[1], _hit({"kind": "effect"}))
@@ -46,16 +46,18 @@ func test_1_coro_di_fuoco() -> void:
 
 
 func test_2_tempesta_perfetta() -> void:
-	var w := _build(["tempesta", "cristallo"], ["organo_tutti"])
+	var w := _build(["tempesta", "cristallo", "tutti"])
 	var line := []
 	for i in 6:
 		line.append(_dummy(w, 120 + i * 50, 140))
 	_chord(w, line[0])
-	check(_reactions(w.events, "vapore") >= 4, "Vapore su almeno quattro")
+	# Tempesta scaglia da sé fulmini a catena (15%): la loro Carica può trasformare un Vapore in Elettrocuzione.
+	var vap := _reactions(w.events, "vapore")
+	check(vap >= 2 and vap + _reactions(w.events, "elettrocuzione") >= 3, "reazioni lungo la fila (%d Vapori)" % vap)
 
 
 func test_3_canone_di_sangue() -> void:
-	var w := _build([], ["archi_pizzicato", "archi_arcata", "archi_legato"])
+	var w := _build(["pizzicato", "arcata", "ceralacca_rossa"])
 	var e := _dummy(w, 200, 140)
 	var hp := e.hp
 	Combat.hit_enemy(w, e, _hit())
@@ -67,7 +69,7 @@ func test_3_canone_di_sangue() -> void:
 
 
 func test_4_emorragia_tossica() -> void:
-	var w := _build([], ["archi_pizzicato", "legni_canna", "duo_linfa_rossa"])
+	var w := _build(["pizzicato", "canna", "linfa_rossa"])
 	var e := _dummy(w, 200, 140)
 	Combat.hit_enemy(w, e, _hit())
 	Combat.hit_enemy(w, e, _hit({"src": 0}))
@@ -117,7 +119,7 @@ func test_8_direttore_muto() -> void:
 
 
 func test_9_risonanza_segnata() -> void:
-	var w := _build([], ["coro_canto", "organo_canne_d_eco", "organo_conduttore"])
+	var w := _build(["canto", "canne_d_eco"])
 	var group := [_dummy(w, 150, 90), _dummy(w, 330, 90), _dummy(w, 150, 190), _dummy(w, 330, 190)]
 	for e in group:
 		Combat.hit_enemy(w, e, _hit())

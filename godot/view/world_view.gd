@@ -5,10 +5,15 @@ extends Node2D
 ## proiettili ed effetti (additivi e normali), velo finale. Il canvas di Godot ha un solo modo di fusione per nodo,
 ## quindi le parti `lighter` di render.ts stanno negli strati additivi.
 
-const ARENA_X0 := SimConst.ARENA_X0
-const ARENA_Y0 := SimConst.ARENA_Y0
-const ARENA_X1 := SimConst.ARENA_X1
-const ARENA_Y1 := SimConst.ARENA_Y1
+## Confini dell'arena della stanza di adesso: le stanze grandi (mappa esplorabile) sono più larghe o più alte.
+var ARENA_X0: float:
+	get: return w.ax0 if w != null else SimConst.ARENA_X0
+var ARENA_Y0: float:
+	get: return w.ay0 if w != null else SimConst.ARENA_Y0
+var ARENA_X1: float:
+	get: return w.ax1 if w != null else SimConst.ARENA_X1
+var ARENA_Y1: float:
+	get: return w.ay1 if w != null else SimConst.ARENA_Y1
 const VIEW_W := 480
 const VIEW_H := 270
 const GLOW_BUDGET := 350
@@ -21,6 +26,9 @@ var alpha := 1.0
 ## Tasto da mostrare nei prompt.
 var interact_key := "E"
 var bold_telegraphs := false
+## Camera: angolo in alto a sinistra della vista, in coordinate della stanza. Ferma (0,0) nelle stanze 1×1;
+## nelle grandi segue l'eroe e si ferma ai bordi.
+var cam := Vector2.ZERO
 
 var _floor_key := ""
 var _layers := {}
@@ -79,11 +87,20 @@ func _process(_delta: float) -> void:
 	# Scossa: spostamento intero, come nel gioco originale.
 	var mag := fx.trauma * fx.trauma * 7 * T.shake_scale
 	var shake := Vector2(roundi((fx.rand() * 2 - 1) * mag), roundi((fx.rand() * 2 - 1) * mag))
+	var room := Vector2(w.ax1 + SimConst.ARENA_X0, w.ay1 + (VIEW_H - SimConst.ARENA_Y1))
+	var hero := Vector2(_lx(w.player), _ly(w.player)) - Vector2(VIEW_W, VIEW_H) / 2
+	cam = Vector2(roundf(clampf(hero.x, 0, maxf(0, room.x - VIEW_W))), roundf(clampf(hero.y, 0, maxf(0, room.y - VIEW_H))))
 	for k in _layers:
 		if k != "veil":
-			_layers[k].position = shake
+			_layers[k].position = shake - cam
 		if k != "floor":
 			_layers[k].queue_redraw()
+
+
+## Il nemico si sta spostando: spostamento dell'ultimo tick (passo e contraccolpo), non `vx`/`vy`,
+## che nella sim sono solo il contraccolpo (il passo non viene salvato).
+func _walking(e: Enemy) -> bool:
+	return absf(e.x - e.px) + absf(e.y - e.py) > 0.2
 
 
 func _lx(a) -> float:
@@ -151,6 +168,13 @@ func _blit(c: CanvasItem, tex: Texture2D, x: float, foot_y: float, face: int, sx
 func _item(c: CanvasItem, tex: Texture2D, cx: float, cy: float, mod := Color.WHITE) -> void:
 	var s := tex.get_size()
 	c.draw_texture(tex, Vector2(roundi(cx - s.x / 2), roundi(cy - s.y / 2)), mod)
+
+
+## Un oggetto con l'aura della sua rarità (a terra, sui piedistalli, nel negozio).
+func _loot(c: CanvasItem, kind: String, id: String, cx: float, cy: float) -> void:
+	var tex := PixelArt.item_icon(kind, id)
+	PixelArt.draw_aura(c, tex, Vector2(roundi(cx - tex.get_width() / 2.0), roundi(cy - tex.get_height() / 2.0)), PixelArt.item_color(kind, id), w.tick)
+	_item(c, tex, cx, cy)
 
 
 func _icon(c: CanvasItem, name: String, color: Variant, cx: float, cy: float, mod := Color.WHITE) -> void:
@@ -222,18 +246,23 @@ static func _shade(hex: String, k: float) -> Color:
 func _draw_floor(c: CanvasItem) -> void:
 	if w == null:
 		return
+	if _navata():
+		NavataEnv.draw_floor(c, w)
+		return
 	var r := Rng.new(Rng.hash_string("%s::floor::%s" % [w.seed_text, w.node.id]))
 	var aw := ARENA_X1 - ARENA_X0
 	var ah := ARENA_Y1 - ARENA_Y0
 	var boss: bool = w.node.kind == "boss"
 	var special: bool = w.node.kind == "shop" or w.node.kind == "fountain"
 	var P: Dictionary = w.biome.palette
-	_rect(c, -20, -20, VIEW_W + 40, VIEW_H + 40, _c(P.bg))
+	var rw := int(ARENA_X1 + SimConst.ARENA_X0)
+	var rh := int(ARENA_Y1 + VIEW_H - SimConst.ARENA_Y1)
+	_rect(c, -20, -20, rw + 40, rh + 40, _c(P.bg))
 	var brick := _c(P.brick)
-	for y in range(0, VIEW_H, 8):
-		_rect(c, 0, y, VIEW_W, 1, brick)
+	for y in range(0, rh, 8):
+		_rect(c, 0, y, rw, 1, brick)
 		var x0 := 8 if (y / 8) % 2 else 0
-		for x in range(x0, VIEW_W, 16):
+		for x in range(x0, rw, 16):
 			_rect(c, x, y, 1, 8, brick)
 	var tiles := []
 	for t in P.tiles:
@@ -265,13 +294,12 @@ func _draw_floor(c: CanvasItem) -> void:
 		var rc := Color(0.5, 0.69, 1, 0.16) if boss else Color(1, 0.81, 0.36, 0.12)
 		for rad in [26, 44, 48, 90 if boss else 0]:
 			if rad:
-				_ring(c, SimConst.CENTER_X, SimConst.CENTER_Y, rad, rc)
+				_ring(c, w.cx, w.cy, rad, rc)
 	for i in 8:
 		_rect(c, ARENA_X0, ARENA_Y0 + i, aw, 1, Color(0, 0, 0, 0.45 * (1 - i / 8.0)))
 	_rect(c, ARENA_X0 - 2, ARENA_Y0 - 8, aw + 4, 8, _c(P.wall))
 	_rect(c, ARENA_X0 - 2, ARENA_Y0 - 8, aw + 4, 1, _c(P.wallTop))
 	c.draw_rect(Rect2(ARENA_X0 - 0.5, ARENA_Y0 - 0.5, aw + 1, ah + 1), _c(P.border), false, 1.0)
-	_rect(c, SimConst.CENTER_X - 12, ARENA_Y1, 24, 4, INK)
 
 
 # ─── Terreno ───────────────────────────────────────────────────────────
@@ -340,6 +368,9 @@ func _draw_water(c: CanvasItem) -> void:
 			while x < ARENA_X1:
 				_rect(c, x, y, 10, 1, col)
 				x += 40
+	if _navata():
+		NavataEnv.draw_water(c, w)
+		return
 	for cur in w.currents:
 		_rect(c, cur.x, cur.y, cur.w, cur.h, Color(0.31, 0.67, 0.86, 0.1))
 		var step := 14.0
@@ -364,11 +395,23 @@ static func node_category(n: Dictionary) -> String:
 		return ""
 	match n.get("reward"):
 		"relic": return "reliquia"
-		"boon": return "dono"
+		"timbro": return "dono"
 		"notes": return "note"
 		"heal": return "cura"
 		"partitura": return "partitura"
 	return ""
+
+
+## La stanza dietro una porta inesplorata, dall'offerta della porta ({kind, reward, timbro?}), come la vedono
+## node_icon e node_category. L'Anticamera ha l'icona del boss.
+static func offer_node(o: Dictionary) -> Dictionary:
+	var kind: String = o.kind
+	match kind:
+		"combat", "elite", "cursed":
+			return {"kind": "combat", "reward": o.reward, "timbro": o.get("timbro"), "elite": kind == "elite", "cursed": kind == "cursed"}
+		"ante":
+			return {"kind": "boss", "reward": "none"}
+	return {"kind": kind, "reward": o.get("reward", "none")}
 
 
 static func node_icon(n: Dictionary) -> Array:
@@ -380,43 +423,154 @@ static func node_icon(n: Dictionary) -> Array:
 		"event": return ["event", "#c8d0ff"]
 	match n.get("reward"):
 		"relic": return ["relic", "#ffcf5c"]
-		"boon": return ["boon", GameData.TIMBRO_COLOR.get(n.get("timbro") if n.get("timbro") != null else "ottoni", "#ffffff")]
+		"timbro": return ["timbro", GameData.TIMBRO_COLOR.get(n.get("timbro") if n.get("timbro") != null else "ottoni", "#ffffff")]
 		"notes": return ["notes", "#ffd27a"]
 		"heal": return ["heal", "#ff6b81"]
 		"partitura": return ["score", "#9be7ff"]
 	return ["relic", "#8c95bd"]
 
 
+## L'arte della Navata (navata_env.gd) copre per ora le stanze 1×1; le grandi usano il disegno semplice.
+func _navata() -> bool:
+	return NavataEnv.active(w)
+
+
+## Le porte sui quattro muri, con l'icona della stanza dietro (per una porta inesplorata, quella del tipo che offre).
 func _draw_doors(c: CanvasItem) -> void:
 	var open: bool = w.cleared and w.mode == "run"
+	_draw_dead_doors(c)
 	for d in w.doors:
-		var n: Dictionary = w.map.nodes[d.nodeId]
-		var ic := node_icon(n)
+		var n = w.map.nodes[d.nodeId] if int(d.nodeId) >= 0 else null
+		if n == null and w.node.has("doors") and int(d.index) < w.node.doors.size():
+			var off = w.node.doors[d.index].get("offer")
+			if off != null:
+				n = offer_node(off)
+		var ic := node_icon(n) if n != null else ["event", "#c8d0ff"]
 		var x := roundi(d.x)
-		_rect(c, x - 12, 9, 24, ARENA_Y0 - 9 + 1, INK)
-		if open:
-			var pulse := 0.55 + 0.25 * sin(w.tick * 0.12)
-			_rect(c, x - 10, 11, 20, ARENA_Y0 - 11, _c(ic[1], pulse))
+		var y := roundi(d.y)
+		var cursed: bool = n != null and n.get("cursed", false) == true
+		var side: String = d.get("side", "n")
+		# In apertura: chiusa finché non salta il lucchetto, poi il varco si apre dietro lo spartito.
+		var ut := _unlock_t(d)
+		var shut: bool = d.get("locked", false) or (ut >= 0 and ut < DoorLock.POP)
+		if NavataEnv.active(w):
+			var nd: Dictionary = d.merged({"locked": shut}, true)
+			if side == "n":
+				NavataEnv.draw_door(c, w, nd, open, _c(ic[1]), cursed)
+			else:
+				NavataEnv.draw_door_side(c, w, nd, open, _c(ic[1]), cursed)
+		elif side == "n":
+			_draw_door_plain(c, x, open and not shut, ic, cursed)
 		else:
-			_rect(c, x - 10, 11, 20, ARENA_Y0 - 11, _c("#0a0d1a"))
-			for bx in range(x - 8, x + 9, 4):
-				_rect(c, bx, 11, 1, ARENA_Y0 - 11, _c("#34448a"))
-		var cursed: bool = n.get("cursed", false) == true
-		var frame := _c("#b05cff" if cursed else "#5567a6")
-		_rect(c, x - 12, 9, 24, 2, frame)
-		if cursed:
-			_rect(c, x - 12, 9, 2, ARENA_Y0 - 9, frame)
-			_rect(c, x + 10, 9, 2, ARENA_Y0 - 9, frame)
+			_draw_door_side(c, side, x, y, open and not shut, ic, cursed)
 		var mod := Color(1, 1, 1, 1.0 if open else 0.45)
-		var cat := node_category(n)
+		var at := _door_icon_at(side, x, y)
+		# In alto il lucchetto coprirebbe l'icona: va accanto all'arco.
+		if side == "n" and (shut or ut >= 0):
+			at += Vector2i(22, 2)
+		var cat := node_category(n) if n != null else ""
 		if cat != "":
-			_item(c, PixelArt.category_icon(cat, n.get("timbro") if cat == "dono" else null), x, 8, mod)
+			_item(c, PixelArt.category_icon(cat, n.get("timbro") if cat == "dono" else null), at.x, at.y + 4, mod)
 		else:
-			_icon(c, ic[0], ic[1], x, 4, mod)
+			_icon(c, ic[0], ic[1], at.x, at.y, mod)
+		if d.get("locked", false):
+			_draw_lock(c, d, open)
+		elif ut >= 0:
+			DoorLock.draw_unlock(c, d, ut)
 		if cursed:
-			_icon(c, "boss", "#b05cff", x + 10, 4, mod)
-		if n.get("elite", false) == true:
-			_icon(c, "boss", "#ff5a5a", x - 10, 4, mod)
+			_icon(c, "boss", "#b05cff", at.x + 10, at.y, mod)
+		if n != null and n.get("elite", false) == true:
+			_icon(c, "boss", "#ff5a5a", at.x - 10, at.y, mod)
+
+
+## Porte dei rami scartati: chiuse per sempre, si vedono murate (nella Navata) o sbarrate con la X rossa.
+func _draw_dead_doors(c: CanvasItem) -> void:
+	if w.mode != "run" or w.node.is_empty():
+		return
+	for nd in w.node.get("doors", []):
+		# Solo le porte chiuse perché hai preso un'altra strada (`closed`, sempre insieme a `dead`).
+		if not nd.get("closed", false):
+			continue
+		var pos := MapGen.door_pos(w.node, nd)
+		var side: String = nd.side
+		if NavataEnv.active(w):
+			NavataEnv.draw_door_dead(c, w, side, roundi(pos.x), roundi(pos.y))
+			continue
+		var r: Rect2
+		match side:
+			"n": r = Rect2(pos.x - 10, 9, 20, ARENA_Y0 - 9)
+			"s": r = Rect2(pos.x - 12, ARENA_Y1 - 1, 24, 13)
+			"w": r = Rect2(ARENA_X0 - 12, pos.y - 12, 13, 24)
+			_: r = Rect2(ARENA_X1 - 1, pos.y - 12, 13, 24)
+		_rect(c, r.position.x, r.position.y, r.size.x, r.size.y, _c("#2a2636"))
+		c.draw_line(r.position + Vector2(2, 2), r.end - Vector2(2, 2), _c("#c0303f"), 2.0)
+		c.draw_line(Vector2(r.end.x - 2, r.position.y + 2), Vector2(r.position.x + 2, r.end.y - 2), _c("#c0303f"), 2.0)
+
+
+## Spartito incatenato di una porta a chiave (DoorLock): trema quando l'eroe spinge senza chiave.
+func _draw_lock(c: CanvasItem, d: Dictionary, open: bool) -> void:
+	var shake := 0
+	if w.locked_t > 25 and w.locked_door == int(d.index):
+		shake = -1 if (w.locked_t >> 2) % 2 == 0 else 1
+	DoorLock.draw(c, d, open, w.keys > 0, shake, w.tick)
+
+
+## A che punto è l'apertura della serratura, nei tempi del disegno di DoorLock; -1 se non si sta aprendo. Il tempo
+## lo tiene la sim (d.opening), che fino alla fine non lascia passare.
+func _unlock_t(d: Dictionary) -> int:
+	var left := int(d.get("opening", 0))
+	if left <= 0:
+		return -1
+	return floori(float(World.UNLOCK_TICKS - left) * DoorLock.UNLOCK_TICKS / World.UNLOCK_TICKS)
+
+
+## Dove sta l'icona di una porta: nel muro, accanto al passaggio.
+func _door_icon_at(side: String, x: int, y: int) -> Vector2i:
+	match side:
+		"s": return Vector2i(x + 22, int(ARENA_Y1) + 8)
+		"w": return Vector2i(int(ARENA_X0) - 8, y - 20)
+		"e": return Vector2i(int(ARENA_X1) + 8, y - 20)
+	return Vector2i(x, 4)
+
+
+## Porta in basso o laterale: un varco nel muro con grata (chiusa) o luce (aperta).
+func _draw_door_side(c: CanvasItem, side: String, x: int, y: int, open: bool, ic: Array, cursed: bool) -> void:
+	var r: Rect2
+	match side:
+		"s": r = Rect2(x - 12, ARENA_Y1 - 1, 24, 13)
+		"w": r = Rect2(ARENA_X0 - 12, y - 12, 13, 24)
+		_: r = Rect2(ARENA_X1 - 1, y - 12, 13, 24)
+	_rect(c, r.position.x, r.position.y, r.size.x, r.size.y, INK)
+	var inner := r.grow(-2)
+	if open:
+		var pulse := 0.55 + 0.25 * sin(w.tick * 0.12)
+		_rect(c, inner.position.x, inner.position.y, inner.size.x, inner.size.y, _c(ic[1], pulse))
+	else:
+		_rect(c, inner.position.x, inner.position.y, inner.size.x, inner.size.y, _c("#0a0d1a"))
+		if side == "s":
+			for bx in range(int(inner.position.x) + 2, int(inner.end.x), 4):
+				_rect(c, bx, inner.position.y, 1, inner.size.y, _c("#34448a"))
+		else:
+			for by in range(int(inner.position.y) + 2, int(inner.end.y), 4):
+				_rect(c, inner.position.x, by, inner.size.x, 1, _c("#34448a"))
+	var frame := _c("#b05cff" if cursed else "#5567a6")
+	c.draw_rect(r, frame, false, 1.0)
+
+
+func _draw_door_plain(c: CanvasItem, x: int, open: bool, ic: Array, cursed: bool) -> void:
+	_rect(c, x - 12, 9, 24, ARENA_Y0 - 9 + 1, INK)
+	if open:
+		var pulse := 0.55 + 0.25 * sin(w.tick * 0.12)
+		_rect(c, x - 10, 11, 20, ARENA_Y0 - 11, _c(ic[1], pulse))
+	else:
+		_rect(c, x - 10, 11, 20, ARENA_Y0 - 11, _c("#0a0d1a"))
+		for bx in range(x - 8, x + 9, 4):
+			_rect(c, bx, 11, 1, ARENA_Y0 - 11, _c("#34448a"))
+	var frame := _c("#b05cff" if cursed else "#5567a6")
+	_rect(c, x - 12, 9, 24, 2, frame)
+	if cursed:
+		_rect(c, x - 12, 9, 2, ARENA_Y0 - 9, frame)
+		_rect(c, x + 10, 9, 2, ARENA_Y0 - 9, frame)
 
 
 # ─── Bagliori del terreno (additivi) ───────────────────────────────────
@@ -426,10 +580,15 @@ func _draw_ground_add(c: CanvasItem) -> void:
 		return
 	var p := w.player
 	_glow(c, _glow_warm, _lx(p) - 60, _ly(p) - 60, Color(1, 0.86, 0.59, 0.22 * (0.7 + 0.3 * fx.beat_pulse)))
+	# Aura dei Timbri: il Timbro con più oggetti tinge il pavimento sotto i piedi, pieno con la Forma.
+	var au := Costumes.aura(w.relics, w.forms)
+	if not au.is_empty():
+		_glow(c, _glow40, _lx(p) - 20, _ly(p) - 15, Color(au.color, 0.65 * au.power * (0.75 + 0.25 * fx.beat_pulse)))
 	if w.cleared and w.mode == "run":
 		var pulse := 0.55 + 0.25 * sin(w.tick * 0.12)
 		for d in w.doors:
-			_glow(c, _glow40, roundi(d.x) - 20, 0, Color(1, 1, 1, 0.35 * 0.5 * pulse))
+			var gy := 0 if d.get("side", "n") == "n" else roundi(d.y) - 20
+			_glow(c, _glow40, roundi(d.x) - 20, gy, Color(1, 1, 1, 0.35 * 0.5 * pulse))
 
 
 # ─── Telegrafi, anelli, ombre ──────────────────────────────────────────
@@ -437,6 +596,7 @@ func _draw_ground_add(c: CanvasItem) -> void:
 func _draw_ground2(c: CanvasItem) -> void:
 	if w == null:
 		return
+	BossView.draw_ground(self, c, w)
 	for s in w.spawns:
 		if s.t > 45:
 			continue
@@ -444,6 +604,8 @@ func _draw_ground2(c: CanvasItem) -> void:
 		_ring(c, s.x, s.y, 3 + s.t * 0.35, col)
 		_rect(c, roundi(s.x) - 1, roundi(s.y) - 1, 2, 2, col)
 	for h in w.hazards:
+		if BossView.draw_hazard(self, c, w, h):
+			continue
 		var rgb := "127,214,176" if h.kind == "emerge" else ("201,179,122" if h.kind == "pipe" else "255,170,60")
 		if h.t < h.warn:
 			var k := clampf(float(h.t) / h.warn, 0, 1)
@@ -524,6 +686,8 @@ func _draw_boss_telegraph(c: CanvasItem, e: Enemy, ex: float, ey: float) -> void
 				c.draw_line(Vector2(ex, ey), Vector2(x1, y1), wc[1], wc[0])
 		else:
 			c.draw_line(Vector2(ex, ey), Vector2(x1, y1), _rgba("255,90,122", 0.25 + 0.5 * ((w.tick >> 2) % 2)), 1.0)
+	if BossView.draw_telegraph(self, c, w, e, ex, ey):
+		return
 	if b.attack == "" or e.state != "windup":
 		return
 	var A: Dictionary = GameData.BOSSES[b.id].attacks[b.attack]
@@ -566,11 +730,89 @@ func _bob() -> int:
 	return roundi(sin(w.tick * 0.08) * 1.5)
 
 
+# ─── Scene degli eventi (stanze "?") ───────────────────────────────────
+
+var _ev_react := {}          # "<nodo>:<opzione>" → tick in cui è partita la reazione
+var _ev_notes := {}          # nodo → Note mentre il pannello è aperto (scommessa: vinto se dopo non sono calate)
+var _mirror_hist: Array = [] # ultimi passi dell'eroe [tick, x, y, face, tag, f] per il riflesso in ritardo
+const MIRROR_DELAY := 30     # ticks: mezzo secondo
+
+## Quale opzione è stata scelta in questa stanza (dal registro della run, così regge anche ai salvataggi), o "".
+func _event_choice(id: String) -> String:
+	for i in range(w.offer_log.size() - 1, -1, -1):
+		var e = w.offer_log[i]
+		if e is String and e.begins_with("event:%s:" % id):
+			return e.get_slice(":", 2)
+	return ""
+
+
+## La scena rifatta sull'altare: attesa, poi la reazione alla scelta (una volta) e il suo stato finale in ciclo.
+func _draw_event_scene(c: CanvasItem, al: Dictionary, id: String, bob: float) -> void:
+	var info := PixelArt.event2_info(id)
+	var x := roundi(al.x)
+	var foot := roundi(al.y) + 10
+	var anim := "idle"
+	var ms := w.tick * 1000.0 / 60.0
+	var once := false
+	if w.phase == "event":
+		_ev_notes[w.node.id] = w.notes
+	var opt := _event_choice(id) if al.used else ""
+	if opt != "":
+		var key := "%s:%s" % [w.node.id, opt]
+		if not _ev_react.has(key):
+			_ev_react[key] = w.tick
+		var since := (w.tick - int(_ev_react[key])) * 1000.0 / 60.0
+		var react_len := PixelArt.event2_length(id, "react_" + opt)
+		if since < react_len:
+			anim = "react_" + opt
+			ms = since
+			once = true
+		else:
+			var after := "after_" + opt
+			# La scommessa ha due finali: vinto se le Note non sono calate rispetto a quando il pannello era aperto.
+			if PixelArt.event2_length(id, after + "_vinto") > 0:
+				after += "_vinto" if w.notes >= int(_ev_notes.get(w.node.id, w.notes + 1)) else "_perso"
+			if PixelArt.event2_length(id, after) > 0:
+				anim = after
+				ms = since - react_len
+	var tex := PixelArt.event2_frame(id, anim, ms, once)
+	if not info.get("noshadow", false):
+		_ellipse(c, x, foot, 22, 4, Color(INK, 0.45))
+	c.draw_texture(tex, Vector2(x - int(info.w) / 2, foot - int(info.foot)))
+	# Lo specchio: dentro il vetro l'eroe in ritardo di mezzo secondo, scurito, finché il vetro c'è.
+	if info.has("glass"):
+		var p := w.player
+		var moving := absf(p.vx) + absf(p.vy) > 20
+		var tag := "dash" if p.state == "dash" else ("walk" if moving and p.state == "free" else "idle")
+		_mirror_hist.append([w.tick, p.x, p.y, p.face, tag])
+		while _mirror_hist.size() > 0 and _mirror_hist[0][0] < w.tick - MIRROR_DELAY * 2:
+			_mirror_hist.pop_front()
+		var glass_on := anim == "idle" or (anim == "react_affronta" and ms < 5 * 90)
+		var hero_anim := _hero_id().trim_prefix("char_")
+		if glass_on and PixelArt.has_hero_anim(hero_anim):
+			var past = _mirror_hist[0]
+			for h in _mirror_hist:
+				if h[0] <= w.tick - MIRROR_DELAY:
+					past = h
+			var g: Dictionary = info.glass
+			var gx0: float = x - int(info.w) / 2 + float(g.x)
+			var gy0: float = foot - int(info.foot) + float(g.y)
+			var cx := gx0 + float(g.w) / 2
+			var rx := clampf(cx + (float(past[1]) - al.x) * 0.25, gx0 + 8, gx0 + float(g.w) - 8)
+			var ry := clampf(gy0 + float(g.h) - 3 - (float(past[2]) - al.y - 16) * 0.12, gy0 + 22, gy0 + float(g.h) - 2)
+			var f := PixelArt.hero_frame_index(past[4], (w.tick - MIRROR_DELAY) * 1000.0 / 60.0)
+			_blit(c, PixelArt.hero_frame_at(hero_anim, f), rx, ry, past[3], 0.85, 0.85, Color(0.42, 0.36, 0.62, 0.75))
+	if not al.used and MathX.hypot(w.player.x - al.x, w.player.y - al.y) < 22:
+		_prompt(c, x, foot - int(info.foot) + 2 + bob)
+
+
 func _draw_props_add(c: CanvasItem) -> void:
 	if w == null:
 		return
 	if w.mode == "hub":
 		_draw_portal_add(c)
+	if _navata():
+		NavataEnv.draw_lights(self, c, w)
 	var bob := _bob()
 	var soft := Color(1, 1, 1, 0.35)
 	var gold := Color(1, 0.81, 0.36, 0.8)
@@ -597,10 +839,12 @@ func _draw_props_add(c: CanvasItem) -> void:
 		match pk.kind:
 			"note":
 				_glow(c, _glow16, x - 8, y - 8, Color(gold, 0.8 * 0.6))
+			"key":
+				_glow(c, _glow40, x - 20, y - 24 + bob, Color(gold, 0.4 * (0.7 + 0.3 * sin(w.tick * 0.08))))
 			"relic", "score":
-				_glow(c, _glow40, x - 20, y - 20 + bob, soft)
-			"boon":
-				_glow(c, _glow40, x - 20, y - 20 + bob, Color(soft, 0.35 * (0.7 + 0.3 * sin(w.tick * 0.15))))
+				# La luce attorno all'oggetto ha il colore della sua rarità, come l'aura.
+				var rc := _c(PixelArt.item_color("relic" if pk.kind == "relic" else "partitura", pk.relic))
+				_glow(c, _glow40, x - 20, y - 20 + bob, Color(rc, 0.4 * (0.7 + 0.3 * sin(w.tick * 0.08))))
 
 
 func _draw_props(c: CanvasItem) -> void:
@@ -628,9 +872,14 @@ func _draw_props(c: CanvasItem) -> void:
 		_draw_pedestal(c, ped, bob)
 	var al = w.altar
 	var scene: Texture2D = null
-	if al != null and w.node.get("event") != null:
+	var ev_new: bool = al != null and w.node.get("event") != null and PixelArt.has_event2(w.node.event)
+	if ev_new:
+		_draw_event_scene(c, al, w.node.event, bob)
+	elif al != null and w.node.get("event") != null:
 		scene = PixelArt.event_frame(w.node.event, w.tick / 8, al.used)
-	if al != null and scene != null:
+	if ev_new:
+		pass
+	elif al != null and scene != null:
 		var x := roundi(al.x)
 		var y := roundi(al.y)
 		var sz := scene.get_size()
@@ -676,13 +925,13 @@ func _draw_props(c: CanvasItem) -> void:
 			"pile":
 				_item(c, PixelArt.category_icon("note"), x, y + bob)
 			"relic":
-				_item(c, PixelArt.item_icon("relic", pk.relic), x, y + bob)
-			"boon":
-				_item(c, PixelArt.category_icon("dono", pk.timbro if pk.timbro != null else "ottoni"), x, y + bob)
+				_loot(c, "relic", pk.relic, x, y + bob)
 			"heal":
 				_icon(c, "heal", "#ff6b81", x, y + bob)
 			"score":
-				_item(c, PixelArt.item_icon("partitura", pk.relic), x, y + bob)
+				_loot(c, "partitura", pk.relic, x, y + bob)
+			"key":
+				_item(c, PixelArt.key_art(), x, y - 4 + bob)
 
 
 func _draw_pedestal(c: CanvasItem, ped: Dictionary, bob: int) -> void:
@@ -696,11 +945,18 @@ func _draw_pedestal(c: CanvasItem, ped: Dictionary, bob: int) -> void:
 		return
 	match ped.kind:
 		"relic":
-			_item(c, PixelArt.item_icon("relic", ped.relic), x, y - 7 + bob)
-		"boon":
-			_item(c, PixelArt.category_icon("dono", ped.timbro if ped.timbro != null else "ottoni"), x, y - 7 + bob)
+			# Banco del Timbro: il piano del piedistallo prende il colore della famiglia.
+			if ped.get("timbro") != null:
+				var tc := _c(GameData.TIMBRO_COLOR[ped.timbro])
+				_rect(c, x - 8, y + 2, 16, 1, tc)
+				_rect(c, x - 9, y + 3, 1, 5, tc)
+				_rect(c, x + 8, y + 3, 1, 5, tc)
+			_loot(c, "relic", ped.relic, x, y - 7 + bob)
 		"reroll":
 			_icon(c, "reroll", "#c8d0ff", x, y - 6 + bob)
+		"key":
+			_item(c, PixelArt.key_art(), x, y - 9 + bob)
+			PixelArt.text_shadow(c, "x%d" % int(ped.stock), x + 7, y - 4 + bob, "#fff2c4", 1)
 		_:
 			_icon(c, "heal", "#ff6b81", x, y - 6 + bob)
 	PixelArt.text_shadow(c, str(int(ped.price)), x, y + 12, "#ffd27a" if w.notes >= ped.price else "#ff6b6b", 1, 1)
@@ -719,6 +975,8 @@ func _draw_entities(c: CanvasItem) -> void:
 	if w == null:
 		return
 	var hero := _hero_id()
+	_track_corpses()
+	_draw_corpses(c)
 	for g in fx.ghosts:
 		_blit(c, PixelArt.sprite(hero, g.color), g.x, g.y + 5, g.face, 1.15, 0.9, Color(1, 1, 1, 0.45 * g.life / g.max))
 	var items := []
@@ -727,7 +985,8 @@ func _draw_entities(c: CanvasItem) -> void:
 		items.append([ob.y + ob.r, 0, i])
 	for i in w.enemies.size():
 		var e: Enemy = w.enemies[i]
-		if not e.dead and not e.under:
+		# L'annegato rifatto in carica si vede già (testa e mani che affiorano), anche se per la sim è ancora sotto.
+		if not e.dead and (not e.under or (e.state == "windup" and PixelArt.has_enemy2(e.def.sprite))):
 			items.append([e.y + e.def.radius, 1, i])
 	for i in w.voices.size():
 		if w.voices[i].active:
@@ -744,7 +1003,7 @@ func _draw_entities(c: CanvasItem) -> void:
 					_draw_chime(c, w.chimes[ob.chime])
 				elif ob.has("npc"):
 					_draw_npc(c, ob.npc)
-				else:
+				elif not NavataEnv.draw_obstacle(c, w, ob, it[2]):
 					var s: float = ob.r / 9.0
 					var pw := roundi(24 * s)
 					var ph := roundi(36 * s)
@@ -762,7 +1021,17 @@ func _draw_entities(c: CanvasItem) -> void:
 				var x := _lx(v)
 				var y := _ly(v)
 				var mod := Color(1, 1, 1, 0.22 if v.muted else 0.6)
-				_blit(c, PixelArt.sprite(hero, "#6a6a7a" if v.muted else color), x, y + 5, v.face, 1.25 if v.dashing else 1.0, 0.8 if v.dashing else 1.0, mod)
+				var tint: Variant = "#6a6a7a" if v.muted else color
+				var anim := hero.trim_prefix("char_")
+				if PixelArt.has_hero_anim(anim):
+					# La Voce cammina e scatta coi fotogrammi dell'eroe; il passo è sfasato per Voce, così non
+					# marciano tutte all'unisono col giocatore.
+					var moving := MathX.hypot(v.x - v.px, v.y - v.py) > 0.25
+					var tag := "dash" if v.dashing else ("walk" if moving else "idle")
+					var f := PixelArt.hero_frame_index(tag, (w.tick + 11 * (it[2] + 1)) * 1000.0 / 60.0)
+					_blit(c, PixelArt.hero_frame_at(anim, f, tint), x, y + 5, v.face, 1.12 if v.dashing else 1.0, 0.9 if v.dashing else 1.0, mod)
+				else:
+					_blit(c, PixelArt.sprite(hero, tint), x, y + 5, v.face, 1.25 if v.dashing else 1.0, 0.8 if v.dashing else 1.0, mod)
 				_draw_weapon(c, v, x, y, _c(color, mod.a), false)
 			3:
 				var p := w.player
@@ -774,9 +1043,45 @@ func _draw_entities(c: CanvasItem) -> void:
 				var bob := sin(w.tick * 0.45) * 0.06 if moving and p.state == "free" else 0.0
 				var dash := p.state == "dash"
 				var charged: bool = w.flags.has("fermata") and p.still_ticks >= T.beat_ticks
-				var tex := PixelArt.sprite(hero, "#ffffff") if charged and (w.tick >> 3) % 2 == 0 else PixelArt.sprite(hero)
-				_blit(c, tex, x, y + 5, p.face, 1.3 if dash else 1.0 - bob, 0.75 if dash else 1.0 + bob)
+				var anim := hero.trim_prefix("char_")
+				if PixelArt.has_hero_anim(anim) and not (charged and (w.tick >> 3) % 2 == 0):
+					# Fotogrammi di Aseprite: il passo e il respiro sono già disegnati, resta solo lo stiramento dello scatto.
+					# I costumi delle reliquie usano lo stesso fotogramma: dietro la schiena, sopra il resto.
+					var tag := "dash" if dash else ("walk" if moving and p.state == "free" else "idle")
+					var f := PixelArt.hero_frame_index(tag, w.tick * 1000.0 / 60.0)
+					var sx := 1.12 if dash else 1.0
+					var sy := 0.9 if dash else 1.0
+					var worn := Costumes.worn(w.relics, PixelArt.costume_index().get("slot", {}), w.forms)
+					_draw_costumes(c, anim, worn, Costumes.BACK, f, x, y + 5, p.face, sx, sy)
+					_blit(c, PixelArt.hero_frame_at(anim, f), x, y + 5, p.face, sx, sy)
+					_draw_costumes(c, anim, worn, Costumes.FRONT, f, x, y + 5, p.face, sx, sy)
+				else:
+					var tex := PixelArt.sprite(hero, "#ffffff") if charged and (w.tick >> 3) % 2 == 0 else PixelArt.sprite(hero)
+					_blit(c, tex, x, y + 5, p.face, 1.3 if dash else 1.0 - bob, 0.75 if dash else 1.0 + bob)
 				_draw_weapon(c, p, x, y, _c("#ff9de0" if p.next_mult > 1 else w.weapon.color), true)
+
+
+func _draw_costumes(c: CanvasItem, hero: String, worn: Dictionary, slots: Array, f: int, x: float, foot_y: float, face: int, sx: float, sy: float) -> void:
+	for slot in slots:
+		var id: String = worn.get(slot, "")
+		if id != "" and PixelArt.has_costume(hero, id):
+			_blit(c, PixelArt.costume_frame(hero, id, f), x, foot_y, face, sx, sy)
+
+
+## Scintille delle reliquie senza costume: girano attorno alla vita, fuori dalla sagoma (ali e canne comprese),
+## a tempo col battito (strato additivo).
+func _draw_motes(c: CanvasItem) -> void:
+	var cols := Costumes.motes(w.relics, PixelArt.costume_index().get("slot", {}), w.forms)
+	var p := w.player
+	for i in cols.size():
+		var ang := w.tick * 0.045 + TAU * i / cols.size()
+		var mx := roundi(_lx(p) + cos(ang) * 15)
+		var my := roundi(_ly(p) - 5 + sin(ang) * 6 + sin(w.tick * 0.11 + i) * 1.5)
+		var col: Color = cols[i]
+		_glow(c, _glow16, mx - 8, my - 8, Color(col, 0.45 * (0.7 + 0.3 * fx.beat_pulse)))
+		c.draw_rect(Rect2(mx, my, 1, 1), Color(col, 1.0))
+		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			c.draw_rect(Rect2(mx + d.x, my + d.y, 1, 1), Color(col, 0.7))
 
 
 # ─── Sagrato ───────────────────────────────────────────────────────────
@@ -876,22 +1181,91 @@ func _draw_chime(c: CanvasItem, ch: Dictionary) -> void:
 		_ring(c, ch.x, ch.y, 10 + 8 * k, _rgba("240,216,160", 0.15 + 0.5 * k))
 
 
+# ─── Spoglie dei nemici rifatti ─────────────────────────────────────────
+# La sim toglie il nemico appena muore; la vista ricorda dov'era e gioca lì la sua morte (6 fotogrammi),
+# poi l'ultimo fotogramma resta a terra e svanisce in 3 s. Niente di questo tocca la sim.
+
+const CORPSE_FADE := 180
+var _alive2 := {}
+var _corpses: Array = []
+var _corpse_room := ""
+
+
+## Stato della vista legato al mondo in corso: va azzerato quando ne parte un altro.
+func reset_world() -> void:
+	BossView.reset()
+	_ev_react.clear()
+	_ev_notes.clear()
+	_mirror_hist.clear()
+	_hub_trail.clear()
+	_alive2.clear()
+	_corpses.clear()
+	_corpse_room = ""
+
+
+func _track_corpses() -> void:
+	var room := "%s:%s:%d" % [w.seed_text, str(w.node.get("id", "")), w.layout_version]
+	if room != _corpse_room:
+		_corpse_room = room
+		_alive2.clear()
+		_corpses.clear()
+	var seen := {}
+	for e in w.enemies:
+		if e.dead or e.boss != null or not PixelArt.has_enemy2(e.def.sprite):
+			continue
+		seen[e.id] = true
+		_alive2[e.id] = {"x": e.x, "y": e.y + e.def.radius, "sp": e.def.sprite, "face": 1 if w.player.x >= e.x else -1, "t0": w.tick}
+	for id in _alive2.keys():
+		if not seen.has(id):
+			var d: Dictionary = _alive2[id]
+			d.t0 = w.tick
+			_corpses.append(d)
+			_alive2.erase(id)
+	_corpses = _corpses.filter(func(d): return w.tick - d.t0 < 22 + CORPSE_FADE)
+
+
+func _draw_corpses(c: CanvasItem) -> void:
+	for d in _corpses:
+		var age: int = w.tick - d.t0
+		var ms := age * 1000.0 / 60.0
+		var frame := PixelArt.enemy2_index("death", ms)
+		var a := 1.0 if age < 22 else clampf(1.0 - (age - 22) / float(CORPSE_FADE), 0, 1)
+		_blit(c, PixelArt.enemy2_frame(d.sp, frame), d.x, d.y, d.face, 1, 1, Color(1, 1, 1, a))
+
+
 func _draw_enemy(c: CanvasItem, e: Enemy) -> void:
 	var def: Dictionary = e.def
 	var sp_id: String = def.sprite
 	var x := _lx(e)
 	var y := _ly(e)
-	var tex := PixelArt.sprite(sp_id)
+	if e.boss == null and PixelArt.has_enemy2(sp_id):
+		_draw_enemy2(c, e, x, y)
+		_draw_enemy_marks(c, e, x, y)
+		return
+	# Nemici comuni: fotogrammi di Aseprite (respiro, passo, carica e colpo già disegnati).
+	var anim := e.boss == null and PixelArt.has_enemy_anim(sp_id)
+	var tag := "idle"
+	if e.state == "windup" or e.state == "act":
+		tag = e.state
+	elif _walking(e):
+		tag = "move"
+	var ms := w.tick * 1000.0 / 60.0 + e.id * 137
+	var look := func(tint: Variant = null) -> Texture2D:
+		return PixelArt.enemy_frame(sp_id, tag, ms, tint) if anim else PixelArt.sprite(sp_id, tint)
+	var tex: Texture2D = look.call()
 	var sx := 1.0
-	var sy := 1.0 + sin(w.tick * 0.18 + e.id) * 0.04
+	var sy := 1.0 if anim else 1.0 + sin(w.tick * 0.18 + e.id) * 0.04
 	var windup_len: float = 30.0 if e.boss != null else float(def.windup)
 	if e.state == "windup":
 		var k := clampf(e.t / windup_len, 0, 1)
-		sx = 1 + 0.2 * k
-		sy = 1 - 0.2 * k
+		if not anim:
+			sx = 1 + 0.2 * k
+			sy = 1 - 0.2 * k
 		x += ((e.t & 1) * 2 - 1) * k
 		if k > 0.55 and (e.t >> 1) % 2 == 0:
-			tex = PixelArt.sprite(sp_id, "#ffe08a")
+			tex = look.call("#ffe08a")
+	elif anim:
+		pass  # Lo scatto e lo schianto sono già nei fotogrammi "act".
 	elif e.state == "act" and (def.ai == "rusher" or def.ai == "slammer"):
 		sx = 1.28 if def.ai == "rusher" else 1.2
 		sy = 0.78 if def.ai == "rusher" else 0.8
@@ -899,7 +1273,21 @@ func _draw_enemy(c: CanvasItem, e: Enemy) -> void:
 		sx = 0.8
 		sy = 1.3
 	var b: BossState = e.boss
-	if b != null and PixelArt.has_boss_art(b.id):
+	if b != null and BossView.has(b.id):
+		# Boss rifatti: posa per gesto, trasformazioni e lampo già nei fotogrammi.
+		tex = BossView.boss_texture(w, e)
+		x = _lx(e)
+		sx = 1.0
+		sy = 1.0
+	elif b != null and PixelArt.has_boss_anim(b.id):
+		# Animazioni di Aseprite: respiro, carica e onda d'urto disegnati; resta metà dello stiramento da codice.
+		var pose := "windup" if e.state == "windup" else ("act" if e.state == "act" else "idle")
+		var pose_ms := w.tick * 1000.0 / 60.0 if pose == "idle" else e.t * 1000.0 / 60.0
+		var white: bool = e.flash > 0 or (b.transition > 0 and (w.tick >> 2) % 2 == 1)
+		tex = PixelArt.boss_anim_frame(b.id, pose, b.phase, pose_ms, white)
+		sx = 1 + (sx - 1) * 0.3
+		sy = 1 + (sy - 1) * 0.3
+	elif b != null and PixelArt.has_boss_art(b.id):
 		var pose := "windup" if e.state == "windup" else ("act" if e.state == "act" else "idle")
 		var f := w.tick / 10
 		tex = PixelArt.boss_frame(b.id, pose, b.phase, f)
@@ -911,21 +1299,69 @@ func _draw_enemy(c: CanvasItem, e: Enemy) -> void:
 			tex = PixelArt.boss_frame(b.id, pose, b.phase, f, true)
 	else:
 		if b != null and b.transition > 0 and (w.tick >> 2) % 2:
-			tex = PixelArt.sprite(sp_id, "#6fd6ff")
+			tex = look.call("#6fd6ff")
 		if e.flash > 0:
-			tex = PixelArt.sprite(sp_id, "#ffffff")
+			tex = look.call("#ffffff")
 	var face := 1 if b != null else ((1 if w.player.x >= e.x else -1) if e.state == "idle" else (1 if e.ax >= 0 else -1))
 	if e.elite != null:
-		var outline := PixelArt.sprite(sp_id, e.elite.color)
+		var outline: Texture2D = look.call(e.elite.color)
 		for o in [[-1, 0], [1, 0], [0, -1], [0, 1]]:
 			_blit(c, outline, x + o[0], y + def.radius + o[1], face, sx, sy)
 	_blit(c, tex, x, y + def.radius, face, sx, sy)
+	if b != null and BossView.has(b.id):
+		var fl := BossView.flash_texture(e)
+		if fl != null:
+			_blit(c, fl, x, y + def.radius, face, sx, sy, Color(1, 1, 1, 0.5))
+	if b != null:
+		if e.shield > 0:
+			_disc(c, x, y - 1, def.radius + 5, Color(0.5, 0.94, 0.87, 0.12))
+			_ring(c, x, y - 1, def.radius + 5, Color(0.5, 0.94, 0.87, 0.9))
+		return
+	_draw_enemy_marks(c, e, x, y)
+
+
+## Nemico rifatto (navata_enemies.lua): posa scelta dallo stato della sim; carica e recupero stirati sulla
+## loro durata, colpo e morte nei fotogrammi; ombra a terra; lampo bianco nei primi 2 tick del colpo subito.
+func _draw_enemy2(c: CanvasItem, e: Enemy, x: float, y: float) -> void:
+	var def: Dictionary = e.def
+	var sp_id: String = def.sprite
+	var ms := w.tick * 1000.0 / 60.0 + e.id * 137
+	var frame: int
+	var white := false
+	if e.state == "windup":
+		var k := clampf(e.t / float(def.windup), 0, 0.999)
+		frame = PixelArt.enemy2_index("windup", 0, k)
+		x += ((e.t & 1) * 2 - 1) * k
+	elif e.state == "act":
+		frame = PixelArt.enemy2_index("act", e.t * 1000.0 / 60.0)
+	elif e.state == "recover":
+		frame = PixelArt.enemy2_index("recover", 0, clampf(e.t / float(maxi(1, int(def.recover))), 0, 0.999))
+	elif e.flash > 0 and not def.poise:
+		frame = PixelArt.enemy2_index("hit", 0)
+	elif _walking(e):
+		frame = PixelArt.enemy2_index("move", ms)
+	else:
+		frame = PixelArt.enemy2_index("idle", ms)
+	if e.flash > T.flash_ticks - 2:
+		white = true
+	var face := (1 if w.player.x >= e.x else -1) if e.state == "idle" or e.state == "recover" else (1 if e.ax >= 0 else -1)
+	var foot: float = y + def.radius
+	_ellipse(c, roundi(x), roundi(foot), def.radius + 3, 2, Color(0.02, 0.03, 0.08, 0.45))
+	if e.elite != null:
+		var outline := PixelArt.enemy2_frame(sp_id, frame, e.elite.color)
+		for o in [[-1, 0], [1, 0], [0, -1], [0, 1]]:
+			_blit(c, outline, x + o[0], foot + o[1], face, 1, 1)
+	_blit(c, PixelArt.enemy2_frame(sp_id, frame, "#ffffff" if white else null), x, foot, face, 1, 1)
+
+
+## Scudo, nome dell'élite, vita e stati sopra un nemico comune.
+func _draw_enemy_marks(c: CanvasItem, e: Enemy, x: float, y: float) -> void:
+	var def: Dictionary = e.def
+	var sp_id: String = def.sprite
 	if e.shield > 0:
 		_disc(c, x, y - 1, def.radius + 5, Color(0.5, 0.94, 0.87, 0.12))
 		_ring(c, x, y - 1, def.radius + 5, Color(0.5, 0.94, 0.87, 0.9))
-	if b != null:
-		return
-	var sp_h := PixelArt.sprite(sp_id).get_height()
+	var sp_h := PixelArt.enemy2_height(sp_id) if PixelArt.has_enemy2(sp_id) else PixelArt.sprite(sp_id).get_height()
 	var top := roundi(y + def.radius - sp_h - 3)
 	if e.elite != null:
 		PixelArt.text_shadow(c, GameData.t("hud.elite.%s" % e.elite.id), x, top - 14, e.elite.color, 1, 1)
@@ -1039,6 +1475,7 @@ func _draw_fx_add(c: CanvasItem) -> void:
 		var pr: Projectile = w.projectiles[i]
 		_glow(c, _glow16, _lx(pr) - 8, _ly(pr) - 8, Color(1, 0.81, 0.36, 0.8) if pr.friendly else Color(1, 0.27, 0.43, 0.75))
 	_draw_beams(c)
+	_draw_motes(c)
 	for a in fx.arcs:
 		var k: float = a.life / a.max
 		var r_in: float = a.range * (0.5 + 0.2 * (1 - k))
@@ -1108,6 +1545,7 @@ func _draw_parts(c: CanvasItem, add: bool) -> void:
 func _draw_fx(c: CanvasItem) -> void:
 	if w == null:
 		return
+	BossView.draw_death(self, c, w)
 	for friendly in [true, false]:
 		var col := _c("#ffcf5c" if friendly else "#ff5a7a")
 		for pr in w.projectiles:
@@ -1115,10 +1553,13 @@ func _draw_fx(c: CanvasItem) -> void:
 				continue
 			var x := roundi(_lx(pr))
 			var y := roundi(_ly(pr))
+			if not friendly and BossView.draw_bullet(c, pr, x, y):
+				continue
 			c.draw_rect(Rect2(x - 2, y - 1, 4, 2), col)
 			c.draw_rect(Rect2(x - 1, y - 2, 2, 4), col)
 	for pr in w.projectiles:
-		c.draw_rect(Rect2(roundi(_lx(pr)) - 1, roundi(_ly(pr)) - 1, 2, 2), Color.WHITE)
+		if pr.look == "":
+			c.draw_rect(Rect2(roundi(_lx(pr)) - 1, roundi(_ly(pr)) - 1, 2, 2), Color.WHITE)
 	_draw_waves(c)
 	_draw_parts(c, false)
 	for n in fx.numbers:

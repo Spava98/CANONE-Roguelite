@@ -33,11 +33,11 @@ static func update_voices(w: World) -> void:
 		# Specchio d'acqua: la prima Voce si muove riflessa rispetto all'asse verticale della stanza.
 		var mirror := i == 0 and mirror_flag
 		var sx := -1 if mirror else 1
-		var x := MathX.clampf64(2 * SimConst.CENTER_X - f.x, SimConst.ARENA_X0 + SimConst.PLAYER_R, SimConst.ARENA_X1 - SimConst.PLAYER_R) if mirror else f.x
+		var x := MathX.clampf64(2 * w.cx - f.x, w.ax0 + SimConst.PLAYER_R, w.ax1 - SimConst.PLAYER_R) if mirror else f.x
 		# Canone inverso: la seconda Voce è capovolta rispetto all'asse orizzontale della stanza.
 		var flip := i == 1 and flip_flag
 		var sy := -1 if flip else 1
-		var y := MathX.clampf64(2 * SimConst.CENTER_Y - f.y, SimConst.ARENA_Y0 + SimConst.PLAYER_R, SimConst.ARENA_Y1 - SimConst.PLAYER_R) if flip else f.y
+		var y := MathX.clampf64(2 * w.cy - f.y, w.ay0 + SimConst.PLAYER_R, w.ay1 - SimConst.PLAYER_R) if flip else f.y
 		if v.active:
 			v.px = v.x
 			v.py = v.y

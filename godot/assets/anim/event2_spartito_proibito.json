@@ -1,0 +1,1 @@
+{"anims": {"after_brucia": {"ms": 220, "n": 4, "row": 4}, "after_leggi": {"ms": 180, "n": 6, "row": 2}, "idle": {"ms": 140, "n": 8, "row": 0}, "react_brucia": {"ms": 90, "n": 12, "row": 3}, "react_leggi": {"ms": 90, "n": 12, "row": 1}}, "foot": 60, "h": 64, "w": 64}

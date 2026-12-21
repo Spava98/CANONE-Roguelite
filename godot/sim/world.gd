@@ -20,7 +20,7 @@ var biome_index := 0
 var biome_timer := 0
 var tick := 0
 var hitstop := 0
-## "room", "choice", "event", "victory", "dead".
+## "room", "event", "victory", "dead".
 var phase := "room"
 var over_ticks := 0
 var stress := false
@@ -35,6 +35,8 @@ var hazards: Array = []
 var waves: Array = []
 var delayed: Array = []
 var obstacles: Array = []
+## La stanza ha oggetti di scena di Godot (rooms_gd.json): da qui la run non è più confrontabile con TS.
+var gd_room := false
 var organs: Array = []
 var silences: Array = []
 var chimes: Array = []
@@ -75,15 +77,27 @@ var wave_timer := 0
 var rerolls := 0
 
 var relics: Array = []
-var boons: Array = []
+## Timbri di cui hai preso la Forma (3 oggetti dello stesso Timbro), nell'ordine in cui sono arrivate.
+var forms: Array = []
 var notes := 0
 var sources: Array = []
 var flags := {}
 var stats: Dictionary
 var dash_strike: Variant = null
 var base_voices := 0
-var choice: Variant = null
 var partitura: Variant = null
+## Chiavi di violino: aprono le porte di Bottega ed eventi (MapGen.LOCKED). Restano fra un bioma e l'altro.
+const START_KEYS := 1
+## Probabilità che un combattimento finito ne lasci una (il mini-boss la lascia sempre).
+const KEY_DROP := 0.15
+const KEY_PRICE := 30
+const KEY_STOCK := 2
+## Durata dell'apertura di una serratura: fino alla fine la porta blocca ancora il passaggio (la vista la segue).
+const UNLOCK_TICKS := 60
+var keys := START_KEYS
+## Porta chiusa contro cui si sta spingendo senza chiave: indice e tick che restano (scossa della porta, avviso).
+var locked_door := -1
+var locked_t := 0
 var buffs: Array = []
 var extra_voices := 0
 var max_hp_bonus := 0.0
@@ -91,6 +105,13 @@ var event: Variant = null
 var altar: Variant = null
 var fight_reward: Variant = null
 var crack: Variant = null
+## Confini dell'arena della stanza (in una 1×1 sono quelli di SimConst) e il suo centro.
+var ax0 := SimConst.ARENA_X0
+var ay0 := SimConst.ARENA_Y0
+var ax1 := SimConst.ARENA_X1
+var ay1 := SimConst.ARENA_Y1
+var cx := SimConst.CENTER_X
+var cy := SimConst.CENTER_Y
 var boss: Enemy = null
 
 var next_id := 1
@@ -109,7 +130,6 @@ var base_flags: Array = []
 var voices_aim := false
 var seen_enemies := {}
 var seen_events := {}
-var boons_taken := {}
 var bosses_killed: Array = []
 var minibosses_killed: Array = []
 var last_damage_by: Variant = null
@@ -130,8 +150,9 @@ var ruled_cache := {}
 
 var over: bool:
 	get: return phase == "dead"
+## Stanze di un bioma in fila: l'inizio, le scelte, l'Anticamera e il boss.
 var total_rooms: int:
-	get: return map.layers.size()
+	get: return int(map.n) + 3
 var biome: Dictionary:
 	get: return GameData.BIOMES[biome_index]
 ## Profondità globale: lo strato nel bioma più un salto per ogni bioma superato. Guida difficoltà e rarità.
@@ -180,20 +201,19 @@ func _init(seed_value: String, opts: Dictionary = {}) -> void:
 		Inventory.rebuild_sources(self)
 		player.hp = player.max_hp
 	notes += int(meta.startNotes + rules.startNotes)
-	node = map.layers[0][0]
+	node = map.nodes[0]
 	room_rng = Rng.new(int(node.seed))
 	loot_rng = Rng.new((int(node.seed) ^ 0x5bd1e995) & 0xffffffff)
 	if mode == "run":
-		# L'Organista parte con un dono dell'Organo e una Partitura (da uno stream proprio: non sposta il bottino).
+		# L'Organista parte con una reliquia comune dell'Organo e una Partitura (da uno stream proprio: non sposta il bottino).
 		if char_def.get("startTimbro"):
-			var opts_list := Inventory.boon_options(self, char_def.startTimbro, Rng.new(Rng.hash_string("%s::personaggio" % seed_value)))
-			if not opts_list.is_empty():
-				var first: Dictionary = opts_list[0]
-				Inventory.apply_boon(self, first)
-				emit({"type": "boonGain", "boon": first.id, "rarity": first.rarity, "level": first.level})
+			var first = Inventory.pick_relic(self, Rng.new(Rng.hash_string("%s::personaggio" % seed_value)), [], "common", char_def.startTimbro)
+			if first != null:
+				add_relic(first)
 		if char_def.get("startPartitura"):
 			set_partitura(RunEvents.pick_partitura(self))
-		enter_node(node)
+		node = {}
+		enter_node(map.nodes[0])
 	elif mode == "hub":
 		# Il Sagrato: niente nemici, i personaggi sono ostacoli con cui parlare.
 		_apply_layout("sagrato", false)
@@ -256,7 +276,7 @@ func run_result(outcome: String) -> Dictionary:
 		"ticks": first_win_ticks if won and first_win_ticks != null else tick, "kills": kills, "loops": loop,
 		"bosses": bosses_killed.duplicate(), "minibosses": minibosses_killed.duplicate(),
 		"killedBy": last_damage_by if outcome == "dead" else null,
-		"enemies": seen_enemies.keys(), "relics": relics.duplicate(), "boons": boons_taken.keys(), "events": seen_events.keys(),
+		"enemies": seen_enemies.keys(), "relics": relics.duplicate(), "forms": forms.duplicate(), "events": seen_events.keys(),
 		"heat": chosen_heat_level, "trueEnding": true_ending,
 	}
 
@@ -279,7 +299,7 @@ func start_loop() -> void:
 	map = MapGen.generate(_map_seed, biome)
 	offer_log.append("loop:%d" % loop)
 	Combat.heal_player(self, MathX.jround(player.max_hp * 0.5), true)
-	enter_node(map.layers[0][0])
+	enter_node(map.nodes[0])
 	emit({"type": "biome", "biome": biome.id})
 
 
@@ -292,7 +312,7 @@ func advance_biome() -> void:
 	offer_log.append("biome:%s" % biome.id)
 	# Un respiro tra un bioma e l'altro.
 	Combat.heal_player(self, MathX.jround(player.max_hp * 0.4), true)
-	enter_node(map.layers[0][0])
+	enter_node(map.nodes[0])
 	emit({"type": "biome", "biome": biome.id})
 
 
@@ -320,6 +340,10 @@ func refresh_stats() -> void:
 	set_voice_count(int(stats.voices) + extra_voices)
 
 
+## Distanza a cui un attivo lasciato a terra torna raccoglibile.
+const DROP_REARM := 18.0
+
+
 func has_buff(kind: String) -> bool:
 	for b in buffs:
 		if b.kind == kind:
@@ -327,8 +351,14 @@ func has_buff(kind: String) -> bool:
 	return false
 
 
-func set_partitura(id: String) -> void:
+## Prende la Partitura `id`. Quella che avevi resta a terra (in `x`, `y`, o ai piedi dell'eroe) e si può
+## riprendere: `held` finché l'eroe non si allontana, così non la si raccoglie subito di nuovo.
+func set_partitura(id: String, x: float = NAN, y: float = NAN) -> void:
+	var old = partitura
 	partitura = id
+	if old != null and old != id:
+		pickups.append({"kind": "score", "x": player.x if is_nan(x) else x, "y": player.y if is_nan(y) else y, "vx": 0.0, "vy": 0.0,
+			"value": 0, "relic": old, "timbro": null, "t": 0, "dead": false, "dropped": true, "held": true})
 	emit({"type": "pickup", "x": player.x, "y": player.y, "kind": "score", "relic": id, "value": 0})
 
 
@@ -379,11 +409,6 @@ func _update_buffs() -> void:
 
 func step(inp: InputFrame) -> void:
 	var p := player
-	if phase == "choice":
-		if inp.choose >= 0:
-			_make_choice(inp.choose)
-		_snap_interp()
-		return
 	if phase == "event":
 		if inp.choose >= 0:
 			_make_event_choice(inp.choose)
@@ -496,8 +521,18 @@ func _snap_interp() -> void:
 
 # ─── Stanze ─────────────────────────────────────────────────────────────
 
-func _apply_layout(template: String, mirror: bool) -> void:
-	var l := Layout.build(template, mirror)
+func _apply_layout(template: String, mirror: bool, gd := false) -> void:
+	ax0 = SimConst.ARENA_X0
+	ay0 = SimConst.ARENA_Y0
+	ax1 = SimConst.ARENA_X1
+	ay1 = SimConst.ARENA_Y1
+	cx = SimConst.CENTER_X
+	cy = SimConst.CENTER_Y
+	_apply_layout_from(Layout.build(template, mirror, gd))
+
+
+func _apply_layout_from(l: Dictionary) -> void:
+	gd_room = l.gd
 	obstacles = l.obstacles
 	organs = l.organs
 	silences = l.silences
@@ -518,6 +553,19 @@ func _apply_layout(template: String, mirror: bool) -> void:
 	layout_version += 1
 
 
+## Layout di una stanza della mappa: confini dell'arena (le stanze grandi sono più larghe o più alte), template
+## cuciti e porte libere da colonne e arredi.
+func _apply_room_layout(n: Dictionary) -> void:
+	var a := MapGen.arena(n)
+	ax0 = a.position.x
+	ay0 = a.position.y
+	ax1 = a.end.x
+	ay1 = a.end.y
+	cx = (ax0 + ax1) / 2
+	cy = (ay0 + ay1) / 2
+	_apply_layout_from(Layout.build_room(n, n.kind != "start"))
+
+
 ## Il punto libero più vicino a (x, y), fuori dalle colonne.
 func _free_spot(x: float, y: float) -> Dictionary:
 	var r := 0
@@ -534,8 +582,9 @@ func _free_spot(x: float, y: float) -> Dictionary:
 	return {"x": x, "y": y}
 
 
-## Fotografia della run adesso, prima di entrare in `n`. Chiavi come in TS: il formato del salvataggio resta lo stesso.
-func _make_checkpoint(n: Dictionary) -> Dictionary:
+## Fotografia della run adesso, prima di entrare in `n` (da `via`). Formato v2: con la mappa esplorabile la mappa
+## non si rigenera dal seed, quindi il checkpoint la salva intera, con lo stato di ogni stanza.
+func _make_checkpoint(n: Dictionary, via: Variant) -> Dictionary:
 	var rng_state := {}
 	for k in rng:
 		rng_state[k] = rng[k].get_state()
@@ -545,12 +594,17 @@ func _make_checkpoint(n: Dictionary) -> Dictionary:
 	var counters := []
 	for s in sources:
 		counters.append(s.counters.duplicate())
+	var via_i := -1
+	if via is String and via == "crack":
+		via_i = -2
+	elif via is Dictionary:
+		via_i = n.doors.find(via)
 	return {
-		"v": 1, "node": n.id, "biomeIndex": biome_index, "loop": loop, "tick": tick, "path": path.duplicate(), "rng": rng_state, "player": pl,
-		"relics": relics.duplicate(), "boons": boons.duplicate(true), "counters": counters,
-		"notes": notes, "partitura": partitura, "maxHpBonus": max_hp_bonus, "nextId": next_id,
+		"v": 2, "node": n.id, "via": via_i, "map": map.duplicate(true), "biomeIndex": biome_index, "loop": loop, "tick": tick, "path": path.duplicate(), "rng": rng_state, "player": pl,
+		"relics": relics.duplicate(), "forms": forms.duplicate(), "counters": counters,
+		"notes": notes, "keys": keys, "partitura": partitura, "maxHpBonus": max_hp_bonus, "nextId": next_id,
 		"kills": kills, "chords": chords, "roomsCleared": rooms_cleared, "heat": heat.duplicate(),
-		"seenEnemies": seen_enemies.keys(), "seenEvents": seen_events.keys(), "boonsTaken": boons_taken.keys(),
+		"seenEnemies": seen_enemies.keys(), "seenEvents": seen_events.keys(),
 		"bossesKilled": bosses_killed.duplicate(), "minibossesKilled": minibosses_killed.duplicate(), "lastDamageBy": last_damage_by,
 		"offerLog": Array(offer_log), "firstWinTicks": first_win_ticks, "trueEnding": true_ending,
 		"biomeTimer": biome_timer, "finalTimer": _final_timer, "victoryTimer": victory_timer,
@@ -565,22 +619,22 @@ static func _set_of(list: Array) -> Dictionary:
 
 
 ## Riprende una run salvata: il mondo va creato con la stessa configurazione, poi si rientra nella stanza.
+## I salvataggi v1 (mappa a strati) non si riprendono.
 func restore(cp: Dictionary) -> bool:
-	if int(cp.get("v", 0)) != 1 or mode != "run":
+	if int(cp.get("v", 0)) != 2 or mode != "run" or not cp.has("map"):
 		push_warning("checkpoint non valido")
 		return false
 	events.clear()
 	loop = int(cp.loop)
 	biome_index = int(cp.biomeIndex)
-	map = MapGen.generate(_map_seed, biome)
-	var target = null
-	for n in map.nodes:
-		if n.id == int(cp.node):
-			target = n
-			break
-	if target == null:
+	map = MapGen.normalize(cp.map.duplicate(true))
+	var id := int(cp.node)
+	if id < 0 or id >= map.nodes.size():
 		push_warning("stanza del salvataggio non trovata")
 		return false
+	var target: Dictionary = map.nodes[id]
+	var vi := int(cp.get("via", -1))
+	var via: Variant = "crack" if vi == -2 else (target.doors[vi] if vi >= 0 and vi < target.doors.size() else null)
 	tick = int(cp.tick)
 	path = cp.path.map(func(v): return int(v))
 	for k in rng:
@@ -590,9 +644,7 @@ func restore(cp: Dictionary) -> bool:
 	rules = Rules.sanitize(Rules.apply_heat(_start_rules, heat))
 	ruled_cache = {}
 	relics = cp.relics.duplicate()
-	boons = []
-	for b in cp.boons:
-		boons.append({"id": b.id, "rarity": b.rarity, "level": int(b.level)})
+	forms = cp.get("forms", []).duplicate()
 	max_hp_bonus = cp.maxHpBonus
 	partitura = cp.partitura
 	buffs = []
@@ -606,13 +658,13 @@ func restore(cp: Dictionary) -> bool:
 		var field: String = PLAYER_KEEP[k]
 		player.set(field, int(v) if typeof(player.get(field)) == TYPE_INT else v)
 	notes = int(cp.notes)
+	keys = int(cp.get("keys", START_KEYS))
 	next_id = int(cp.nextId)
 	kills = int(cp.kills)
 	chords = int(cp.chords)
 	rooms_cleared = int(cp.roomsCleared)
 	seen_enemies = _set_of(cp.seenEnemies)
 	seen_events = _set_of(cp.seenEvents)
-	boons_taken = _set_of(cp.boonsTaken)
 	bosses_killed = cp.bossesKilled.duplicate()
 	minibosses_killed = cp.minibossesKilled.duplicate()
 	last_damage_by = cp.lastDamageBy
@@ -624,16 +676,22 @@ func restore(cp: Dictionary) -> bool:
 	victory_timer = int(cp.victoryTimer)
 	phase = "room"
 	over_ticks = 0
-	choice = null
-	enter_node(target)
+	node = {}
+	enter_node(target, via)
 	return true
 
 
-func enter_node(n: Dictionary) -> void:
+## Entra nella stanza `n` dalla porta `via` (una delle sue porte), dalla crepa ("crack") o dall'ingresso (null).
+## Una stanza già pulita si ritrova com'era: niente nemici, e a terra quello che avevi lasciato.
+func enter_node(n: Dictionary, via: Variant = null) -> void:
+	var leaving := int(node.get("id", -1))
+	if mode == "run" and leaving >= 0 and leaving != int(n.id) and cleared and map.nodes.size() > leaving and is_same(map.nodes[leaving], node):
+		_save_room_state()
+	var back: bool = n.get("visited", false) and n.get("state") != null
 	if mode == "run":
-		checkpoint = _make_checkpoint(n)
-	# Stanze attraversate nel bioma (mappa della pausa): si riparte dall'ingresso di ogni bioma.
-	if n.layer == 0:
+		checkpoint = _make_checkpoint(n, via)
+	# Stanze attraversate nel bioma, in ordine: si riparte dall'ingresso di ogni bioma.
+	if int(n.id) == 0 and not n.get("visited", false):
 		path = []
 	path.append(n.id)
 	node = n
@@ -660,12 +718,16 @@ func enter_node(n: Dictionary) -> void:
 		extra_voices = 0
 		set_voice_count(int(stats.voices))
 	buffs = []
-	_apply_layout(n.template, n.mirror)
+	_apply_room_layout(n)
 
 	var p := player
-	p.x = SimConst.ENTRY_X
+	var spot := Vector2(cx, ay1 - 18)
+	# Boss e mini-boss si affrontano sempre dal fondo della stanza, come prima.
+	if via is Dictionary and n.kind != "boss" and n.kind != "miniboss":
+		spot = MapGen.entry_pos(n, via)
+	p.x = spot.x
 	p.px = p.x
-	p.y = SimConst.ENTRY_Y
+	p.y = spot.y
 	p.py = p.y
 	p.vx = 0
 	p.vy = 0
@@ -678,12 +740,21 @@ func enter_node(n: Dictionary) -> void:
 		v.active = false
 		v.stolen_by = 0
 		v.muted = false
+	doors = _build_doors(n)
+	locked_door = -1
+	locked_t = 0
 
-	doors = []
-	if n.layer + 1 < map.layers.size():
-		var next: Array = map.layers[n.layer + 1]
-		for i in next.size():
-			doors.append({"x": SimConst.CENTER_X + (i - (next.size() - 1) / 2.0) * 80, "nodeId": next[i].id})
+	if back:
+		_restore_room_state(n)
+		if via is String and via == "crack" and crack != null:
+			p.x = crack.x - crack.side * 16
+			p.y = crack.y
+			p.px = p.x
+			p.py = p.y
+		offer_log.append("back:%s:%d" % [biome.id, n.id])
+		emit({"type": "roomEnter", "node": n.id, "layer": n.layer, "kind": n.kind, "back": true})
+		return
+	n.visited = true
 
 	cleared = false
 	countdown = 0
@@ -710,9 +781,19 @@ func enter_node(n: Dictionary) -> void:
 			if rules.silences > 0 and n.kind == "combat":
 				_add_rule_silences(int(n.seed))
 			room_waves = Director.plan_enemy_waves(depth, room_rng, n.elite, biome.get("enemies"), rules)
+			# Stanze grandi: un'ondata in più (2×1, 1×2) o due (2×2).
+			var extra_waves := mini(2, int(n.size[0]) * int(n.size[1]) - 1)
+			for k in extra_waves:
+				var extra := Director.plan_enemy_waves(depth, room_rng, n.elite, biome.get("enemies"), rules)
+				if not extra.is_empty():
+					room_waves.append(extra[0])
 			if n.secretId >= 0:
 				var side := -1 if room_rng.chance(0.5) else 1
-				crack = {"x": SimConst.ARENA_X0 if side < 0 else SimConst.ARENA_X1, "y": room_rng.range_f(70, 210), "side": side, "open": false}
+				crack = {"x": ax0 if side < 0 else ax1, "y": room_rng.range_f(70, 210), "side": side, "open": false}
+				# La crepa non sta mai su una porta.
+				for d in doors:
+					if (d.side == "w" and side < 0 or d.side == "e" and side > 0) and absf(d.y - crack.y) < 60:
+						crack.y = 72.0 if crack.y < d.y else 204.0
 		"event":
 			if n.event != null:
 				seen_events[n.event] = true
@@ -725,10 +806,10 @@ func enter_node(n: Dictionary) -> void:
 		"shop":
 			_setup_shop()
 			if n.fountain:
-				fountain = {"x": SimConst.CENTER_X, "y": 188.0, "used": false}
+				fountain = {"x": cx, "y": 188.0, "used": false}
 			cleared = true
 		"fountain":
-			fountain = {"x": SimConst.CENTER_X, "y": 130.0, "used": false}
+			fountain = {"x": cx, "y": 130.0, "used": false}
 			cleared = true
 		"boss":
 			_spawn_boss(n.boss if n.boss != null else biome.bosses[0])
@@ -779,8 +860,8 @@ func _random_spawn_point(r: Rng) -> Dictionary:
 	var x := SimConst.CENTER_X
 	var y := 60.0
 	for tries in 30:
-		x = r.range_f(SimConst.ARENA_X0 + 14, SimConst.ARENA_X1 - 14)
-		y = r.range_f(SimConst.ARENA_Y0 + 14, SimConst.ARENA_Y1 - 14)
+		x = r.range_f(ax0 + 14, ax1 - 14)
+		y = r.range_f(ay0 + 14, ay1 - 14)
 		if MathX.hypot(x - player.x, y - player.y) < 90:
 			continue
 		if obstacles.any(func(ob): return MathX.hypot(x - ob.x, y - ob.y) < ob.r + 12):
@@ -860,6 +941,7 @@ func _clear_room() -> void:
 		offer_log.append("fusion:%s" % f.into)
 		emit({"type": "fusion", "into": f.into, "from": f.from})
 	_spawn_reward()
+	_drop_key()
 	if fight_reward != null:
 		RunEvents.apply_outcomes(self, fight_reward)
 		fight_reward = null
@@ -868,8 +950,27 @@ func _clear_room() -> void:
 		reward_pos = _free_spot(first.x + 30, first.y)
 		_spawn_reward()
 		reward_pos = first
+	# Una stanza 2×2 lascia una seconda ricompensa, nella cella in basso a destra.
+	if int(node.size[0]) * int(node.size[1]) >= 4:
+		var first := reward_pos
+		reward_pos = _free_spot(first.x + MapGen.CELL_W, first.y + MapGen.CELL_H)
+		_spawn_reward()
+		reward_pos = first
 
 
+## Una chiave accanto alla ricompensa, a caso (dal seed della stanza: non tocca lo stream del bottino).
+func _drop_key() -> void:
+	if mode != "run" or node.kind not in ["start", "combat", "miniboss"]:
+		return
+	if node.kind != "miniboss" and not Rng.new(Rng.hash_string("key::%d" % int(node.seed))).chance(KEY_DROP):
+		return
+	var first := reward_pos
+	reward_pos = _free_spot(first.x, first.y + 28)
+	_add_pickup("key", 1)
+	reward_pos = first
+
+
+## `timbro`: per una reliquia di una stanza dei Timbri, il colore del piedistallo.
 func _add_pickup(kind: String, value: float, relic: Variant = null, timbro: Variant = null) -> void:
 	if kind == "pile":
 		value = maxf(1, MathX.jround(value * rules.notes))
@@ -900,9 +1001,16 @@ func _spawn_reward() -> void:
 			else:
 				_add_pickup("pile", E.rewardNotesBase)
 				offer_log.append("pile")
-		"boon":
-			_add_pickup("boon", 1 if better else 0, null, n.timbro if n.timbro != null else "ottoni")
-			offer_log.append("boon:%s" % n.timbro)
+		"timbro":
+			# Stanza di un Timbro: una reliquia della sua famiglia (élite e segrete: almeno rara).
+			var t: String = n.timbro if n.timbro != null else "ottoni"
+			var id = Inventory.pick_relic(self, loot_rng, [], "rare" if better else null, t)
+			if id != null:
+				_add_pickup("relic", 0, id, t)
+				offer_log.append("timbro:%s:%s" % [t, id])
+			else:
+				_add_pickup("pile", E.rewardNotesBase)
+				offer_log.append("pile")
 		"notes":
 			var v: float = (E.rewardNotesBase + E.rewardNotesPerLayer * depth) * mult
 			_add_pickup("pile", v)
@@ -918,27 +1026,30 @@ func _spawn_reward() -> void:
 
 # ─── Negozio, fonte, scelte ─────────────────────────────────────────────
 
-func _relic_pedestal(x: float, y: float, exclude: Array) -> Dictionary:
+## Piedistallo di una reliquia. Con `timbro` è il banco del Timbro: una reliquia di quella famiglia.
+func _relic_pedestal(x: float, y: float, exclude: Array, timbro: Variant = null) -> Dictionary:
 	var E := GameData.ECONOMY
-	var id = Inventory.pick_relic(self, loot_rng, exclude)
+	var id = Inventory.pick_relic(self, loot_rng, exclude, null, timbro)
 	if id == null:
 		return {"kind": "heal", "x": x, "y": y, "relic": null, "timbro": null, "price": _price(E.healPrice), "sold": false}
-	return {"kind": "relic", "x": x, "y": y, "relic": id, "timbro": null, "price": _price(E.relicPrice[GameData.RELIC_BY_ID[id].rarity]), "sold": false}
+	return {"kind": "relic", "x": x, "y": y, "relic": id, "timbro": timbro, "price": _price(E.relicPrice[GameData.RELIC_BY_ID[id].rarity]), "sold": false}
 
 
 func _setup_shop() -> void:
 	var E := GameData.ECONOMY
 	var y := 112.0 if node.fountain else 130.0
-	var xs := [130.0, 185.0, 240.0, 295.0, 350.0]
+	var xs := [115.0, 165.0, 215.0, 265.0, 315.0, 365.0]
 	var a := _relic_pedestal(xs[0], y, [])
 	var b := _relic_pedestal(xs[1], y, [a.relic] if a.relic != null else [])
-	var timbro = loot_rng.pick(GameData.TIMBRO_IDS)
+	var ex := [a.relic, b.relic].filter(func(r): return r != null)
+	var c := _relic_pedestal(xs[2], y, ex, loot_rng.pick(GameData.TIMBRO_IDS))
 	pedestals = [
 		a,
 		b,
-		{"kind": "boon", "x": xs[2], "y": y, "relic": null, "timbro": timbro, "price": _price(E.boonPrice), "sold": false},
+		c,
 		{"kind": "heal", "x": xs[3], "y": y, "relic": null, "timbro": null, "price": _price(E.healPrice), "sold": false},
-		{"kind": "reroll", "x": xs[4], "y": y, "relic": null, "timbro": null, "price": _price(E.rerollBase), "sold": false},
+		{"kind": "key", "x": xs[4], "y": y, "relic": null, "timbro": null, "price": _price(KEY_PRICE), "sold": false, "stock": KEY_STOCK},
+		{"kind": "reroll", "x": xs[5], "y": y, "relic": null, "timbro": null, "price": _price(E.rerollBase), "sold": false},
 	]
 	_log_shop()
 
@@ -951,8 +1062,8 @@ func _price(base_price: float) -> int:
 func _log_shop() -> void:
 	var parts := PackedStringArray()
 	for p in pedestals:
-		var what = p.relic if p.relic != null else (p.timbro if p.timbro != null else "")
-		parts.append("%s=%s@%d" % [p.kind, what, p.price])
+		var what = p.relic if p.relic != null else ""
+		parts.append("%s=%s%s@%d" % [p.kind, what, ("/" + p.timbro) if p.timbro != null else "", p.price])
 	offer_log.append("shop:%s" % ",".join(parts))
 
 
@@ -967,14 +1078,15 @@ func _reroll() -> void:
 		if ped.sold:
 			continue
 		if ped.kind == "relic":
-			var fresh := _relic_pedestal(ped.x, ped.y, owned)
+			# Il banco del Timbro cambia anche Timbro.
+			var t = loot_rng.pick(GameData.TIMBRO_IDS) if ped.timbro != null else null
+			var fresh := _relic_pedestal(ped.x, ped.y, owned, t)
 			ped.kind = fresh.kind
 			ped.relic = fresh.relic
+			ped.timbro = fresh.timbro
 			ped.price = fresh.price
 			if fresh.relic != null:
 				owned.append(fresh.relic)
-		elif ped.kind == "boon":
-			ped.timbro = loot_rng.pick(GameData.TIMBRO_IDS)
 		elif ped.kind == "reroll":
 			ped.price = _price(E.rerollBase + E.rerollStep * rerolls)
 	_log_shop()
@@ -1030,11 +1142,15 @@ func _interact() -> void:
 		if ped.kind == "reroll":
 			_reroll()
 			return
+		if ped.kind == "key":
+			# Scorta limitata: il banco si svuota quando finisce.
+			keys += 1
+			ped.stock -= 1
+			ped.sold = ped.stock <= 0
+			return
 		ped.sold = true
 		if ped.kind == "relic" and ped.relic != null:
 			add_relic(ped.relic, ped.x, ped.y)
-		elif ped.kind == "boon" and ped.timbro != null:
-			open_choice(ped.timbro)
 		elif ped.kind == "heal":
 			Combat.heal_player(self, GameData.ECONOMY.healAmount)
 		return
@@ -1055,27 +1171,6 @@ func add_relic(id: String, x: float = NAN, y: float = NAN) -> void:
 	emit({"type": "pickup", "x": x, "y": y, "kind": "relic", "relic": id, "value": 0})
 
 
-## Apre la scelta di un dono. `bump` alza la rarità delle opzioni (stanze élite, eventi).
-func open_choice(timbro: String, bump := 0) -> void:
-	var tiers := ["common", "rare", "epic"]
-	var options := []
-	for o in Inventory.boon_options(self, timbro, loot_rng):
-		if bump > 0 and o.rarity != "duo":
-			o = o.duplicate()
-			o.rarity = tiers[mini(2, tiers.find(o.rarity) + bump)]
-		options.append(o)
-	var parts := PackedStringArray()
-	for o in options:
-		parts.append("%s/%s/%d" % [o.id, o.rarity, o.level])
-	offer_log.append("choice:%s" % ",".join(parts))
-	if options.is_empty():
-		Combat.add_notes(self, 40)
-		return
-	choice = {"timbro": timbro, "options": options}
-	phase = "choice"
-	emit({"type": "choiceOpen"})
-
-
 func _make_event_choice(i: int) -> void:
 	var ev = event
 	if ev == null:
@@ -1090,17 +1185,6 @@ func _make_event_choice(i: int) -> void:
 	RunEvents.pay_cost(self, opt)
 	RunEvents.apply_outcomes(self, opt.outcomes)
 	emit({"type": "eventDone", "id": ev.id, "option": opt.id})
-
-
-func _make_choice(i: int) -> void:
-	var c = choice
-	if c == null:
-		return
-	var opt: Dictionary = c.options[clampi(i, 0, c.options.size() - 1)]
-	Inventory.apply_boon(self, opt)
-	choice = null
-	phase = "room"
-	emit({"type": "choiceMade", "boon": opt.id})
 
 
 func _update_pickups() -> void:
@@ -1132,41 +1216,186 @@ func _update_pickups() -> void:
 				Combat.add_notes(self, pk.value)
 				emit({"type": "pickup", "x": pk.x, "y": pk.y, "kind": "note", "relic": null, "value": pk.value})
 			continue
-		if pk.t < 20 or d > 11:
+		# L'attivo lasciato a terra aspetta che l'eroe si sposti; uno uguale a quello in mano resta dov'è.
+		if pk.get("held", false):
+			if d > DROP_REARM:
+				pk.held = false
+			continue
+		if pk.t < 20 or d > 11 or (pk.kind == "score" and pk.relic == partitura):
 			continue
 		pk.dead = true
 		match pk.kind:
 			"relic":
 				if pk.relic != null:
 					add_relic(pk.relic, pk.x, pk.y)
-			"boon":
-				emit({"type": "pickup", "x": pk.x, "y": pk.y, "kind": "boon", "relic": null, "value": 0})
-				open_choice(pk.timbro if pk.timbro != null else "ottoni", int(pk.value))
 			"score":
 				if pk.relic != null:
-					set_partitura(pk.relic)
+					set_partitura(pk.relic, pk.x, pk.y)
 			"heal":
 				emit({"type": "pickup", "x": pk.x, "y": pk.y, "kind": "heal", "relic": null, "value": pk.value})
 				Combat.heal_player(self, pk.value)
+			"key":
+				keys += 1
+				emit({"type": "pickup", "x": pk.x, "y": pk.y, "kind": "key", "relic": null, "value": 1})
 			"pile":
 				Combat.add_notes(self, pk.value)
 				emit({"type": "pickup", "x": pk.x, "y": pk.y, "kind": "pile", "relic": null, "value": pk.value})
 
 
 func _check_doors() -> void:
+	locked_t = maxi(0, locked_t - 1)
+	for d in doors:
+		if d.opening > 0:
+			d.opening -= 1
 	if not cleared or phase != "room":
 		return
 	var p := player
 	var c = crack
-	if c != null and c.open and absf(p.x - c.x) < SimConst.PLAYER_R + 4 and absf(p.y - c.y) < 12:
-		enter_node(map.nodes[node.secretId])
-		return
-	if p.y > SimConst.ARENA_Y0 + SimConst.PLAYER_R + 1.5:
+	if c != null and c.open and absf(p.x - c.x) < SimConst.PLAYER_R + 4 and absf(p.y - c.y) < 8:
+		var sec: Dictionary = map.nodes[node.secretId]
+		enter_node(sec, sec.doors[0])
 		return
 	for d in doors:
-		if absf(p.x - d.x) < 12:
-			enter_node(map.nodes[d.nodeId])
+		if not _at_door(d):
+			continue
+		if int(d.nodeId) >= 0:
+			var t: Dictionary = map.nodes[d.nodeId]
+			if node.kind == "secret":
+				enter_node(t, "crack")
+			else:
+				enter_node(t, _door_back(t, d))
 			return
+		if MapGen.door_options(map, node, d.index).is_empty():
+			continue
+		if d.opening > 0:
+			return
+		if d.locked:
+			if keys <= 0:
+				if locked_t == 0:
+					locked_door = int(d.index)
+					locked_t = 50
+					emit({"type": "doorLocked", "x": d.x, "y": d.y, "side": d.side})
+				return
+			# La chiave si consuma subito e la porta resta aperta per sempre, ma si passa solo ad apertura finita.
+			keys -= 1
+			node.doors[d.index].offer.locked = false
+			d.locked = false
+			d.opening = UNLOCK_TICKS
+			offer_log.append("key")
+			emit({"type": "doorUnlock", "x": d.x, "y": d.y, "side": d.side})
+			return
+		_open_door(d)
+		return
+
+
+## L'eroe spinge contro il muro di una porta.
+func _at_door(d: Dictionary) -> bool:
+	var p := player
+	var reach := SimConst.PLAYER_R + 1.5
+	match d.side:
+		"n": return p.y <= ay0 + reach and absf(p.x - d.x) < 12
+		"s": return p.y >= ay1 - reach and absf(p.x - d.x) < 12
+		"w": return p.x <= ax0 + reach and absf(p.y - d.y) < 12
+	return p.x >= ax1 - reach and absf(p.y - d.y) < 12
+
+
+## Verso l'interno della stanza, dalla porta.
+static func door_inward(side: String) -> Vector2:
+	return -Vector2(MapGen.DIR[side])
+
+
+## Le porte della stanza in coordinate della stanza: {x, y, side, nodeId (-1 se inesplorata), index, offer e
+## reward (il tipo di stanza dietro una porta inesplorata, "" se esplorata), locked (serve una chiave),
+## opening (tick che mancano alla fine dell'apertura della serratura)}. Le porte chiuse non ci sono.
+func _build_doors(n: Dictionary) -> Array:
+	var out := []
+	for i in n.doors.size():
+		var d: Dictionary = n.doors[i]
+		if d.dead:
+			continue
+		var pos := MapGen.door_pos(n, d)
+		var off = d.get("offer")
+		out.append({"x": pos.x, "y": pos.y, "side": d.side, "nodeId": int(d.to), "index": i,
+			"offer": off.kind if off != null else "", "reward": off.reward if off != null else "",
+			"locked": off != null and off.get("locked", false), "opening": 0})
+	return out
+
+
+## La porta di `t` da cui si entra passando per la porta `d` della stanza di adesso.
+func _door_back(t: Dictionary, d: Dictionary) -> Variant:
+	var src: Dictionary = node.doors[d.index]
+	var cell: Vector2i = MapGen._v(src.cell) + MapGen.DIR[src.side]
+	for td in t.doors:
+		if int(td.to) == int(node.id) and td.side == MapGen.OPPOSITE[src.side] and MapGen._v(td.cell) == cell:
+			return td
+	for td in t.doors:
+		if int(td.to) == int(node.id):
+			return td
+	return null
+
+
+## Attraversa una porta inesplorata: la stanza dietro nasce, le altre porte inesplorate di qui si chiudono.
+func _open_door(d: Dictionary) -> void:
+	var id := MapGen.open_door(map, int(node.id), int(d.index))
+	if id < 0:
+		return
+	emit({"type": "doorOpen", "x": d.x, "y": d.y})
+	var t: Dictionary = map.nodes[id]
+	offer_log.append("door:%d:%s:%s" % [id, t.kind, t.reward])
+	enter_node(t, _door_back(t, d))
+
+
+## Lasciando una stanza pulita: quello che c'è a terra e quello che hai usato restano lì.
+## Oggetti (reliquie e attivi) ancora da prendere: a terra o in vendita, qui e nelle stanze già viste del bioma.
+## Non vanno offerti una seconda volta.
+func waiting_items() -> Dictionary:
+	var out := {}
+	var add := func(picks: Array, peds: Array) -> void:
+		for pk in picks:
+			if not pk.dead and pk.relic != null:
+				out[pk.relic] = true
+		for ped in peds:
+			if not ped.sold and ped.get("relic") != null:
+				out[ped.relic] = true
+	add.call(pickups, pedestals)
+	if mode == "run" and map is Dictionary:
+		for n in map.get("nodes", []):
+			# La stanza in corso è già contata dal vivo: il suo stato salvato può essere vecchio.
+			if int(n.id) != int(node.get("id", -1)) and n.get("state") != null:
+				add.call(n.state.pickups, n.state.pedestals)
+	return out
+
+
+func _save_room_state() -> void:
+	var left := []
+	for pk in pickups:
+		if not pk.dead:
+			left.append(pk.duplicate())
+	node.state = {
+		"pickups": left, "pedestals": pedestals.duplicate(true), "fountain": fountain.duplicate() if fountain != null else null,
+		"altar": altar.duplicate() if altar != null else null, "crack": crack.duplicate() if crack != null else null, "rerolls": rerolls,
+	}
+
+
+func _restore_room_state(n: Dictionary) -> void:
+	var st: Dictionary = n.state
+	pickups = st.pickups.duplicate(true)
+	pedestals = st.pedestals.duplicate(true)
+	for ped in pedestals:
+		ped.price = int(ped.price)
+		if ped.has("stock"):
+			ped.stock = int(ped.stock)
+	fountain = st.fountain.duplicate() if st.fountain != null else null
+	altar = st.altar.duplicate() if st.altar != null else null
+	crack = st.crack.duplicate() if st.crack != null else null
+	rerolls = int(st.rerolls)
+	if n.kind == "event":
+		event = GameData.EVENT_BY_ID.get(n.event if n.event != null else "")
+	cleared = true
+	countdown = 0
+	countdown_max = 0
+	room_waves = []
+	room_wave_idx = 0
 
 
 ## Chiamata alla morte del boss: si chiude la stanza e, dopo un istante, si passa al bioma successivo o la run è vinta.
@@ -1210,7 +1439,8 @@ func on_boss_death(b: Enemy) -> void:
 
 ## Una reliquia unica non ancora posseduta (dallo stream del bottino).
 func _pick_unique() -> Variant:
-	var avail := GameData.UNIQUE_RELICS.filter(func(r): return not relics.has(r.id))
+	var waiting := waiting_items()
+	var avail := GameData.UNIQUE_RELICS.filter(func(r): return not relics.has(r.id) and not waiting.has(r.id))
 	return loot_rng.pick(avail).id if not avail.is_empty() else null
 
 
@@ -1290,10 +1520,10 @@ func _update_projectiles() -> void:
 		# La corrente devia i proiettili nemici (non i tuoi) ma non li spinge fuori: escono solo con la loro velocità.
 		var c = null if pr.friendly else EnvSys.current_at(self, pr.x, pr.y)
 		if c != null:
-			pr.x = MathX.clampf64(pr.x + (c.dx * c.strength) / 60, SimConst.ARENA_X0 + pr.r + 0.5, SimConst.ARENA_X1 - pr.r - 0.5)
-			pr.y = MathX.clampf64(pr.y + (c.dy * c.strength) / 60, SimConst.ARENA_Y0 + pr.r + 0.5, SimConst.ARENA_Y1 - pr.r - 0.5)
-		var out_x := pr.x < SimConst.ARENA_X0 + pr.r or pr.x > SimConst.ARENA_X1 - pr.r
-		var out_y := pr.y < SimConst.ARENA_Y0 + pr.r or pr.y > SimConst.ARENA_Y1 - pr.r
+			pr.x = MathX.clampf64(pr.x + (c.dx * c.strength) / 60, ax0 + pr.r + 0.5, ax1 - pr.r - 0.5)
+			pr.y = MathX.clampf64(pr.y + (c.dy * c.strength) / 60, ay0 + pr.r + 0.5, ay1 - pr.r - 0.5)
+		var out_x := pr.x < ax0 + pr.r or pr.x > ax1 - pr.r
+		var out_y := pr.y < ay0 + pr.r or pr.y > ay1 - pr.r
 		if pr.bounce:
 			if out_x:
 				pr.vx = -pr.vx
@@ -1412,8 +1642,8 @@ func set_stress(on: bool) -> void:
 	for i in 1000:
 		var a := r.range_f(0, PI * 2)
 		var sp := r.range_f(30, 90)
-		var x := r.range_f(SimConst.ARENA_X0 + 6, SimConst.ARENA_X1 - 6)
-		var y := r.range_f(SimConst.ARENA_Y0 + 6, SimConst.ARENA_Y1 - 6)
+		var x := r.range_f(ax0 + 6, ax1 - 6)
+		var y := r.range_f(ay0 + 6, ay1 - 6)
 		Combat.add_shot(self, {"x": x, "y": y, "vx": cos(a) * sp, "vy": sin(a) * sp, "r": 2.0, "damage": 0.0, "life": 1000000000, "bounce": true})
 
 
@@ -1430,9 +1660,83 @@ func debug_clear_room() -> void:
 	room_wave_idx = room_waves.size()
 
 
-## Va dritto all'anticamera del boss (tasto F8).
+## Va dritto all'anticamera del boss (tasto F8): la mappa si esplora da sola fino al boss.
 func debug_go_boss() -> void:
-	enter_node(map.layers[map.layers.size() - 2][0])
+	MapGen.autoplay(map)
+	enter_node(map.nodes[map.anteId])
+
+
+## La stanza del boss del bioma (la mappa si esplora da sola fino a lì): per verifiche e test.
+func debug_boss_room() -> Dictionary:
+	MapGen.autoplay(map)
+	return map.nodes[map.bossId]
+
+
+## Una stanza del tipo chiesto ("shop", "event", "combat", "miniboss", "fountain", "elite", "cursed"...): se una
+## porta da aprire la offre si prende quella, altrimenti la prima porta riceve quel tipo. Per verifiche e test.
+## Ritorna {} se non si può.
+func debug_room(kind: String) -> Dictionary:
+	var is_kind := func(n: Dictionary) -> bool:
+		match kind:
+			"cursed": return n.cursed
+			"elite": return n.elite
+			"shop": return n.kind == "shop" and not n.fountain
+		return n.kind == kind
+	for n in map.nodes:
+		if is_kind.call(n):
+			return n
+	var want := kind
+	# Il mini-boss non arriva prima di metà bioma: fin lì si va avanti dalla prima porta.
+	var min_c := ceili(int(map.n) / 2.0) if want == "miniboss" else 1
+	for guard in 24:
+		var f := MapGen.frontier(map)
+		if f.is_empty() or int(map.anteId) >= 0:
+			return {}
+		var pick: Array = f[0]
+		var found := false
+		for g in f:
+			var opts := MapGen.door_options(map, map.nodes[g[0]], g[1])
+			if not opts.is_empty() and opts[0].kind == want:
+				pick = g
+				found = true
+		if not found and MapGen.next_choice(map) >= min_c:
+			if want == "miniboss" and biome.minibosses.is_empty():
+				return {}
+			var d: Dictionary = map.nodes[pick[0]].doors[pick[1]]
+			d.offer = MapGen._make_offer(map, want, Rng.new(Rng.hash_string("%s::debug::%s" % [map.key, want])), [])
+			found = true
+		var id := MapGen.open_door(map, pick[0], pick[1])
+		if found and id >= 0 and is_kind.call(map.nodes[id]):
+			return map.nodes[id]
+	return {}
+
+
+## Esplora da sola `count` scelte (sempre la prima porta): minimappa piena per le verifiche. Con `branch` sceglie
+## ogni volta la porta numero `branch` (modulo quante sono).
+func debug_explore(count: int, branch := 0) -> void:
+	for i in count:
+		var f := MapGen.frontier(map)
+		if f.is_empty() or int(map.anteId) >= 0:
+			break
+		var g: Array = f[branch % f.size()]
+		var id := MapGen.open_door(map, g[0], g[1])
+		if id >= 0:
+			map.nodes[id].visited = true
+	node.visited = true
+	doors = _build_doors(node)
+
+
+## Entra nell'ultima stanza aperta (quella con le porte ancora da scegliere) a stanza pulita, davanti alle porte:
+## per gli screenshot delle icone sulle porte.
+func debug_frontier_room() -> void:
+	var f := MapGen.frontier(map)
+	if not f.is_empty() and int(f[0][0]) != int(node.id):
+		var n: Dictionary = map.nodes[f[0][0]]
+		enter_node(n, n.doors[0])
+	debug_clear_room()
+	enemies.clear()
+	spawns.clear()
+	cleared = true
 
 
 ## Numero come lo scrive JavaScript nei template (`${n}`): interi senza ".0".

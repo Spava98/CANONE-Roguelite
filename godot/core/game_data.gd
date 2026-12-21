@@ -14,6 +14,20 @@ static func _module(name: String) -> Dictionary:
 	return _cache[name]
 
 
+static func _bosses() -> Dictionary:
+	var out: Dictionary = _module("bosses").BOSSES.duplicate()
+	for id in _module("bosses_gd").BOSSES:
+		out[id] = _module("bosses_gd").BOSSES[id]
+	return out
+
+
+## Testi dei boss rifatti: si aggiungono alle tabelle esportate da TS.
+static func _lang(code: String) -> Dictionary:
+	var out: Dictionary = _module("i18n_" + code).duplicate()
+	out.merge(_module("bosses_gd").I18N.get(code, {}), true)
+	return out
+
+
 static func _by_id(list: Array) -> Dictionary:
 	var out := {}
 	for item in list:
@@ -24,7 +38,9 @@ static func _by_id(list: Array) -> Dictionary:
 # --- Combattimento ---
 static var ENEMIES: Dictionary = _module("enemies").ENEMIES
 static var ENEMY_LIST: Array = _module("enemies").ENEMY_LIST
-static var BOSSES: Dictionary = _module("bosses").BOSSES
+## I boss rifatti in Godot (docs/plan/boss-redesign.md) stanno in bosses_gd.json, che non viene da TS:
+## sostituiscono per intero la voce esportata con lo stesso id.
+static var BOSSES: Dictionary = _bosses()
 static var BOSS_VERBS: Array = _module("bosses").BOSS_VERBS
 static var STATUSES: Dictionary = _module("statuses").STATUSES
 static var STATUS_IDS: Array = _module("statuses").STATUS_IDS
@@ -49,13 +65,11 @@ static var DISSONANCES: Array = _module("relics").DISSONANCES
 static var FUSIONS: Array = _module("relics").FUSIONS
 static var UNIQUE_RELICS: Array = _module("relics").UNIQUE_RELICS
 static var RELIC_RARITY_COLOR: Dictionary = _module("relics").RELIC_RARITY_COLOR
-static var BOONS: Array = _module("boons").BOONS
-static var BOON_BY_ID: Dictionary = _by_id(BOONS)
-static var TIMBRO_IDS: Array = _module("boons").TIMBRO_IDS
-static var TIMBRO_COLOR: Dictionary = _module("boons").TIMBRO_COLOR
-static var BOON_RARITY_POWER: Dictionary = _module("boons").BOON_RARITY_POWER
-static var BOON_RARITY_COLOR: Dictionary = _module("boons").BOON_RARITY_COLOR
-static var MAX_BOON_LEVEL: int = int(_module("boons").MAX_BOON_LEVEL)
+## Timbri: famiglie di oggetti (docs/plan/doni-in-oggetti.md). 3 oggetti dello stesso Timbro danno la sua Forma.
+static var TIMBRO_IDS: Array = _module("relics").TIMBRO_IDS
+static var TIMBRO_COLOR: Dictionary = _module("relics").TIMBRO_COLOR
+static var TIMBRO_FORMS: Dictionary = _module("relics").TIMBRO_FORMS
+static var FORM_SIZE: int = int(_module("relics").FORM_SIZE)
 static var PARTITURE: Array = _module("partiture").PARTITURE
 static var PARTITURA_BY_ID: Dictionary = _by_id(PARTITURE)
 
@@ -63,6 +77,8 @@ static var PARTITURA_BY_ID: Dictionary = _by_id(PARTITURE)
 static var BIOMES: Array = _module("biomes").BIOMES
 static var DEPTH_PER_BIOME: int = int(_module("biomes").DEPTH_PER_BIOME)
 static var ROOMS: Dictionary = _module("rooms").ROOMS
+## Aggiunte di Godot ai template (rooms_gd.json, docs/plan/navata-art.md §11): oggetti di scena con collisione.
+static var ROOMS_GD: Dictionary = _module("rooms_gd").ROOMS
 static var COMBAT_ROOMS: Array = _module("rooms").COMBAT_ROOMS
 static var ECONOMY: Dictionary = _module("economy").ECONOMY
 static var EVENTS: Array = _module("events").EVENTS
@@ -81,9 +97,17 @@ static var CONVERSATIONS: Array = _module("dialogue").CONVERSATIONS
 static var CONTRAPPUNTO: Dictionary = _module("contrappunto")
 
 
-## Equivalente di `boonPower` (src/data/boons.ts).
-static func boon_power(rarity: String, level: int) -> float:
-	return BOON_RARITY_POWER[rarity] * (1 + 0.4 * (level - 1))
+## Timbri di una reliquia: nessuno, uno, o due per i Duetti.
+static func relic_timbri(id: String) -> Array:
+	var r: Dictionary = RELIC_BY_ID.get(id, {})
+	if r.has("timbri"):
+		return r.timbri
+	return [r.timbro] if r.get("timbro") else []
+
+
+## Reliquie del pool di un Timbro.
+static func relics_of_timbro(timbro: String) -> Array:
+	return RELICS.filter(func(r): return relic_timbri(r.id).has(timbro))
 
 
 ## Arma della run con l'Arrangiamento applicato (porting di `arrangedWeapon` e delle funzioni `make`).
@@ -127,7 +151,7 @@ static func arranged_weapon(weapon: String, arrangement: Variant = null) -> Dict
 
 
 ## Testo tradotto (tabelle it/en esportate da src/data/i18n).
-static var _strings := {"it": _module("i18n_it"), "en": _module("i18n_en")}
+static var _strings := {"it": _lang("it"), "en": _lang("en")}
 static var lang := "it"
 
 

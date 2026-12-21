@@ -1,7 +1,7 @@
 /**
  * Esporta i dati di gioco (src/data) in JSON per la versione Godot: godot/data/json/<modulo>.json.
  * I valori non serializzabili (funzioni) si saltano e sono portati a mano in GDScript.
- * Arte e audio procedurali (sprites, itemArt, sfx, music) non si esportano qui: l'arte si cuoce in PNG con `npm run bake-art`.
+ * L'arte procedurale (sprites, itemArt) non si esporta qui: si cuoce in PNG con `npm run bake-art`. Gli effetti (sfx) e i temi musicali (music) sono dati: Godot li sintetizza (godot/core/audio.gd).
  * Avvio: `npm run export-data`. Da rilanciare ogni volta che cambia un file di src/data.
  */
 declare function require(id: 'node:fs'): {
@@ -10,7 +10,7 @@ declare function require(id: 'node:fs'): {
 };
 const { mkdirSync, writeFileSync } = require('node:fs');
 
-const SKIP = new Set(['sprites', 'itemArt', 'sfx', 'music']);
+const SKIP = new Set(['sprites', 'itemArt']);
 const outDir = 'godot/data/json';
 
 const mods = import.meta.glob('../data/*.ts', { eager: true }) as Record<string, Record<string, unknown>>;

@@ -16,7 +16,7 @@ static var last_error := ""
 
 
 static func empty_seen() -> Dictionary:
-	return {"enemies": [], "bosses": [], "relics": [], "boons": [], "events": [], "biomes": [], "lore": []}
+	return {"enemies": [], "bosses": [], "relics": [], "events": [], "biomes": [], "lore": []}
 
 
 static func default_settings() -> Dictionary:
@@ -194,7 +194,6 @@ static func apply_run(p: Dictionary, r: Dictionary) -> Dictionary:
 	q.seen.enemies = _add_all(q.seen.enemies, r.enemies)
 	q.seen.bosses = _add_all(q.seen.bosses, r.bosses + r.minibosses)
 	q.seen.relics = _add_all(q.seen.relics, r.relics)
-	q.seen.boons = _add_all(q.seen.boons, r.boons)
 	q.seen.events = _add_all(q.seen.events, r.events)
 	q.seen.biomes = _add_all(q.seen.biomes, r.biomeIds)
 	q.last.weapon = r.weapon
@@ -268,7 +267,9 @@ static func load_profile(path := STORAGE_PATH, now := -1) -> Dictionary:
 	if now < 0:
 		now = int(Time.get_unix_time_from_system() * 1000)
 	if FileAccess.file_exists(path):
-		var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+		# JSON.new().parse non stampa errori del motore: un file rovinato è un caso previsto, non un guasto.
+		var json := JSON.new()
+		var data = json.data if json.parse(FileAccess.get_file_as_string(path)) == OK else null
 		if data is Dictionary:
 			var p = migrate(data)
 			if p != null:

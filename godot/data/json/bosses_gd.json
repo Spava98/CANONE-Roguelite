@@ -1,0 +1,1289 @@
+{
+  "_doc": "Boss rifatti in Godot (docs/plan/boss-redesign.md). Non viene da TS: export-data non lo tocca. Ogni voce sostituisce per intero quella di bosses.json con lo stesso id.",
+  "BOSSES": {
+    "corale": {
+      "id": "corale",
+      "gd": true,
+      "nameKey": "boss.corale",
+      "hudKey": "hud.boss.corale",
+      "biome": "navata",
+      "enemy": {
+        "id": "corale",
+        "nameKey": "boss.corale",
+        "ai": "boss",
+        "sprite": "corale",
+        "color": "#e8d8a8",
+        "hp": 9000,
+        "radius": 14,
+        "speed": 34,
+        "damage": 0,
+        "poise": true,
+        "knockResist": 1,
+        "cost": 0,
+        "minDepth": 99,
+        "notes": 0,
+        "windup": 36,
+        "act": 1,
+        "recover": 30,
+        "cooldown": 60,
+        "range": 0
+      },
+      "move": "console",
+      "transition": 150,
+      "summons": [
+        "corista",
+        "sordina"
+      ],
+      "lectern": [
+        240,
+        80
+      ],
+      "home": [
+        240,
+        80
+      ],
+      "stalls": [
+        [
+          30,
+          138
+        ],
+        [
+          450,
+          138
+        ]
+      ],
+      "phases": [
+        {
+          "at": 1,
+          "form": 1,
+          "move": "console",
+          "idle": 64,
+          "attacks": [
+            "melisma",
+            "tetragramma",
+            "amen"
+          ],
+          "cycle": [
+            [
+              "melisma",
+              "tetragramma"
+            ],
+            [
+              "melisma",
+              "tetragramma"
+            ],
+            "amen"
+          ]
+        },
+        {
+          "at": 0.65,
+          "form": 2,
+          "move": "float",
+          "idle": 48,
+          "transition": 150,
+          "enter": [
+            "stalls"
+          ],
+          "bannerKey": "banner.corale2",
+          "attacks": [
+            "versetto",
+            "melisma2",
+            "tetragramma2",
+            "coro",
+            "amen2"
+          ],
+          "cycle": [
+            "versetto",
+            [
+              "melisma2",
+              "tetragramma2"
+            ],
+            "coro",
+            [
+              "melisma2",
+              "tetragramma2"
+            ],
+            "amen2"
+          ]
+        },
+        {
+          "at": 0.3,
+          "form": 3,
+          "move": "float",
+          "speedMul": 1.6,
+          "idle": 36,
+          "transition": 120,
+          "enter": [
+            "staff"
+          ],
+          "bannerKey": "banner.corale3",
+          "attacks": [
+            "pagine",
+            "contrappunto",
+            "tetragramma3",
+            "amen3"
+          ],
+          "cycle": [
+            "pagine",
+            [
+              "contrappunto",
+              "tetragramma3"
+            ],
+            "amen3"
+          ]
+        }
+      ],
+      "attacks": {
+        "melisma": {
+          "verb": "melisma",
+          "gesture": "canta",
+          "windup": 30,
+          "count": 24,
+          "every": 3,
+          "speed": 110,
+          "wave": 0.45,
+          "period": 8,
+          "damage": 11,
+          "look": "punctum"
+        },
+        "melisma2": {
+          "verb": "melisma",
+          "gesture": "canta",
+          "windup": 28,
+          "snakes": 2,
+          "delay": 12,
+          "count": 22,
+          "every": 3,
+          "speed": 112,
+          "wave": 0.45,
+          "period": 8,
+          "damage": 11,
+          "look": "punctum"
+        },
+        "contrappunto": {
+          "verb": "melisma",
+          "gesture": "canta",
+          "windup": 26,
+          "snakes": 2,
+          "mirror": 1,
+          "count": 26,
+          "every": 3,
+          "speed": 115,
+          "wave": 0.55,
+          "period": 9,
+          "damage": 11,
+          "look": "punctum"
+        },
+        "tetragramma": {
+          "verb": "staff",
+          "gesture": "batte",
+          "lanes": 4,
+          "walk": 1,
+          "windup": 40,
+          "every": 44,
+          "count": 3,
+          "radius": 14,
+          "damage": 16,
+          "free": 1
+        },
+        "tetragramma2": {
+          "verb": "staff",
+          "gesture": "batte",
+          "lanes": 4,
+          "walk": 1,
+          "windup": 34,
+          "every": 32,
+          "count": 4,
+          "radius": 14,
+          "damage": 16,
+          "free": 1
+        },
+        "tetragramma3": {
+          "verb": "staff",
+          "gesture": "batte",
+          "lanes": 4,
+          "walk": 1,
+          "windup": 30,
+          "every": 26,
+          "count": 4,
+          "radius": 14,
+          "damage": 16,
+          "free": 1
+        },
+        "amen": {
+          "verb": "cadence",
+          "gesture": "amen",
+          "windup": 36,
+          "lanes": 4,
+          "chords": 2,
+          "gap": 50,
+          "train": 6,
+          "every": 5,
+          "speed": 170,
+          "damage": 12,
+          "look": "virga",
+          "bulletR": 4,
+          "spent": 60
+        },
+        "amen2": {
+          "verb": "cadence",
+          "gesture": "amen",
+          "windup": 34,
+          "lanes": 4,
+          "chords": 3,
+          "gap": 44,
+          "train": 6,
+          "every": 5,
+          "speed": 175,
+          "damage": 12,
+          "look": "virga",
+          "bulletR": 4,
+          "spent": 50
+        },
+        "amen3": {
+          "verb": "cadence",
+          "gesture": "amen",
+          "windup": 30,
+          "lanes": 4,
+          "chords": 4,
+          "gap": 38,
+          "train": 6,
+          "every": 5,
+          "speed": 180,
+          "damage": 12,
+          "look": "virga",
+          "bulletR": 4,
+          "spent": 40
+        },
+        "versetto": {
+          "verb": "respond",
+          "gesture": "canta",
+          "windup": 34,
+          "bullets": 7,
+          "spread": 0.8,
+          "speed": 115,
+          "delay": 40,
+          "damage": 11,
+          "look": "punctum"
+        },
+        "coro": {
+          "verb": "summon",
+          "gesture": "chiama",
+          "windup": 40,
+          "count": 2,
+          "max": 4,
+          "fromStalls": 1
+        },
+        "pagine": {
+          "verb": "orbit",
+          "gesture": "batte",
+          "windup": 30,
+          "count": 10,
+          "radius": 30,
+          "hold": 30,
+          "spin": 0.06,
+          "speed": 150,
+          "stagger": 8,
+          "damage": 12,
+          "look": "pagina",
+          "bulletR": 4
+        }
+      }
+    },
+    "acquasantiera": {
+      "id": "acquasantiera",
+      "gd": true,
+      "nameKey": "boss.acquasantiera",
+      "hudKey": "hud.boss.acquasantiera",
+      "biome": "navata",
+      "enemy": {
+        "id": "acquasantiera",
+        "nameKey": "boss.acquasantiera",
+        "ai": "boss",
+        "sprite": "acquasantiera",
+        "color": "#6fd6ff",
+        "hp": 9000,
+        "radius": 14,
+        "speed": 30,
+        "damage": 0,
+        "poise": true,
+        "knockResist": 1,
+        "cost": 0,
+        "minDepth": 99,
+        "notes": 0,
+        "windup": 36,
+        "act": 1,
+        "recover": 30,
+        "cooldown": 60,
+        "range": 0
+      },
+      "move": "console",
+      "transition": 150,
+      "font": [
+        240,
+        76
+      ],
+      "home": [
+        240,
+        78
+      ],
+      "pools": [
+        [
+          118,
+          116
+        ],
+        [
+          362,
+          116
+        ],
+        [
+          340,
+          214
+        ],
+        [
+          140,
+          214
+        ]
+      ],
+      "phases": [
+        {
+          "at": 1,
+          "form": 1,
+          "move": "console",
+          "idle": 70,
+          "attacks": [
+            "aspersione",
+            "conchiglia",
+            "battesimo"
+          ],
+          "cycle": [
+            [
+              "aspersione",
+              "conchiglia"
+            ],
+            [
+              "aspersione",
+              "conchiglia"
+            ],
+            "battesimo"
+          ]
+        },
+        {
+          "at": 0.65,
+          "form": 2,
+          "move": "still",
+          "idle": 50,
+          "transition": 150,
+          "enter": [
+            "pools"
+          ],
+          "bannerKey": "banner.acquasantiera2",
+          "attacks": [
+            "tuffo",
+            "aspersione2",
+            "conchiglia2",
+            "canone",
+            "battesimo2"
+          ],
+          "cycle": [
+            "tuffo",
+            [
+              "aspersione2",
+              "conchiglia2"
+            ],
+            "canone",
+            [
+              "aspersione2",
+              "conchiglia2"
+            ],
+            "battesimo2"
+          ]
+        },
+        {
+          "at": 0.3,
+          "form": 3,
+          "move": "float",
+          "speedMul": 2,
+          "idle": 36,
+          "transition": 120,
+          "enter": [
+            "dry"
+          ],
+          "bannerKey": "banner.acquasantiera3",
+          "attacks": [
+            "scia",
+            "pioggia",
+            "gorgo",
+            "battesimo3"
+          ],
+          "cycle": [
+            [
+              "scia",
+              "pioggia"
+            ],
+            "gorgo",
+            "battesimo3"
+          ]
+        }
+      ],
+      "attacks": {
+        "aspersione": {
+          "verb": "sprinkle",
+          "gesture": "asperge",
+          "windup": 36,
+          "cast": 16,
+          "strokes": 3,
+          "gap": 20,
+          "drops": 7,
+          "from": 34,
+          "to": 190,
+          "radius": 11,
+          "damage": 12
+        },
+        "aspersione2": {
+          "verb": "sprinkle",
+          "gesture": "asperge",
+          "windup": 34,
+          "cast": 12,
+          "strokes": 4,
+          "gap": 16,
+          "drops": 9,
+          "from": 30,
+          "to": 210,
+          "radius": 11,
+          "damage": 12
+        },
+        "conchiglia": {
+          "verb": "glissando",
+          "gesture": "versa",
+          "windup": 34,
+          "volleys": 2,
+          "gap": 22,
+          "bullets": 9,
+          "spread": 1.1,
+          "speed": 130,
+          "slow": 0.4,
+          "damage": 11,
+          "look": "spruzzo"
+        },
+        "conchiglia2": {
+          "verb": "glissando",
+          "gesture": "versa",
+          "windup": 30,
+          "volleys": 2,
+          "gap": 20,
+          "bullets": 7,
+          "spread": 0.9,
+          "cross": 0.5,
+          "speed": 130,
+          "slow": 0.4,
+          "damage": 11,
+          "look": "spruzzo"
+        },
+        "battesimo": {
+          "verb": "held",
+          "gesture": "immerge",
+          "windup": 40,
+          "rings": 2,
+          "ring": 24,
+          "ringGap": 30,
+          "speed": 72,
+          "hole": 4,
+          "turn": 0.6,
+          "damage": 11,
+          "look": "benedetta",
+          "bulletR": 4,
+          "spent": 60
+        },
+        "battesimo2": {
+          "verb": "held",
+          "gesture": "immerge",
+          "windup": 36,
+          "rings": 3,
+          "ring": 24,
+          "ringGap": 26,
+          "speed": 74,
+          "hole": 4,
+          "turn": 0.6,
+          "damage": 11,
+          "look": "benedetta",
+          "bulletR": 4,
+          "spent": 50
+        },
+        "battesimo3": {
+          "verb": "held",
+          "gesture": "immerge",
+          "windup": 30,
+          "rings": 4,
+          "ring": 30,
+          "ringGap": 22,
+          "speed": 70,
+          "hole": 4,
+          "holes": 2,
+          "turn": 0.45,
+          "damage": 11,
+          "look": "benedetta",
+          "bulletR": 4,
+          "spent": 40
+        },
+        "tuffo": {
+          "verb": "leap",
+          "gesture": "immerge",
+          "pool": 1,
+          "windup": 44,
+          "radius": 34,
+          "damage": 20,
+          "ring": 10,
+          "speed": 85,
+          "bulletDamage": 10,
+          "then": "conchiglia2"
+        },
+        "canone": {
+          "verb": "pools",
+          "gesture": "alza",
+          "windup": 30,
+          "voices": 4,
+          "delay": 30,
+          "volleys": 2,
+          "every": 14,
+          "ring": 8,
+          "speed": 80,
+          "damage": 10,
+          "look": "benedetta",
+          "bulletR": 4
+        },
+        "scia": {
+          "verb": "wake",
+          "gesture": "versa",
+          "windup": 34,
+          "gap": 26,
+          "ticks": 28,
+          "speed": 205,
+          "count": 3,
+          "damage": 18,
+          "drops": 6,
+          "burst": 20,
+          "bulletSpeed": 75,
+          "bulletDamage": 10,
+          "look": "spruzzo"
+        },
+        "pioggia": {
+          "verb": "rain",
+          "gesture": "alza",
+          "kind": "drop",
+          "windup": 36,
+          "count": 16,
+          "gap": 4,
+          "radius": 13,
+          "damage": 16
+        },
+        "gorgo": {
+          "verb": "whirl",
+          "gesture": "immerge",
+          "windup": 90,
+          "pull": 46,
+          "every": 6,
+          "arms": 2,
+          "speed": 70,
+          "step": 0.35,
+          "radius": 40,
+          "damage": 18,
+          "bulletDamage": 10,
+          "look": "benedetta"
+        }
+      }
+    },
+    "organaro": {
+      "id": "organaro",
+      "gd": true,
+      "nameKey": "boss.organaro",
+      "hudKey": "hud.boss.organaro",
+      "biome": "navata",
+      "enemy": {
+        "id": "organaro",
+        "nameKey": "boss.organaro",
+        "ai": "boss",
+        "sprite": "organaro",
+        "color": "#7fb0ff",
+        "hp": 9000,
+        "radius": 13,
+        "speed": 24,
+        "damage": 0,
+        "poise": true,
+        "knockResist": 1,
+        "cost": 0,
+        "minDepth": 99,
+        "notes": 0,
+        "windup": 36,
+        "act": 1,
+        "recover": 30,
+        "cooldown": 60,
+        "range": 0
+      },
+      "move": "console",
+      "transition": 150,
+      "console": [
+        240,
+        40
+      ],
+      "home": [
+        240,
+        86
+      ],
+      "phases": [
+        {
+          "at": 1,
+          "form": 1,
+          "move": "console",
+          "idle": 70,
+          "attacks": [
+            "principale",
+            "accordo",
+            "pedale"
+          ],
+          "cycle": [
+            [
+              "principale",
+              "accordo"
+            ],
+            [
+              "principale",
+              "accordo"
+            ],
+            "pedale"
+          ]
+        },
+        {
+          "at": 0.65,
+          "form": 2,
+          "move": "float",
+          "idle": 50,
+          "transition": 150,
+          "enter": [
+            "rise",
+            "flood"
+          ],
+          "bannerKey": "banner.phase2",
+          "attacks": [
+            "accordo2",
+            "principale2",
+            "tastiera",
+            "pedale2",
+            "fuga"
+          ],
+          "cycle": [
+            [
+              "accordo2",
+              "tastiera"
+            ],
+            [
+              "pedale2",
+              "tastiera"
+            ],
+            "fuga"
+          ]
+        },
+        {
+          "at": 0.3,
+          "form": 3,
+          "move": "float",
+          "speedMul": 1.5,
+          "idle": 36,
+          "transition": 120,
+          "enter": [
+            "sink",
+            "dim"
+          ],
+          "bannerKey": "banner.organaro3",
+          "attacks": [
+            "toccata",
+            "tenuto",
+            "fuga3",
+            "tastiera3",
+            "ripieno"
+          ],
+          "cycle": [
+            "toccata",
+            [
+              "tenuto",
+              "fuga3",
+              "tastiera3"
+            ],
+            "ripieno"
+          ]
+        }
+      ],
+      "attacks": {
+        "principale": {
+          "verb": "rows",
+          "gesture": "registro",
+          "windup": 50,
+          "cast": 20,
+          "rows": 2,
+          "rowGap": 40,
+          "count": 5,
+          "spacing": 24,
+          "radius": 12,
+          "act": 6,
+          "damage": 18
+        },
+        "principale2": {
+          "verb": "rows",
+          "gesture": "registro",
+          "windup": 44,
+          "cast": 8,
+          "rows": 3,
+          "rowGap": 32,
+          "count": 5,
+          "spacing": 24,
+          "radius": 12,
+          "act": 6,
+          "damage": 18
+        },
+        "accordo": {
+          "verb": "fan",
+          "gesture": "mani",
+          "windup": 36,
+          "volleys": 3,
+          "bullets": 7,
+          "spread": 0.9,
+          "speed": 120,
+          "gap": 15,
+          "damage": 12,
+          "look": "croma"
+        },
+        "accordo2": {
+          "verb": "fan",
+          "gesture": "mani",
+          "windup": 32,
+          "volleys": 5,
+          "bullets": 9,
+          "spread": 0.9,
+          "speed": 120,
+          "gap": 14,
+          "damage": 12,
+          "look": "croma",
+          "then": "principale2"
+        },
+        "pedale": {
+          "verb": "ring",
+          "gesture": "pedale",
+          "windup": 45,
+          "ring": 18,
+          "rings": 1,
+          "ringGap": 20,
+          "speed": 70,
+          "radius": 42,
+          "damage": 20,
+          "bulletDamage": 10,
+          "bulletR": 5,
+          "look": "goccia",
+          "spent": 60
+        },
+        "pedale2": {
+          "verb": "ring",
+          "gesture": "pedale",
+          "windup": 42,
+          "ring": 20,
+          "rings": 2,
+          "ringGap": 22,
+          "speed": 72,
+          "radius": 42,
+          "damage": 20,
+          "bulletDamage": 10,
+          "bulletR": 5,
+          "look": "goccia",
+          "wave": 1,
+          "spent": 50
+        },
+        "fuga": {
+          "verb": "fugue",
+          "gesture": "dirige",
+          "windup": 30,
+          "duration": 90,
+          "every": 6,
+          "speed": 90,
+          "step": 0.3,
+          "arms": 2,
+          "delay": 60,
+          "damage": 10,
+          "look": "nota"
+        },
+        "fuga3": {
+          "verb": "fugue",
+          "gesture": "dirige",
+          "windup": 26,
+          "duration": 100,
+          "every": 5,
+          "speed": 95,
+          "step": 0.3,
+          "arms": 3,
+          "delay": 60,
+          "damage": 10,
+          "look": "nota"
+        },
+        "tastiera": {
+          "verb": "keys",
+          "gesture": "mani",
+          "windup": 40,
+          "keys": 8,
+          "gap": 36,
+          "act": 8,
+          "damage": 16
+        },
+        "tastiera3": {
+          "verb": "keys",
+          "gesture": "mani",
+          "windup": 34,
+          "keys": 10,
+          "gap": 30,
+          "act": 8,
+          "damage": 16
+        },
+        "toccata": {
+          "verb": "spiral",
+          "gesture": "mani",
+          "windup": 30,
+          "duration": 150,
+          "every": 4,
+          "speed": 100,
+          "step": 0.27,
+          "arms": 2,
+          "flip": 40,
+          "damage": 10,
+          "look": "nota"
+        },
+        "ripieno": {
+          "verb": "rain",
+          "gesture": "registro",
+          "windup": 40,
+          "count": 13,
+          "radius": 13,
+          "damage": 18,
+          "gap": 4,
+          "spent": 40
+        },
+        "tenuto": {
+          "verb": "held",
+          "gesture": "mani",
+          "windup": 40,
+          "rings": 4,
+          "ring": 24,
+          "ringGap": 20,
+          "speed": 85,
+          "hole": 4,
+          "turn": 0.35,
+          "damage": 11,
+          "look": "croma"
+        }
+      }
+    },
+    "sagrestano": {
+      "id": "sagrestano",
+      "nameKey": "boss.sagrestano",
+      "hudKey": "hud.boss.sagrestano",
+      "biome": "navata",
+      "mini": true,
+      "enemy": {
+        "id": "sagrestano",
+        "nameKey": "boss.sagrestano",
+        "ai": "boss",
+        "sprite": "sagrestano",
+        "color": "#b08ad8",
+        "hp": 3000,
+        "radius": 10,
+        "speed": 30,
+        "damage": 0,
+        "poise": true,
+        "knockResist": 1,
+        "cost": 0,
+        "minDepth": 99,
+        "notes": 0,
+        "windup": 36,
+        "act": 1,
+        "recover": 30,
+        "cooldown": 60,
+        "range": 0
+      },
+      "damageMul": 0.8,
+      "move": "chase",
+      "summons": [
+        "sordina"
+      ],
+      "transition": 90,
+      "gd": true,
+      "phases": [
+        {
+          "at": 1,
+          "form": 1,
+          "move": "chase",
+          "idle": 56,
+          "attacks": [
+            "affondo",
+            "campanello",
+            "mazzo"
+          ],
+          "cycle": [
+            [
+              "affondo",
+              "campanello"
+            ],
+            "mazzo"
+          ]
+        },
+        {
+          "at": 0.45,
+          "form": 2,
+          "move": "chase",
+          "speedMul": 1.25,
+          "idle": 40,
+          "transition": 90,
+          "bannerKey": "banner.sagrestano2",
+          "attacks": [
+            "serrata",
+            "affondo2",
+            "campanello",
+            "mazzo2"
+          ],
+          "cycle": [
+            "serrata",
+            [
+              "affondo2",
+              "campanello"
+            ],
+            "mazzo2"
+          ]
+        }
+      ],
+      "attacks": {
+        "affondo": {
+          "verb": "charge",
+          "gesture": "affonda",
+          "windup": 46,
+          "speed": 220,
+          "damage": 16,
+          "count": 2,
+          "gap": 34,
+          "ticks": 34
+        },
+        "affondo2": {
+          "verb": "charge",
+          "gesture": "affonda",
+          "windup": 42,
+          "speed": 235,
+          "damage": 16,
+          "count": 3,
+          "gap": 28,
+          "ticks": 38
+        },
+        "campanello": {
+          "verb": "summon",
+          "gesture": "suona",
+          "windup": 40,
+          "count": 2,
+          "max": 3
+        },
+        "mazzo": {
+          "verb": "boomerang",
+          "gesture": "lancia",
+          "windup": 36,
+          "count": 1,
+          "ticks": 96,
+          "reach": 150,
+          "width": 70,
+          "damage": 14,
+          "drops": 4,
+          "delay": 60,
+          "speed": 110,
+          "bulletDamage": 10,
+          "look": "mazzo",
+          "keyLook": "chiave",
+          "bulletR": 5,
+          "spent": 60
+        },
+        "mazzo2": {
+          "verb": "boomerang",
+          "gesture": "lancia",
+          "windup": 34,
+          "count": 2,
+          "ticks": 96,
+          "reach": 150,
+          "width": 80,
+          "damage": 14,
+          "drops": 3,
+          "delay": 56,
+          "speed": 115,
+          "bulletDamage": 10,
+          "look": "mazzo",
+          "keyLook": "chiave",
+          "bulletR": 5,
+          "spent": 50
+        },
+        "serrata": {
+          "verb": "lock",
+          "gesture": "chiude",
+          "windup": 30,
+          "warn": 48,
+          "hold": 240,
+          "rearm": 60,
+          "damage": 16,
+          "combo": 1
+        }
+      }
+    },
+    "cantoria": {
+      "id": "cantoria",
+      "nameKey": "boss.cantoria",
+      "hudKey": "hud.boss.cantoria",
+      "biome": "navata",
+      "mini": true,
+      "enemy": {
+        "id": "cantoria",
+        "nameKey": "boss.cantoria",
+        "ai": "boss",
+        "sprite": "cantoria",
+        "color": "#7fd6c0",
+        "hp": 2800,
+        "radius": 10,
+        "speed": 22,
+        "damage": 0,
+        "poise": true,
+        "knockResist": 1,
+        "cost": 0,
+        "minDepth": 99,
+        "notes": 0,
+        "windup": 36,
+        "act": 1,
+        "recover": 30,
+        "cooldown": 60,
+        "range": 0
+      },
+      "move": "float",
+      "transition": 90,
+      "gd": true,
+      "home": [
+        240,
+        70
+      ],
+      "look": "canto",
+      "choir": [
+        [
+          -14,
+          -16
+        ],
+        [
+          0,
+          -18
+        ],
+        [
+          14,
+          -16
+        ]
+      ],
+      "lament": {
+        "every": 300,
+        "bullets": 3,
+        "spread": 0.5,
+        "speed": 95,
+        "damage": 11
+      },
+      "phases": [
+        {
+          "at": 1,
+          "form": 1,
+          "move": "console",
+          "idle": 56,
+          "attacks": [
+            "acuto",
+            "eco",
+            "pioggia",
+            "canone"
+          ],
+          "cycle": [
+            [
+              "acuto",
+              "eco",
+              "pioggia"
+            ],
+            [
+              "acuto",
+              "eco",
+              "pioggia"
+            ],
+            "canone"
+          ]
+        },
+        {
+          "at": 0.45,
+          "form": 2,
+          "move": "float",
+          "idle": 40,
+          "transition": 90,
+          "enter": [
+            "lament"
+          ],
+          "bannerKey": "banner.cantoria2",
+          "attacks": [
+            "eco2",
+            "pioggia2",
+            "duetto"
+          ],
+          "cycle": [
+            [
+              "eco2",
+              "pioggia2"
+            ],
+            "duetto"
+          ]
+        }
+      ],
+      "attacks": {
+        "acuto": {
+          "verb": "voice",
+          "type": "acuto",
+          "voice": 0,
+          "gesture": "sx",
+          "windup": 32,
+          "volleys": 3,
+          "gap": 14,
+          "bullets": 5,
+          "spread": 0.35,
+          "speed": 150,
+          "damage": 11,
+          "look": "canto"
+        },
+        "eco": {
+          "verb": "voice",
+          "type": "eco",
+          "voice": 1,
+          "gesture": "cx",
+          "windup": 34,
+          "rings": 2,
+          "ringGap": 22,
+          "ring": 14,
+          "hole": 3,
+          "speed": 80,
+          "damage": 11,
+          "look": "canto"
+        },
+        "pioggia": {
+          "verb": "voice",
+          "type": "pioggia",
+          "voice": 2,
+          "gesture": "dx",
+          "windup": 30,
+          "count": 8,
+          "gap": 6,
+          "radius": 13,
+          "warn": 36,
+          "damage": 14
+        },
+        "canone": {
+          "verb": "voices",
+          "gesture": "tutti",
+          "windup": 36,
+          "parts": [
+            [
+              "acuto",
+              0
+            ],
+            [
+              "eco",
+              24
+            ],
+            [
+              "pioggia",
+              48
+            ]
+          ],
+          "spent": 60
+        },
+        "eco2": {
+          "verb": "voice",
+          "type": "eco",
+          "voice": 1,
+          "gesture": "cx",
+          "windup": 30,
+          "rings": 2,
+          "ringGap": 18,
+          "ring": 14,
+          "hole": 2,
+          "speed": 92,
+          "damage": 11,
+          "look": "canto"
+        },
+        "pioggia2": {
+          "verb": "voice",
+          "type": "pioggia",
+          "voice": 2,
+          "gesture": "dx",
+          "windup": 28,
+          "count": 12,
+          "gap": 5,
+          "radius": 13,
+          "warn": 32,
+          "damage": 14
+        },
+        "eco_d": {
+          "verb": "voice",
+          "type": "eco",
+          "voice": 1,
+          "rings": 1,
+          "ringGap": 18,
+          "ring": 14,
+          "hole": 3,
+          "speed": 85,
+          "damage": 11,
+          "look": "canto"
+        },
+        "pioggia_d": {
+          "verb": "voice",
+          "type": "pioggia",
+          "voice": 2,
+          "count": 10,
+          "gap": 5,
+          "radius": 13,
+          "warn": 34,
+          "damage": 14,
+          "away": 1
+        },
+        "duetto": {
+          "verb": "voices",
+          "gesture": "tutti",
+          "windup": 34,
+          "parts": [
+            [
+              "eco_d",
+              0
+            ],
+            [
+              "pioggia_d",
+              0
+            ]
+          ],
+          "spent": 45
+        }
+      }
+    }
+  },
+  "I18N": {
+    "it": {
+      "banner.organaro3": "SOTT'ACQUA",
+      "banner.acquasantiera2": "TRABOCCA",
+      "banner.acquasantiera3": "ACQUA VIVA",
+      "banner.corale2": "RESPONSORIO",
+      "banner.corale3": "DIES IRAE",
+      "banner.sagrestano2": "SERRATA",
+      "banner.cantoria2": "A DUE VOCI"
+    },
+    "en": {
+      "banner.organaro3": "UNDERWATER",
+      "banner.acquasantiera2": "OVERFLOW",
+      "banner.acquasantiera3": "LIVING WATER",
+      "banner.corale2": "RESPONSORY",
+      "banner.corale3": "DIES IRAE",
+      "banner.sagrestano2": "LOCKDOWN",
+      "banner.cantoria2": "TWO VOICES"
+    }
+  }
+}

@@ -6,14 +6,15 @@ extends Node
 ## titolo o sopra il gioco fermo; il gioco è Game (game/game.gd).
 ##
 ## Riga di comando (dopo `--`):
-##   run diretta: seed=XXXX weapon=arco biome=0..4 boss room=shop|event|secret|elite choice[=timbro] bot
-##   schermata: screen=title|options|controls|challenges|save|setup|seedrun|heat|codex|hub|talk|organ|pause|encore|summary|epilogue
+##   run diretta: seed=XXXX weapon=arco biome=0..4 boss room=shop|event|secret|elite bot
+##   schermata: screen=splash|title|options|controls|challenges|save|setup|seedrun|heat|codex|hub|talk|organ|pause|encore|summary|epilogue
 ##   demo (profilo con progressi, mai salvato), profile=user://file.json, lang=en, pad (aiuti del gamepad), npc=<id>
+##   press=<n>: con screen=splash, preme il tasto al frame n
 ##   shot=<file.png> frames=<n>: salva uno screenshot dopo n frame ed esce.
 
 const MAIN_IDS := ["continue", "sagrato", "newrun", "seedrun", "challenges", "codex", "options", "save", "controls"]
-const PAUSE_IDS := ["resume", "options", "controls", "saveexit", "abandon"]
-const CODEX_CATS := ["biomi", "nemici", "boss", "reliquie", "doni", "lore"]
+const PAUSE_IDS := ["resume", "items", "options", "controls", "saveexit", "abandon"]
+const CODEX_CATS := ["biomi", "nemici", "boss", "reliquie", "timbri", "lore"]
 const CODEX_COLS := 12
 const PALETTES := ["normal", "protan", "deutan", "tritan"]
 const SPEEDS := [0.6, 0.7, 0.8, 0.9, 1.0]
@@ -33,7 +34,11 @@ var profile: Dictionary
 var args := {}
 var mode := "splash"
 var game: Game
-var title_scene: TitleScene
+var audio: AudioEngine
+var music: Music
+var splash_scene: SplashScene
+## Nero sopra tutto: il menu ne esce dopo la schermata iniziale.
+var _black: ColorRect
 var ui_layer: CanvasLayer
 var screen: MenuScreen
 var _palette: ColorRect
@@ -43,6 +48,8 @@ var run_path := RunSave.STORAGE_PATH
 var _save_enabled := true
 var _frames := 0
 var _time := 0.0
+## Volume a cui sta andando l'inno (0: fermo).
+var _hymn := 0.0
 
 # Menu principale
 var menu_screen := "main"
@@ -105,10 +112,16 @@ func _ready() -> void:
 		profile.settings.lang = args.lang
 	weapon_id = profile.last.weapon if GameData.WEAPON_IDS.has(profile.last.weapon) else "diapason"
 
-	title_scene = TitleScene.new()
-	add_child(title_scene)
+	splash_scene = SplashScene.new()
+	splash_scene.finished.connect(_splash_done)
+	add_child(splash_scene)
+	audio = AudioEngine.new()
+	add_child(audio)
+	music = Music.new(audio)
 	game = Game.new()
 	add_child(game)
+	game.fx.audio = audio
+	game.fx.music = music
 	ui_layer = CanvasLayer.new()
 	ui_layer.layer = 20
 	add_child(ui_layer)
@@ -122,6 +135,11 @@ func _ready() -> void:
 	mat.shader = preload("res://game/ui/palette.gdshader")
 	_palette.material = mat
 	cb.add_child(_palette)
+	_black = ColorRect.new()
+	_black.color = Color(0, 0, 0, 0)
+	_black.size = Vector2(480, 270)
+	_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cb.add_child(_black)
 
 	game.ended.connect(end_run)
 	game.encore.connect(show_encore)
@@ -131,6 +149,9 @@ func _ready() -> void:
 	game.pause_requested.connect(_on_pause_requested)
 	game.sim_events.connect(func(evs: Array): _pending_events.append_array(evs))
 	apply_settings()
+
+	# Effetti e note della musica si calcolano in sottofondo mentre c'è lo splash.
+	audio.prewarm(Music.tones())
 
 	if _quick_run_requested():
 		_quick_run()
@@ -143,7 +164,12 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	var scene := _menu_scene()
-	title_scene.visible = scene
+	splash_scene.visible = scene
+	splash_scene.active = scene
+	if scene and mode != "splash":
+		splash_scene.open_menu(mode == "title" and menu_screen == "main")
+	elif scene:
+		splash_scene.press_text = _t("splash.press.pad" if _pad() else "splash.press")
 	game.visible = not scene
 	game.hud.visible = not scene
 	game.hud.echi = int(profile.echi)
@@ -151,7 +177,22 @@ func _process(delta: float) -> void:
 	game.hud.interact_key = "Y" if game.sampler.using_pad else keys.interact
 	game.hud.partitura_key = "LB" if game.sampler.using_pad else keys.partitura
 	_update_hints()
+	_update_hymn()
 	_frames += 1
+	# `wade`: verifica dell'acqua viva; l'eroe attraversa la prima pozza avanti e indietro (solo per le foto).
+	if args.has("wade") and game.w != null and not game.w.pools.is_empty():
+		var pl: Dictionary = game.w.pools[0]
+		var span: float = pl.rx * 2 + 30
+		var t := fposmod(_frames * 0.9, span * 2)
+		game.w.player.x = pl.x - pl.rx - 15 + (t if t < span else span * 2 - t)
+		game.w.player.y = pl.y - 2
+	if args.has("apri") and _frames == int(args.apri) and game.w != null:
+		for d in game.w.doors:
+			if d.locked and (d.side == args.get("serratura") or not args.get("serratura") in ["n", "s", "e", "w"]):
+				game.w.player.x = d.x
+				game.w.player.y = d.y
+	if args.has("press") and mode == "splash" and _frames == int(args.press):
+		leave_splash()
 	if args.has("shot") and _frames == int(args.get("frames", "240")):
 		var img := get_viewport().get_texture().get_image()
 		img.resize(img.get_width() * 3, img.get_height() * 3, Image.INTERPOLATE_NEAREST)
@@ -170,13 +211,14 @@ func _menu_scene() -> bool:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if mode != "splash":
+	# Durante uno screenshot gli input veri non contano (si preme con `press=`).
+	if mode != "splash" or args.has("shot"):
 		return
 	var go: bool = (e is InputEventKey and e.pressed and not e.echo and not KeyMap.code_of(e).begins_with("F")) \
 		or (e is InputEventMouseButton and e.pressed) or (e is InputEventJoypadButton and e.pressed)
 	if go:
 		get_viewport().set_input_as_handled()
-		show_title()
+		leave_splash()
 
 
 func _save() -> void:
@@ -238,24 +280,64 @@ static func _wire(s: MenuScreen, on: Callable) -> void:
 func show_splash() -> void:
 	mode = "splash"
 	game.stop()
-	var s := MenuScreen.new()
-	s.panel = Rect2()
-	s.show_desc = false
-	s.drawer = func(c: Control) -> void:
-		_draw_logo(c, 60)
-		PixelArt.big_text(c, _t("splash.tagline"), 240, 124, "#9be7ff", 1, 1)
-		if int(_time * 2) % 2 == 0:
-			PixelArt.big_text(c, _t("splash.press.pad" if _pad() else "splash.press"), 240, 196, GOLD, 1, 1)
-		PixelArt.text_shadow(c, "V" + RunSave.GAME_VERSION, 474, 262, "#5a6080", 1, 2)
-	_open(s)
+	_close_screen()
+	# Sotto il logo basta la prima frase del motto.
+	splash_scene.motto = _t("splash.tagline").get_slice(".", 0)
+	splash_scene.version = "V" + RunSave.GAME_VERSION
+	splash_scene.flash = float(profile.settings.flash)
+	splash_scene.reset()
+	_update_hymn()
+
+
+## Tasto premuto: colpo, vetrata che si accende, inno che si abbassa per lasciarlo sentire; dopo il nero si apre il menu.
+func leave_splash() -> void:
+	if splash_scene.leaving():
+		return
+	splash_scene.ignite()
+	audio.play_stream(START_HIT)
+	_update_hymn()
+
+
+## L'inno accompagna la schermata iniziale e tutti i menu davanti alla cattedrale; entrando in gioco sfuma.
+func _update_hymn() -> void:
+	var level := 0.0
+	var fade := 1.5
+	if mode == "splash":
+		level = HYMN_DUCK if splash_scene.leaving() else 1.0
+		fade = 0.4 if splash_scene.leaving() else 1.5
+	elif _menu_scene():
+		level = HYMN_MENU
+		fade = 2.0
+	if level == _hymn:
+		return
+	_hymn = level
+	if level > 0.0:
+		audio.play_track(HYMN, level, fade)
+	else:
+		audio.stop_track(fade)
+
+
+func _splash_done() -> void:
+	if mode != "splash":
+		return
+	show_title()
+	_black.color.a = 1.0
+	create_tween().tween_property(_black, "color:a", 0.0, 0.5)
 
 
 const GOLD := "#ffcf5c"
+## Inno e colpo della schermata iniziale, già bilanciati (art/audio/title_audio.py).
+const HYMN := preload("res://assets/audio/title_hymn.ogg")
+## Volume dell'inno sotto il colpo e nei menu (1 sulla schermata iniziale).
+const HYMN_DUCK := 0.35
+const HYMN_MENU := 0.7
+const START_HIT := preload("res://assets/audio/title_start.ogg")
 
 
 func _draw_logo(c: Control, y: float) -> void:
-	PixelArt.big_text(c, "CANONE", 240, y, "#f1e6c0", 4, 1)
-	PixelArt.text_shadow(c, _t("title.subtitle"), 240, y + 46, "#8c95bd", 1, 1)
+	c.draw_texture(SplashScene.LOGO, Vector2(16, y))
+	PixelArt.text_shadow(c, _profile_line(), 20, y + 50, "#86b7bd")
+	PixelArt.text_shadow(c, "V" + RunSave.GAME_VERSION, 474, 262, "#3d4a66", 1, 2)
 
 
 func show_title() -> void:
@@ -294,12 +376,13 @@ func show_menu_screen(select := 0) -> void:
 						"char": char_name(saved.cfg.character), "weapon": _weapon_name(saved.cfg.weapon),
 					})
 				items.append({"id": id, "label": labels[id], "desc": desc, "primary": id == "continue" or id == "sagrato"})
-			var s := _menu(Rect2(130, 64, 220, 202), "", _profile_line())
+			var s := _menu(Rect2(8, 0, 246, 270), "")
+			s.frame = false
 			s.message = menu_message
-			s.list(items, {"y": 78})
-			s.desc_y = 200
+			s.list(items, {"y": 80, "row": 14, "w": 190})
+			s.desc_y = 212
 			s.desc_lines = 4
-			s.drawer = func(c: Control) -> void: _draw_logo(c, 8)
+			s.drawer = func(c: Control) -> void: _draw_logo(c, 15)
 			_open(s, select)
 		"challenges":
 			var now := int(Time.get_unix_time_from_system())
@@ -541,9 +624,7 @@ func apply_settings() -> void:
 	var actions := get_node_or_null("/root/Actions")
 	if actions != null:
 		actions.apply_keys(s.keys)
-	var master := AudioServer.get_bus_index("Master")
-	AudioServer.set_bus_volume_db(master, linear_to_db(maxf(0.0001, float(s.volume))))
-	AudioServer.set_bus_mute(master, bool(s.muted))
+	audio.apply(float(s.volume), float(s.music), float(s.sfx), bool(s.muted))
 	T.shake_scale = float(s.shake)
 	T.flash_scale = float(s.flash)
 	T.aim_assist_deg = float(s.aim)
@@ -784,12 +865,12 @@ func show_setup() -> void:
 		}), 70, 52)
 		_setup_row(s, 1, row_y[1], GameData.WEAPON_IDS.map(func(id): return {
 			"id": id, "label": _weapon_name(id), "color": GameData.WEAPONS[id].color, "desc": _t(GameData.WEAPONS[id].descKey), "selected": id == weapon_id,
-		}), 96, 18)
+		}), 88, 18, 270)
 		var wcol: String = GameData.WEAPONS[weapon_id].color
 		_setup_row(s, 2, row_y[2], GameData.ARRANGEMENTS.filter(func(a): return a.weapon == weapon_id).map(func(a): return {
 			"id": a.id, "label": arr_name(a.id), "color": wcol, "locked": not arr_unlocked(a.id), "desc": arr_desc(a.id) if arr_unlocked(a.id) else lock_note(a.get("unlock")),
 			"selected": a.id == setup_arr,
-		}), 130, 18)
+		}), 121, 18, 270)
 		var lvl := Rules.heat_level(profile.heat)
 		var best = profile.heatBest.get(weapon_id)
 		var heat_desc := _t("setup.heat.locked") if not heat_open() else _t("setup.heat.desc", {
@@ -810,10 +891,11 @@ func show_setup() -> void:
 	s.focus_id(target)
 
 
-func _setup_row(s: MenuScreen, row: int, y: int, cards: Array, w: int, h: int) -> void:
+## `cx`: centro della riga (le righe con l'etichetta a sinistra stanno più a destra per non coprirla).
+func _setup_row(s: MenuScreen, row: int, y: int, cards: Array, w: int, h: int, cx := 240) -> void:
 	var gap := 4
 	var total := cards.size() * w + (cards.size() - 1) * gap
-	var x := 240 - total / 2
+	var x := cx - total / 2
 	for c in cards:
 		var b := MenuScreen.button(c)
 		b.set_meta("row", row)
@@ -1000,12 +1082,18 @@ func codex_entries(cat: String) -> Array:
 					"detail": "%s · %s · %s" % [_t("codex.mini" if b.get("mini", false) else "codex.boss"), _t("biome." + b.biome), _t("codex.defeated", {"n": profile.bossKills.get(b.id, 0)})]})
 		"reliquie":
 			for r in GameData.ALL_RELICS:
-				out.append({"icon": PixelArt.item_icon("relic", r.id), "seen": s.relics.has(r.id), "name": _t("relic.%s.name" % r.id), "color": GameData.RELIC_RARITY_COLOR[r.rarity],
-					"detail": "%s · %s" % [_t("rarity." + r.rarity), _t("relic.%s.desc" % r.id)]})
-		"doni":
-			for b in GameData.BOONS:
-				out.append({"icon": PixelArt.item_icon("boon", b.id), "seen": s.boons.has(b.id), "name": _t("boon.%s.name" % b.id), "color": GameData.TIMBRO_COLOR.get(b.timbro, "#f1e6c0"),
-					"detail": Hud.boon_desc({"id": b.id, "rarity": "common", "level": 1})})
+				var tags := [_t("rarity." + r.rarity)]
+				for t in GameData.relic_timbri(r.id):
+					tags.append(_t("timbro." + t))
+				out.append({"icon": PixelArt.item_icon("relic", r.id), "seen": s.relics.has(r.id), "name": _t("relic.%s.name" % r.id), "color": GameData.RELIC_RARITY_COLOR[r.rarity], "aura": GameData.RELIC_RARITY_COLOR[r.rarity],
+					"detail": "%s · %s" % [" · ".join(tags), _t("relic.%s.desc" % r.id)]})
+		"timbri":
+			# Le famiglie di oggetti e le loro Forme: si vedono appena incontri un oggetto del Timbro.
+			for t in GameData.TIMBRO_IDS:
+				var fam := GameData.relics_of_timbro(t)
+				var met := fam.filter(func(r): return s.relics.has(r.id)).size()
+				out.append({"icon": PixelArt.category_icon("forma", t), "seen": met > 0, "name": "%s · %s" % [_t("timbro." + t), _t("form.%s.name" % t)], "color": GameData.TIMBRO_COLOR[t],
+					"detail": "%s · %s · %d/%d" % [_t("codex.form", {"name": _t("form.%s.name" % t)}), _t("form.%s.desc" % t), met, fam.size()]})
 		_:
 			for l in GameData.LORE:
 				out.append({"icon": PixelArt.category_icon("partitura"), "seen": s.lore.has(l.id), "name": _t("lore.%s.title" % l.id), "color": "#9be7ff", "detail": _t("lore.%s.text" % l.id)})
@@ -1036,7 +1124,7 @@ func show_codex() -> void:
 	s.show_desc = false
 	var entries := codex_entries(CODEX_CATS[codex_cat])
 	codex_index = clampi(codex_index, 0, entries.size() - 1)
-	s.info = "%d/%d" % [entries.filter(func(e): return e.seen).size(), entries.size()]
+	var count := "%d/%d" % [entries.filter(func(e): return e.seen).size(), entries.size()]
 	for i in CODEX_CATS.size():
 		var tab := MenuScreen.button({"id": "cat:%d" % i, "label": _t("codex.cat." + CODEX_CATS[i]), "selected": i == codex_cat,
 			"color": GOLD if i == codex_cat else "#8c95bd"})
@@ -1045,9 +1133,10 @@ func show_codex() -> void:
 	var cells := []
 	for i in entries.size():
 		var e: Dictionary = entries[i]
-		cells.append({"id": "e:%d" % i, "label": "", "icon": e.icon, "card": true, "locked": not e.seen, "color": e.color})
+		cells.append({"id": "e:%d" % i, "label": "", "icon": e.icon, "card": true, "locked": not e.seen, "color": e.color, "aura": e.get("aura")})
 	s.grid(cells, {"x": 36, "y": 44, "cols": CODEX_COLS, "cell": Vector2(34, 28), "rows": 5})
 	s.drawer = func(c: Control) -> void:
+		PixelArt.text_shadow(c, count, 460, 13, "#8c95bd", 1, 2)
 		var i := codex_index
 		var f := screen.focused() if screen != null else null
 		if f != null and f.id.begins_with("cat:"):
@@ -1508,7 +1597,128 @@ func _on_pause_requested() -> void:
 	show_pause()
 
 
+## Gli oggetti della run divisi per tipo: attivo (Partitura), passivi, oggetti del tuo Strumento, reliquie dei boss,
+## fusioni, Dissonanze e Forme. La rarità la dice l'aura. Dentro un gruppo le più rare vengono prima.
+## Ogni sezione: {id, label, color, entries: [{icon, name, color, aura, tags, desc, locked}]}.
+func item_sections(w: World) -> Array:
+	var groups := {"active": [], "passive": [], "weapon": [], "boss": [], "fusion": [], "dissonance": [], "form": []}
+	if w.partitura != null:
+		var part: Dictionary = GameData.PARTITURA_BY_ID[w.partitura]
+		groups.active.append({"icon": PixelArt.item_icon("partitura", part.id), "name": _t("partitura.%s.name" % part.id), "color": part.color, "aura": part.color,
+			"tags": _t("pause.partitura"), "desc": _t("partitura.%s.desc" % part.id), "locked": false})
+	for rarity in ["legendary", "rare", "common", "unique", "fusion", "dissonance"]:
+		for id in w.relics:
+			if GameData.RELIC_BY_ID[id].rarity == rarity:
+				groups[item_type(id)].append(_relic_entry(id))
+	# Le Forme: quelle prese, e in ombra quelle dei Timbri iniziati, con quanti oggetti hai.
+	var counts := Inventory.timbro_counts(w.relics)
+	for has_form in [true, false]:
+		for t in GameData.TIMBRO_IDS:
+			var n := int(counts.get(t, 0))
+			if w.forms.has(t) != has_form or (not has_form and n == 0):
+				continue
+			var tags: String = _t("timbro." + t) if has_form else _t("items.form.progress", {"timbro": _t("timbro." + t), "n": n, "max": GameData.FORM_SIZE})
+			groups.form.append({"icon": PixelArt.category_icon("forma", t), "name": _t("form.%s.name" % t), "color": GameData.TIMBRO_COLOR[t], "aura": GameData.TIMBRO_COLOR[t],
+				"tags": tags, "desc": _t("form.%s.desc" % t), "locked": not has_form})
+	var out := []
+	for g in groups:
+		if not groups[g].is_empty():
+			out.append({"id": g, "label": _t("items." + g), "color": "#f1e6c0", "entries": groups[g]})
+	return out
+
+
+## Tipo di una reliquia nel menu Oggetti.
+static func item_type(id: String) -> String:
+	var r: Dictionary = GameData.RELIC_BY_ID[id]
+	match r.rarity:
+		"unique":
+			return "boss"
+		"fusion", "dissonance":
+			return r.rarity
+	return "weapon" if r.has("weapon") else "passive"
+
+
+func _relic_entry(id: String) -> Dictionary:
+	var r: Dictionary = GameData.RELIC_BY_ID[id]
+	var tags := [_t("rarity." + r.rarity)]
+	for t in GameData.relic_timbri(id):
+		tags.append(_t("timbro." + t))
+	if r.has("weapon"):
+		tags.append(_weapon_name(r.weapon))
+	return {"icon": PixelArt.item_icon("relic", id), "name": _t("relic.%s.name" % id), "color": PixelArt.item_color("relic", id), "aura": PixelArt.item_color("relic", id),
+		"tags": " · ".join(tags), "desc": _t("relic.%s.desc" % id), "locked": false}
+
+
+## Pausa → Oggetti: le sezioni a sinistra (scorrono), la scheda dell'oggetto col focus a destra.
+func _items_screen() -> MenuScreen:
+	var w := game.w
+	var s := MenuScreen.new()
+	s.panel = Rect2(8, 6, 464, 258)
+	s.dim = 0.55
+	s.show_desc = false
+	s.title = _t("pause.items")
+	s.info = str(w.relics.size() + (1 if w.partitura != null else 0))
+	s.hint = _keys("items.keys")
+	var secs := item_sections(w)
+	var all := []
+	var view := []
+	for sec in secs:
+		var cells := []
+		for e in sec.entries:
+			cells.append({"id": "i:%d" % all.size(), "icon": e.icon, "aura": e.aura, "locked": e.locked})
+			all.append(e)
+		view.append({"label": sec.label, "color": sec.color, "items": cells})
+	s.sections(view, {"x": 20, "y": 40, "w": 266, "h": 206, "cell": Vector2(26, 25)})
+	s.drawer = func(c: Control) -> void:
+		var r := Rect2(298, 40, 162, 206)
+		c.draw_rect(r, Color(0.04, 0.05, 0.1, 0.9))
+		c.draw_rect(r.grow(-0.5), Color("#3a4370"), false, 1.0)
+		if all.is_empty():
+			PixelArt.big_text(c, _t("pause.none"), 153, 130, "#8c95bd", 1, 1)
+			return
+		var f := s.focused()
+		if f == null:
+			return
+		draw_item_card(c, r, all[int(f.id.substr(2))])
+	s.back_requested.connect(func(): on_pause("back"))
+	s.key.connect(func(code: String):
+		if code == "KeyP":
+			on_pause("back"))
+	return s
+
+
+## Scheda di un oggetto: icona con l'aura, nome, etichette e tutto l'effetto. Ritorna la y dove finisce il testo.
+static func draw_item_card(c: CanvasItem, r: Rect2, e: Dictionary) -> float:
+	var cx := r.get_center().x
+	var icon: Texture2D = e.icon
+	var at := Vector2(roundi(cx - icon.get_width()), r.position.y + 12)
+	if not e.locked:
+		PixelArt.draw_aura(c, icon, at, e.aura, Time.get_ticks_msec() * 0.06, 2)
+	c.draw_texture_rect(icon, Rect2(at, icon.get_size() * 2), false, Color(0.45, 0.45, 0.55, 0.8) if e.locked else Color.WHITE)
+	var y: float = at.y + 12 + icon.get_height() * 2
+	for line in item_card_lines(e, int(r.size.x)):
+		PixelArt.big_text(c, line[0], cx, y, line[1], 1, 1)
+		y += line[2]
+	return y
+
+
+## Le righe della scheda: [testo, colore, passo alla riga dopo].
+static func item_card_lines(e: Dictionary, w: int) -> Array:
+	var out := []
+	for line in PixelArt.wrap(e.name, w - 12):
+		out.append([line, e.color, 11])
+	for line in PixelArt.wrap(e.tags, w - 12):
+		out.append([line, "#8c95bd", 10])
+	out[-1][2] = 15
+	for line in PixelArt.wrap(PixelArt.plain(e.desc), w - 16):
+		out.append([line, "#f1e6c0", 10])
+	return out
+
+
 func show_pause(select := 0) -> void:
+	if pause_screen == "items":
+		_open(_items_screen(), select)
+		return
 	if pause_screen == "options" or pause_screen == "controls":
 		var o := _options_screen() if pause_screen == "options" else _controls_screen()
 		o.dim = 0.5
@@ -1525,18 +1735,18 @@ func show_pause(select := 0) -> void:
 	s.message_color = "#ff8a8a"
 	s.list([
 		{"id": "resume", "label": _t("pause.resume"), "primary": true},
+		{"id": "items", "label": _t("pause.items"), "desc": _t("pause.items.desc")},
 		{"id": "options", "label": _t("menu.options")},
 		{"id": "controls", "label": _t("menu.controls")},
 		{"id": "saveexit", "label": _t("pause.saveexit"), "desc": _t("pause.saveexit.desc")},
 		{"id": "abandon", "label": _t("pause.abandon.confirm" if abandon_armed else "pause.abandon"), "desc": _t("pause.abandon.desc"), "color": "#ff8a8a"},
-	], {"y": 70})
+	], {"y": 64})
 	s.desc_y = 158
 	s.drawer = func(c: Control) -> void:
-		# Reliquie della run in fila, sotto il pannello.
-		var n := mini(w.relics.size(), 24)
-		var x := 240 - n * 9
-		for i in n:
-			c.draw_texture(PixelArt.item_icon("relic", w.relics[i]), Vector2(x + i * 18, 244))
+		# La mappa del bioma, a sinistra del pannello.
+		if w.mode == "run":
+			PixelArt.text_shadow(c, GameData.t("pause.map"), 70, 60, "#8c95bd", 1, 1)
+			Hud.draw_map(c, w, Rect2(14, 68, 112, 104), -1)
 	_wire(s, on_pause)
 	s.key.connect(func(code: String):
 		if code == "KeyP":
@@ -1550,7 +1760,7 @@ func on_pause(id: String) -> void:
 		match id:
 			"resume", "back":
 				_resume()
-			"options", "controls":
+			"items", "options", "controls":
 				pause_screen = id
 				abandon_armed = false
 				show_pause()
@@ -1573,6 +1783,8 @@ func on_pause(id: String) -> void:
 		var from := pause_screen
 		pause_screen = "main"
 		show_pause(PAUSE_IDS.find(from))
+		return
+	if pause_screen == "items":
 		return
 	adjust_option(id, 0)
 	show_pause(keep)
@@ -1600,9 +1812,9 @@ func _hint_due(id: String, w: World, ev: Array) -> bool:
 		"chord":
 			return ev.any(func(e): return e.type == "chord") or (w.rooms_cleared >= 2 and w.chords == 0)
 		"pickup":
-			return w.pickups.any(func(p): return p.kind in ["relic", "boon", "score"])
+			return w.pickups.any(func(p): return p.kind in ["relic", "score"])
 		"doors":
-			return w.cleared and w.doors.size() > 1 and w.pickups.is_empty() and w.rooms_cleared >= 1
+			return w.cleared and w.doors.size() > 1 and w.pickups.all(func(p): return p.get("dropped", false)) and w.rooms_cleared >= 1
 		"fiato":
 			return w.partitura != null and w.player.fiato >= float(GameData.PARTITURA_BY_ID.get(w.partitura, {}).get("cost", 100))
 		"shop":
@@ -1647,7 +1859,7 @@ func _clear_hints() -> void:
 # ─── Riga di comando: run diretta, schermate per le verifiche ──────────
 
 func _quick_run_requested() -> bool:
-	for k in ["seed", "bot", "room", "boss", "choice", "weapon", "biome"]:
+	for k in ["seed", "bot", "room", "boss", "weapon", "biome"]:
 		if args.has(k):
 			return true
 	return false
@@ -1662,25 +1874,187 @@ func _quick_run() -> void:
 	_save_enabled = false
 	run_cfg = null
 	run_ranked = false
-	var w := World.new(s, {"weapon": weapon, "biome": int(args.get("biome", "0"))})
+	var w := World.new(s, {"weapon": weapon, "biome": int(args.get("biome", "0")), "character": args.get("char", "corifea")})
 	mode = "play"
 	game.bot = args.has("bot")
-	game.keep_panels = args.has("choice") or args.has("room")
+	game.keep_panels = args.has("room")
+	if args.has("pick"):
+		game.pick_option = int(args.pick)
 	game.start(w)
 	if args.has("boss"):
-		w.debug_go_boss()
-		w.enter_node(w.map.layers[w.map.layers.size() - 1][0])
+		var boss_node: Dictionary = w.debug_boss_room()
+		# Verifica di un boss preciso e di una sua fase: `bossid=organaro bosshp=0.5` (vita in frazione).
+		if args.has("bossid"):
+			boss_node.boss = args.bossid
+		w.enter_node(boss_node)
+		if args.has("bosshp") and w.boss != null:
+			w.boss.hp = w.boss.max_hp * float(args.bosshp)
+		# `bossatk=tastiera`: il prossimo attacco del boss, per fotografare una mossa precisa.
+		if args.has("bossatk") and w.boss != null:
+			# Salta le trasformazioni: la fase giusta subito, poi l'attacco chiesto.
+			var bs: BossState = w.boss.boss
+			var bdef := bs.def()
+			while bs.phase < bdef.phases.size() and w.boss.hp <= w.boss.max_hp * float(bdef.phases[bs.phase].at):
+				BossSys._enter_phase(w, w.boss, bs, bdef, bs.phase)
+			bs.transition = 0
+			bs.chain = args.bossatk
+			bs.next = 1
+	# Verifica di una stanza precisa: `tpl=cripta` entra in una stanza di combattimento con quel template.
+	if args.has("tpl"):
+		var n := w.debug_room("combat")
+		if not n.is_empty():
+			n.template = args.tpl
+			n.mirror = args.has("mirror")
+			n.parts = []
+			n.size = [1, 1]
+			w.enter_node(n, n.doors[0])
+	# `spawn=sordina,cappellano`: la prima ondata della stanza diventa questi nemici (verifica dell'arte).
+	if args.has("spawn"):
+		var wave := []
+		for id in String(args.spawn).split(",", false):
+			wave.append({"def": GameData.ENEMIES[id], "elite": null})
+		w.room_waves = [wave]
+		w.room_wave_idx = 0
+		w.room_wave_timer = 0
 	if args.has("room"):
+		# Con la mappa esplorabile le stanze nascono quando apri una porta: se non c'è ancora una stanza evento,
+		# la stanza di partenza diventa la stanza "?" (solo per gli screenshot).
+		if args.room == "event" and not w.map.nodes.any(func(n): return n.kind == "event"):
+			var n0: Dictionary = w.node
+			n0.kind = "event"
+			n0.template = "evento"
+			n0.reward = "none"
+			n0.event = args.get("event", GameData.EVENTS[0].id)
+		# Una stanza di quel tipo che ancora non c'è nasce aprendo le porte (mappa esplorabile).
+		if not w.map.nodes.any(func(n): return n.kind == args.room):
+			w.debug_room(args.room)
 		for n in w.map.nodes:
 			if n.kind == args.room:
+				# `event=organista_cieco`: quale evento mettere nella stanza "?" (solo per gli screenshot).
+				if args.has("event") and n.kind == "event":
+					n.event = args.event
 				w.enter_node(n)
 				if w.altar != null:
 					# Davanti all'altare: con `bot` l'evento si apre al primo tasto Interagisci.
 					w.player.x = w.altar.x
 					w.player.y = w.altar.y + 16
 				break
-	if args.has("choice"):
-		w.open_choice(args.choice if args.choice != "1" else "ottoni")
+	# `explore=4`: la mappa si esplora da sola per qualche scelta (minimappa piena per gli screenshot).
+	if args.has("explore"):
+		w.debug_explore(int(args.explore))
+	# `resti=5`: pulisce e attraversa davvero n stanze lasciando tutto a terra (oggetti rimasti sulla mappa).
+	if args.has("resti"):
+		for i in int(args.resti):
+			w.debug_clear_room()
+			for k in 90:
+				if w.phase == "event" and w.event != null:
+					for o in w.event.options.size():
+						if w.phase == "event":
+							w._make_event_choice(o)
+				w.step(InputFrame.new())
+			var fresh := w.doors.filter(func(d): return int(d.nodeId) < 0)
+			if fresh.is_empty() or not w.cleared:
+				break
+			w._open_door(fresh[0])
+		w.debug_clear_room()
+	# `door`: l'ultima stanza aperta, pulita, con le porte da scegliere e le loro icone (screenshot).
+	if args.has("door"):
+		w.debug_frontier_room()
+	# `serrature=2`: va davanti a una porta chiusa a chiave, con n chiavi in tasca e una a terra (con 0, ci spinge contro).
+	if args.has("serrature"):
+		w.debug_frontier_room()
+		for i in 12:
+			var fresh := w.doors.filter(func(d): return int(d.nodeId) < 0)
+			if fresh.is_empty() or fresh.any(func(d): return d.locked):
+				break
+			w._open_door(fresh[0])
+			w.debug_frontier_room()
+		w.keys = int(args.serrature)
+		w.reward_pos = {"x": w.cx + 40, "y": w.cy}
+		w._add_pickup("key", 1)
+		for d in w.doors:
+			if d.locked:
+				var inward := World.door_inward(d.side)
+				var far := 1.0 if w.keys == 0 else 40.0
+				w.player.x = d.x + inward.x * far
+				w.player.y = d.y + inward.y * far
+				break
+	# `pausa`: apre la pausa, con la mappa del bioma (screenshot); `pausa=oggetti` apre la sezione Oggetti, e
+	# `sel=12` mette il focus su un oggetto. `partitura=coda` dà un attivo.
+	if args.has("partitura"):
+		for id in String(args.partitura).split(",", false):
+			w.set_partitura(id)
+	if args.has("pausa"):
+		_on_pause_requested.call_deferred()
+		if String(args.pausa) == "oggetti":
+			on_pause.call_deferred("items")
+			if args.has("sel"):
+				show_pause.call_deferred(int(args.sel))
+	# Verifica dei costumi e delle Forme: `relics=corona,squillo,rogo,fiammata` veste l'eroe già all'inizio.
+	if args.has("relics"):
+		for id in String(args.relics).split(",", false):
+			w.add_relic(id)
+	# `grande=2x1` (o 1x2, 2x2): entra in una stanza grande della Navata, già pulita e con le porte aperte;
+	# `porta=s` sceglie una stanza con una porta su quel lato. `at=600,140` sposta l'eroe (e la camera) in un punto della stanza. Solo per gli screenshot.
+	if args.has("grande"):
+		var wh := String(args.grande).split("x")
+		var want := [int(wh[0]), int(wh[1])]
+		for i in 80:
+			var m := MapGen.autoplay(MapGen.generate("%s%d" % [w.seed_text, i]))
+			var found := {}
+			for x in m.nodes:
+				if x.size == want and x.kind == "combat":
+					w.map = m
+					w.enter_node(x, x.doors[0])
+					# Le porte vere della stanza sono in w.doors (quelle della mappa includono i lati chiusi).
+					if not args.has("porta") or w.doors.any(func(d): return d.side == args.porta):
+						found = x
+						break
+			if not found.is_empty():
+				w.debug_clear_room()
+				w.enemies.clear()
+				w.spawns.clear()
+				w.cleared = true
+				break
+	# `serratura` (o `serratura=n|s|e|w`): una stanza pulita con una porta davvero a chiave su quel lato; `chiavi=1`
+	# mette chiavi in tasca e `apri=<fotogramma>` spinge l'eroe contro quella porta (vedi _process).
+	if args.has("chiavi"):
+		w.keys = int(args.chiavi)
+	if args.has("serratura"):
+		_debug_lock_room(w)
+	# `serrate`: tutte le porte della stanza a chiave (solo la vista, per gli screenshot).
+	if args.has("serrate"):
+		for d in w.doors:
+			d.locked = true
+	if args.has("at"):
+		var xy := String(args.at).split(",")
+		w.player.x = float(xy[0])
+		w.player.y = float(xy[1])
+	# `notes=100`: Note in tasca (per pagare le scelte degli eventi negli screenshot).
+	if args.has("notes"):
+		w.notes = int(args.notes)
+
+
+## Cerca una mappa con una porta a chiave sul lato chiesto e ci porta l'eroe, a stanza pulita (screenshot).
+func _debug_lock_room(w: World) -> void:
+	for i in 120:
+		w.map = MapGen.generate("%s%d" % [w.seed_text, i], w.biome)
+		for k in 6:
+			var f := MapGen.frontier(w.map)
+			if f.is_empty():
+				break
+			for g in f:
+				var n: Dictionary = w.map.nodes[g[0]]
+				var d: Dictionary = n.doors[g[1]]
+				var o := MapGen.door_options(w.map, n, g[1])
+				if not o.is_empty() and o[0].get("locked", false) and (d.side == args.serratura or not args.serratura in ["n", "s", "e", "w"]):
+					w.enter_node(n, n.doors[0])
+					w.debug_clear_room()
+					w.enemies.clear()
+					w.spawns.clear()
+					w.cleared = true
+					return
+			MapGen.open_door(w.map, f[0][0], f[0][1])
 
 
 ## Profilo dimostrativo per gli screenshot: qualche run, una vittoria, metà delle cose viste.
@@ -1698,8 +2072,6 @@ func _demo_profile() -> Dictionary:
 			p.seen.enemies.append(GameData.ENEMY_LIST[i].id)
 	for r in GameData.ALL_RELICS.slice(0, 60):
 		p.seen.relics.append(r.id)
-	for b in GameData.BOONS.slice(0, 20):
-		p.seen.boons.append(b.id)
 	for b in GameData.BIOMES.slice(0, 3):
 		p.seen.biomes.append(b.id)
 	var bosses: Array = GameData.BOSSES.keys().slice(0, 3)

@@ -1,0 +1,11 @@
+{
+  "_doc": "Stanze rifatte in Godot (docs/plan/navata-art.md §11): si aggiungono ai template di rooms.json, esportato da TS. props: [\"pew\", x, y, lunghezza] panca orizzontale di 10 px; [\"tomb\", x, y] sarcofago 34x14. La stanza di partenza resta quella di TS.",
+  "ROOMS": {
+    "navata": { "props": [["pew", 195, 118, 40], ["pew", 285, 118, 40], ["pew", 195, 158, 40], ["pew", 285, 158, 40]] },
+    "corrente": { "props": [["pew", 160, 84, 48], ["pew", 320, 84, 48], ["pew", 160, 192, 48], ["pew", 320, 192, 48]] },
+    "canale": { "props": [["pew", 175, 60, 40], ["pew", 305, 60, 40], ["pew", 175, 215, 40], ["pew", 305, 215, 40]] },
+    "cripta": { "props": [["tomb", 80, 140], ["tomb", 250, 195]] },
+    "allagata": { "props": [["pew", 300, 80, 40], ["pew", 180, 185, 40]] },
+    "altare": { "props": [["pew", 175, 232, 40], ["pew", 305, 232, 40]] }
+  }
+}

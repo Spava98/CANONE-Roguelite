@@ -1,0 +1,1 @@
+{"anims": {"after_pezzi": {"ms": 400, "n": 2, "row": 4}, "after_ripara": {"ms": 110, "n": 8, "row": 2}, "idle": {"ms": 110, "n": 10, "row": 0}, "react_pezzi": {"ms": 100, "n": 8, "row": 3}, "react_ripara": {"ms": 90, "n": 12, "row": 1}}, "foot": 60, "h": 64, "w": 64}

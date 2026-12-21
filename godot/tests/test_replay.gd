@@ -26,7 +26,7 @@ static func scripted_input(w: World, t: int) -> InputFrame:
 	inp.special_pressed = t % 200 == 0
 	inp.partitura_pressed = t % 600 == 0
 	inp.aim_dist = 60
-	inp.choose = 0 if w.phase == "choice" or w.phase == "event" else -1
+	inp.choose = 0 if w.phase == "event" else -1
 	return inp
 
 
@@ -38,19 +38,27 @@ func test_replays_match_ts() -> void:
 		var w := World.new(row.seed, {"weapon": row.weapon})
 		var hashes := []
 		var t := 0
+		var gd_tick := -1
 		while t < 3600 and not w.over:
 			w.step(scripted_input(w, t))
 			w.events.clear()
+			# Dalla prima ricompensa (doni diventati oggetti, docs/plan/doni-in-oggetti.md) la run è solo Godot.
+			if gd_tick < 0 and (w.gd_room or w.offer_log.size() > 0):
+				gd_tick = t
 			if t % 60 == 59:
 				hashes.append(w.state_hash())
 			t += 1
 		var first_bad := -1
-		for i in mini(hashes.size(), row.hashes.size()):
+		# Le stanze con oggetti di scena di Godot (rooms_gd.json) TS non le ha: si confronta fino all'ingresso.
+		var n := mini(hashes.size(), row.hashes.size()) if gd_tick < 0 else mini(mini(hashes.size(), row.hashes.size()), gd_tick / 60)
+		for i in n:
 			if not _close(hashes[i], row.hashes[i]):
 				first_bad = i
 				break
 		if first_bad >= 0:
 			check(false, "%s/%s diverge al tick %d\n          gd: %s\n          ts: %s" % [row.seed, row.weapon, (first_bad + 1) * 60, hashes[first_bad].left(400), row.hashes[first_bad].left(400)])
+			continue
+		if gd_tick >= 0:
 			continue
 		check_eq(hashes.size(), row.hashes.size(), "%s/%s durata" % [row.seed, row.weapon])
 		check_eq(Array(w.offer_log), row.offers, "%s/%s offerte" % [row.seed, row.weapon])

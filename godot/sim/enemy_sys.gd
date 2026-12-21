@@ -164,10 +164,10 @@ static func update_all(w: World) -> void:
 							var fx = e.x + (e.ax * sp) / 60
 							var fy = e.y + (e.ay * sp) / 60
 							var r: float = def.radius
-							if fx < SimConst.ARENA_X0 + r or fx > SimConst.ARENA_X1 - r:
+							if fx < w.ax0 + r or fx > w.ax1 - r:
 								e.ax = -e.ax
 								e.bounces -= 1
-							elif fy < SimConst.ARENA_Y0 + r or fy > SimConst.ARENA_Y1 - r:
+							elif fy < w.ay0 + r or fy > w.ay1 - r:
 								e.ay = -e.ay
 								e.bounces -= 1
 						mvx = e.ax * sp
@@ -325,7 +325,7 @@ static func update_all(w: World) -> void:
 							e.target_id = 0
 					if not chasing:
 						# Messo all'angolo smette di fuggire: lo si può sempre raggiungere.
-						var cornered := minf(minf(e.x - SimConst.ARENA_X0, SimConst.ARENA_X1 - e.x), minf(e.y - SimConst.ARENA_Y0, SimConst.ARENA_Y1 - e.y)) < 26
+						var cornered := minf(minf(e.x - w.ax0, w.ax1 - e.x), minf(e.y - w.ay0, w.ay1 - e.y)) < 26
 						if tired:
 							mvx = nx * def.speed * 0.5
 							mvy = ny * def.speed * 0.5
@@ -392,8 +392,8 @@ static func update_all(w: World) -> void:
 						if e.t >= def.windup:
 							_set_state(e, "act")
 							e.under = false
-							e.x = MathX.clampf64(e.ax, SimConst.ARENA_X0 + def.radius, SimConst.ARENA_X1 - def.radius)
-							e.y = MathX.clampf64(e.ay, SimConst.ARENA_Y0 + def.radius, SimConst.ARENA_Y1 - def.radius)
+							e.x = MathX.clampf64(e.ax, w.ax0 + def.radius, w.ax1 - def.radius)
+							e.y = MathX.clampf64(e.ay, w.ay0 + def.radius, w.ay1 - def.radius)
 							e.px = e.x
 							e.py = e.y
 							w.emit({"type": "emerge", "x": e.x, "y": e.y})

@@ -1,0 +1,1 @@
+{"anims": {"after_bevi": {"ms": 200, "n": 4, "row": 2}, "after_riempi": {"ms": 200, "n": 4, "row": 4}, "idle": {"ms": 150, "n": 8, "row": 0}, "react_bevi": {"ms": 100, "n": 10, "row": 1}, "react_riempi": {"ms": 100, "n": 10, "row": 3}}, "foot": 60, "h": 64, "w": 64}

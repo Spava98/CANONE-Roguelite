@@ -1,0 +1,1 @@
+{"anims": {"after_ascolta": {"ms": 160, "n": 8, "row": 2}, "after_ruba": {"ms": 300, "n": 4, "row": 4}, "after_suona": {"ms": 150, "n": 8, "row": 6}, "idle": {"ms": 140, "n": 8, "row": 0}, "react_ascolta": {"ms": 110, "n": 10, "row": 1}, "react_ruba": {"ms": 100, "n": 10, "row": 3}, "react_suona": {"ms": 80, "n": 12, "row": 5}}, "foot": 60, "h": 64, "w": 64}

@@ -52,8 +52,8 @@ func start(w: World, a: Actor, s: Dictionary) -> void:
 		if a.src >= 0:
 			return
 		var bell := {"x": a.x + s.dx * s.value, "y": a.y + s.dy * s.value, "ring": 0}
-		bell.x = MathX.clampf64(bell.x, SimConst.ARENA_X0 + 8, SimConst.ARENA_X1 - 8)
-		bell.y = MathX.clampf64(bell.y, SimConst.ARENA_Y0 + 8, SimConst.ARENA_Y1 - 8)
+		bell.x = MathX.clampf64(bell.x, w.ax0 + 8, w.ax1 - 8)
+		bell.y = MathX.clampf64(bell.y, w.ay0 + 8, w.ay1 - 8)
 		Combat.collide_arena(w, bell, 5)
 		w.bells.append(bell)
 		var mx := int(maxf(1, d.maxBells + w.stats.bellMax))

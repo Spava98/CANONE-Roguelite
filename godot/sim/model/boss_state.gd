@@ -28,6 +28,28 @@ var orbit: Array = []
 ## Varco del muro (y) e lato da cui parte.
 var gap_y := 0.0
 var side := 1
+## Boss rifatti in Godot (def.gd): posizione nel ciclo della fase, attacco legato in arrivo (combo),
+## tick di sfinimento dopo un attacco pesante, forma da disegnare e stanza al buio.
+var slot := 0
+var chain := ""
+var spent := 0
+var form := 1
+var dark := false
+## Acquasantiera: pozze benedette visibili (fase 2), riflessi nella stanza (fase 3) e gocce della Scia in attesa
+## di schizzare ({x, y, t, ax, ay, speed, damage, look}).
+var pools_on := false
+var shine := false
+var trail: Array = []
+## Corale: stalli del coro in scena (fase 2) e rigo inciso sul pavimento (fase 3).
+var stalls_on := false
+var staff_on := false
+## Sagrestano: chiavi lasciate dal mazzo, in attesa di partire ({pr, at, speed}).
+var keys: Array = []
+## Cantoria: il lamento del soprano caduto (fase 2).
+var lament_on := false
+var lament_x := 0.0
+var lament_y := 0.0
+var lament_t0 := 0
 
 
 func _init(boss_id := "organaro") -> void:

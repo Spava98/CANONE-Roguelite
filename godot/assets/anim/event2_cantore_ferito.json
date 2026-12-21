@@ -1,0 +1,1 @@
+{"anims": {"after_aiuta": {"ms": 160, "n": 8, "row": 2}, "after_finisci": {"ms": 400, "n": 2, "row": 4}, "after_lascia": {"ms": 300, "n": 4, "row": 6}, "idle": {"ms": 220, "n": 6, "row": 0}, "react_aiuta": {"ms": 110, "n": 10, "row": 1}, "react_finisci": {"ms": 120, "n": 10, "row": 3}, "react_lascia": {"ms": 140, "n": 6, "row": 5}}, "foot": 60, "h": 64, "w": 64}

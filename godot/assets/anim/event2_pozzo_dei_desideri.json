@@ -1,0 +1,1 @@
+{"anims": {"after_note": {"ms": 200, "n": 6, "row": 2}, "after_reliquia": {"ms": 200, "n": 6, "row": 4}, "idle": {"ms": 160, "n": 8, "row": 0}, "react_note": {"ms": 90, "n": 10, "row": 1}, "react_reliquia": {"ms": 90, "n": 12, "row": 3}}, "foot": 60, "h": 64, "w": 64}

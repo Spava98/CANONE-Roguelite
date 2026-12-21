@@ -95,6 +95,11 @@ func apply_keys(keys: Dictionary) -> void:
 			ev.button_index = button
 			InputMap.action_add_event(action, ev)
 
+	# Menu e pannelli: A conferma, B torna indietro. Le ui_accept/ui_cancel di Godot 4.6 hanno solo la tastiera
+	# (Invio/Spazio, Esc), mentre ui_up/down/left/right hanno già croce e levetta.
+	_add_pad_once(&"ui_accept", JOY_BUTTON_A)
+	_add_pad_once(&"ui_cancel", JOY_BUTTON_B)
+
 	# Grilletti: RT attacca, LT scatta.
 	_add_axis(&"attack", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_add_axis(&"dash", JOY_AXIS_TRIGGER_LEFT, 1.0)
@@ -107,6 +112,14 @@ func apply_keys(keys: Dictionary) -> void:
 	_add_axis(&"aim_right", JOY_AXIS_RIGHT_X, 1.0)
 	_add_axis(&"aim_up", JOY_AXIS_RIGHT_Y, -1.0)
 	_add_axis(&"aim_down", JOY_AXIS_RIGHT_Y, 1.0)
+
+
+## apply_keys gira a ogni cambio dei Comandi e le azioni ui_* non si ricostruiscono: niente doppioni.
+func _add_pad_once(action: StringName, button: JoyButton) -> void:
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = button
+	if not InputMap.action_has_event(action, ev):
+		InputMap.action_add_event(action, ev)
 
 
 func _add_mouse(action: StringName, button: MouseButton) -> void:

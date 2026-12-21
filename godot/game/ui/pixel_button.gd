@@ -21,6 +21,10 @@ var adjustable := false
 var meter := -1.0
 var icon: Texture2D = null
 var card := false
+## Carta senza nome sotto (inventario): l'icona sta al centro.
+var bare := false
+## Colore dell'aura attorno all'icona (rarità dell'oggetto); null: nessuna.
+var aura: Variant = null
 var align := 0
 
 
@@ -46,6 +50,9 @@ func _draw() -> void:
 	var col := PixelArt.col(color)
 	if disabled or locked:
 		col = Color(col.r * 0.5 + 0.2, col.g * 0.5 + 0.2, col.b * 0.5 + 0.25, 0.7)
+	if bare:
+		_draw_bare(focus)
+		return
 	if card:
 		draw_rect(r, Color(0.04, 0.05, 0.1, 0.92))
 		var border := PixelArt.col(color) if (focus or selected) else Color(0.25, 0.28, 0.4)
@@ -57,7 +64,10 @@ func _draw() -> void:
 		if icon != null:
 			var s := icon.get_size()
 			var k := maxi(1, mini(2, int(minf((size.x - 6) / s.x, (size.y - 16) / s.y))))
-			var pos := Vector2(roundi((size.x - s.x * k) / 2), roundi((size.y - 12 - s.y * k) / 2) + 1)
+			var name_h := 12 if label != "" else 0
+			var pos := Vector2(roundi((size.x - s.x * k) / 2), roundi((size.y - name_h - s.y * k) / 2) + (1 if name_h > 0 else 0))
+			if aura != null and not locked:
+				PixelArt.draw_aura(self, icon, pos, aura, Time.get_ticks_msec() * 0.06, k)
 			draw_texture_rect(icon, Rect2(pos, s * k), false, Color(0.25, 0.25, 0.3, 0.9) if locked else Color.WHITE)
 		if locked:
 			PixelArt.text_shadow(self, "?", size.x / 2, size.y / 2 - 8, "#5a6080", 1, 1)
@@ -65,9 +75,15 @@ func _draw() -> void:
 		PixelArt.big_text(self, name, size.x / 2, size.y - 11, col, 1, 1)
 		return
 	if focus:
-		draw_rect(r, Color(1, 0.81, 0.36, 0.16) if not primary else Color(1, 0.81, 0.36, 0.26))
+		var glow := Color(1, 0.76, 0.36, 0.3 if primary else 0.22)
+		if align == 0:
+			# Luce che sfuma verso destra, come quella della vetrata.
+			var end := Color(glow, 0.0)
+			draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([glow, end, end, glow]))
+		else:
+			draw_rect(r, glow)
 		draw_rect(Rect2(0, 0, 2, size.y), PixelArt.col("#ffcf5c"))
-	elif primary:
+	elif primary and align != 0:
 		draw_rect(r, Color(1, 1, 1, 0.05))
 	if selected:
 		# Scelta corrente di una riga del Leggio: cornice del suo colore.
@@ -82,6 +98,25 @@ func _draw() -> void:
 		var my := size.y - 4
 		draw_rect(Rect2(mx, my, mw, 2), Color(0.1, 0.14, 0.25))
 		draw_rect(Rect2(mx, my, roundf(mw * clampf(meter, 0, 1)), 2), PixelArt.col("#9be7ff"))
+
+
+## Oggetto dell'inventario: l'icona con la sua aura, senza riquadro; col focus, quattro angoli bianchi.
+func _draw_bare(focus: bool) -> void:
+	var pos := ((size - icon.get_size()) / 2).round()
+	if aura != null and not locked:
+		PixelArt.draw_aura(self, icon, pos, aura, Time.get_ticks_msec() * 0.06)
+	draw_texture(icon, pos, Color(0.45, 0.45, 0.55, 0.8) if locked else Color.WHITE)
+	if focus:
+		for cx in [0.0, size.x - 1]:
+			for cy in [0.0, size.y - 1]:
+				draw_rect(Rect2(cx if cx == 0 else cx - 4, cy, 5, 1), Color.WHITE)
+				draw_rect(Rect2(cx, cy if cy == 0 else cy - 4, 1, 5), Color.WHITE)
+
+
+## L'aura respira: finché c'è, la voce si ridisegna.
+func _process(_d: float) -> void:
+	if aura != null and is_visible_in_tree():
+		queue_redraw()
 
 
 ## Taglia un testo con i puntini perché stia in `w` pixel.

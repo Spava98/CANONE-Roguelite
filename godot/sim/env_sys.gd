@@ -36,16 +36,22 @@ static func current_at(w: World, x: float, y: float) -> Variant:
 
 ## Attacco ad area telegrafato: avviso per `warn` tick, poi ferisce per `act` tick.
 static func add_hazard(w: World, kind: String, x: float, y: float, r: float, warn: int, act: int, damage: float) -> void:
-	var hx := MathX.clampf64(x, SimConst.ARENA_X0 + 6, SimConst.ARENA_X1 - 6)
-	var hy := MathX.clampf64(y, SimConst.ARENA_Y0 + 6, SimConst.ARENA_Y1 - 6)
+	var hx := MathX.clampf64(x, w.ax0 + 6, w.ax1 - 6)
+	var hy := MathX.clampf64(y, w.ay0 + 6, w.ay1 - 6)
 	w.hazards.append({"kind": kind, "x": hx, "y": hy, "r": r, "warn": warn, "act": act, "t": 0, "damage": damage, "hit": false})
 	w.emit({"type": "hazardWarn", "x": hx, "y": hy, "kind": kind})
+
+
+## Zona rettangolare (tasti della Tastiera): centro, semiassi `hw` e `hh`.
+static func add_hazard_rect(w: World, kind: String, x: float, y: float, hw: float, hh: float, warn: int, act: int, damage: float) -> void:
+	w.hazards.append({"kind": kind, "x": x, "y": y, "r": hw, "hw": hw, "hh": hh, "warn": warn, "act": act, "t": 0, "damage": damage, "hit": false})
+	w.emit({"type": "hazardWarn", "x": x, "y": y, "kind": kind})
 
 
 ## Onda che attraversa la stanza da un lato all'altro dopo 50 tick di avviso.
 static func spawn_wave(w: World, dir: int, damage := 8.0) -> void:
 	w.waves.append({
-		"dir": dir, "pos": SimConst.ARENA_X0 - 4 if dir > 0 else SimConst.ARENA_X1 + 4, "t": 0, "warn": 50, "speed": 150.0, "width": 14.0,
+		"dir": dir, "pos": w.ax0 - 4 if dir > 0 else w.ax1 + 4, "t": 0, "warn": 50, "speed": 150.0, "width": 14.0,
 		"damage": damage, "hitPlayer": false, "hitIds": {},
 	})
 	w.emit({"type": "waveWarn", "dir": dir})
@@ -88,7 +94,7 @@ static func update_waves(w: World) -> void:
 			Combat.hit_enemy(w, e, {"amount": 18.0 if harsh else 6.0, "src": -1, "dx": float(wv.dir), "dy": 0.0, "knock": 0.0, "hitstop": 0, "heavy": false, "combo": 0, "kind": "wave", "depth": 1})
 			if not e.dead:
 				StatusSys.apply(w, e, "wet", 1, -1, 1)
-		if wv.pos > SimConst.ARENA_X0 - 10 and wv.pos < SimConst.ARENA_X1 + 10:
+		if wv.pos > w.ax0 - 10 and wv.pos < w.ax1 + 10:
 			kept.append(wv)
 	# Onde create durante il ciclo (es. da un colpo che uccide il boss): si tengono per il tick dopo.
 	kept.append_array(src_list.slice(n0))
@@ -110,8 +116,14 @@ static func update_hazards(w: World) -> void:
 			var dx: float = p.x - h.x
 			var dy: float = p.y - h.y
 			var d := MathX.hypot(dx, dy)
-			if d < h.r + SimConst.PLAYER_R * 0.5 and Combat.hurt_player(w, h.damage, dx / d if d > 0.5 else 0.0, dy / d if d > 0.5 else 1.0) != 0:
+			if h.has("hh"):
+				if absf(dx) < h.hw + SimConst.PLAYER_R * 0.5 and absf(dy) < h.hh + SimConst.PLAYER_R * 0.5 and Combat.hurt_player(w, h.damage, signf(dx), 0.0) != 0:
+					h.hit = true
+			elif d < h.r + SimConst.PLAYER_R * 0.5 and Combat.hurt_player(w, h.damage, dx / d if d > 0.5 else 0.0, dy / d if d > 0.5 else 1.0) != 0:
 				h.hit = true
+		if h.has("rearm") and h.hit and h.t > h.warn and (h.t - h.warn) % int(h.rearm) == 0:
+			# Zone che restano (Serrata): feriscono di nuovo ogni `rearm` tick.
+			h.hit = false
 		if h.t < h.warn + h.act:
 			kept.append(h)
 	kept.append_array(src_list.slice(n0))
@@ -269,8 +281,8 @@ static func update_chimes(w: World) -> void:
 static func schedule_pits(w: World, n: int, start: int, every: int) -> void:
 	for i in n:
 		for tries in 30:
-			var x: float = w.rng.combat.range_f(SimConst.ARENA_X0 + 40, SimConst.ARENA_X1 - 40)
-			var y: float = w.rng.combat.range_f(SimConst.ARENA_Y0 + 40, SimConst.ARENA_Y1 - 50)
+			var x: float = w.rng.combat.range_f(w.ax0 + 40, w.ax1 - 40)
+			var y: float = w.rng.combat.range_f(w.ay0 + 40, w.ay1 - 50)
 			var r: float = w.rng.combat.range_f(16, 24)
 			if MathX.hypot(x - w.reward_pos.x, y - w.reward_pos.y) < r + 24:
 				continue

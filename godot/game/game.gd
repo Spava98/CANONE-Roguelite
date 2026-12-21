@@ -23,13 +23,19 @@ var fx := Fx.new()
 var view: WorldView
 var hud: Hud
 var sampler := InputSampler.new()
-var paused := false
+var paused := false:
+	set(v):
+		# Il tasto che chiude un menu (A del pad) non deve valere anche come mossa in gioco.
+		if paused and not v:
+			sampler.hold_until_release()
+		paused = v
 ## Velocità del gioco (Opzioni: accessibilità).
 var speed := 1.0
 ## Il bot gioca al posto tuo (verifiche e screenshot).
 var bot := false
 ## Con il bot, i pannelli di scelta restano aperti (screenshot).
 var keep_panels := false
+var pick_option := -1   # screenshot: con keep_panels, quale scelta dell'evento fa il bot (`pick=<n>`, -1 nessuna)
 var _acc := 0.0
 var _bot: Bot = null
 var _done := false
@@ -48,6 +54,8 @@ func _ready() -> void:
 
 func start(world: World) -> void:
 	w = world
+	view.reset_world()
+	sampler.hold_until_release()
 	view.w = w
 	hud.w = w
 	_bot = null
@@ -70,7 +78,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if w == null or paused:
 		return
 	if event.is_action_pressed(&"pause"):
-		if w.mode == "hub" or (w.phase != "dead" and w.phase != "victory" and w.phase != "choice" and w.phase != "event"):
+		if w.mode == "hub" or (w.phase != "dead" and w.phase != "victory" and w.phase != "event"):
 			get_viewport().set_input_as_handled()
 			pause_requested.emit()
 	if OS.is_debug_build() and event is InputEventKey and event.pressed and w.mode == "run":
@@ -88,7 +96,10 @@ func _process(delta: float) -> void:
 		_acc += minf(delta, 0.1) * (T.slowmo_scale if fx.slowmo > 0 else 1.0) * (speed if w.mode == "run" else 1.0)
 		var steps := 0
 		while _acc >= STEP and steps < MAX_STEPS_PER_FRAME and w != null and not paused:
-			var mouse := view.get_local_mouse_position()
+			var mouse := view.get_local_mouse_position() + view.cam
+			# Passaggio a un nuovo bioma: l'acqua che scende (main.ts).
+			if w.phase == "room" and w.biome_timer == 1 and fx.audio != null:
+				fx.audio.play("water", 0.8)
 			w.step(_bot_input() if bot else sampler.sample(w, mouse))
 			_handle_events()
 			_acc -= STEP
@@ -107,6 +118,7 @@ func _process(delta: float) -> void:
 				encore.emit()
 	view.alpha = 1.0 if paused else _acc / STEP
 	view.interact_key = hud.interact_key
+	hud.cam = view.cam
 	hud.pad = sampler.using_pad
 	hud.paused = false
 
@@ -142,5 +154,8 @@ func _bot_input() -> InputFrame:
 		_bot = Bot.new()
 	var inp := _bot.input(w)
 	if keep_panels:
-		inp.choose = -1
+		inp.choose = pick_option if w.phase == "event" else -1
+		# Dopo la scelta resta nella stanza a guardare la reazione della scena (se non c'è da combattere).
+		if pick_option >= 0 and w.phase == "room" and w.altar != null and w.altar.used and w.cleared:
+			return InputFrame.new()
 	return inp

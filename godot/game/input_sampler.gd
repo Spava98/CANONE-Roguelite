@@ -7,6 +7,25 @@ var using_pad := false
 var last_aim := Vector2(0, -1)
 ## Scelta da passare al prossimo tick (dono o opzione d'evento), -1 = nessuna.
 var choose := -1
+## Azioni già premute quando il gioco parte o riprende: non contano finché non vengono rilasciate.
+var _held := {}
+
+
+## Da chiamare quando si passa da un menu al gioco: la conferma col pad (A) altrimenti farebbe anche uno scatto.
+func hold_until_release() -> void:
+	for a: StringName in [&"attack", &"dash", &"interact", &"special", &"partitura"]:
+		if Input.is_action_pressed(a):
+			_held[a] = true
+
+
+func _blocked(a: StringName) -> bool:
+	if _held.has(a) and not Input.is_action_pressed(a):
+		_held.erase(a)
+	return _held.has(a)
+
+
+func _just(a: StringName) -> bool:
+	return not _blocked(a) and Input.is_action_just_pressed(a)
 
 
 ## `mouse` è la posizione del puntatore in unità di simulazione.
@@ -48,12 +67,12 @@ func sample(w: World, mouse: Vector2) -> InputFrame:
 	inp.aim_x = aim.x
 	inp.aim_y = aim.y
 	inp.aim_dist = aim_dist
-	inp.attack_pressed = Input.is_action_just_pressed(&"attack")
-	inp.attack_held = Input.is_action_pressed(&"attack")
-	inp.dash_pressed = Input.is_action_just_pressed(&"dash")
-	inp.interact_pressed = Input.is_action_just_pressed(&"interact")
-	inp.special_pressed = Input.is_action_just_pressed(&"special")
-	inp.partitura_pressed = Input.is_action_just_pressed(&"partitura")
+	inp.attack_pressed = _just(&"attack")
+	inp.attack_held = not _blocked(&"attack") and Input.is_action_pressed(&"attack")
+	inp.dash_pressed = _just(&"dash")
+	inp.interact_pressed = _just(&"interact")
+	inp.special_pressed = _just(&"special")
+	inp.partitura_pressed = _just(&"partitura")
 	inp.choose = choose
 	choose = -1
 	return inp

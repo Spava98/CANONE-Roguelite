@@ -1,11 +1,11 @@
 class_name MetaConfig
 ## Cosa comporta un insieme di sblocchi per una run (src/meta/unlocks.ts: allUnlocked e metaConfig).
-## {lockedRelics: set, lockedPartiture: set, duets: bool, mods: Array, startNotes: int}.
+## {lockedRelics: set, lockedPartiture: set, mods: Array, startNotes: int}.
 
 
 ## Configurazione senza limiti: test, simulazioni e debug giocano con tutto sbloccato.
 static func all_unlocked() -> Dictionary:
-	return {"lockedRelics": {}, "lockedPartiture": {}, "duets": true, "mods": [], "startNotes": 0}
+	return {"lockedRelics": {}, "lockedPartiture": {}, "mods": [], "startNotes": 0}
 
 
 static func from_unlocks(unlocks: Array) -> Dictionary:
@@ -17,9 +17,9 @@ static func from_unlocks(unlocks: Array) -> Dictionary:
 	for pack in U.RELIC_PACKS:
 		if has.has(pack):
 			continue
-		var span: Array = U.RELIC_PACKS[pack]
-		for r in GameData.RELICS.slice(int(span[0]), int(span[1])):
-			locked_relics[r.id] = true
+		# Un pacchetto è l'elenco delle sue reliquie (boons_duetti: i Duetti a due Timbri).
+		for id in U.RELIC_PACKS[pack]:
+			locked_relics[id] = true
 	var mods := []
 	for id in has:
 		var u = GameData.UNLOCK_BY_ID.get(id)
@@ -30,6 +30,6 @@ static func from_unlocks(unlocks: Array) -> Dictionary:
 		for id in U.LOCKED_PARTITURE:
 			locked_partiture[id] = true
 	return {
-		"lockedRelics": locked_relics, "lockedPartiture": locked_partiture, "duets": has.has("boons_duetti"),
+		"lockedRelics": locked_relics, "lockedPartiture": locked_partiture,
 		"mods": mods, "startNotes": int(U.START_NOTES) if has.has("start_notes") else 0,
 	}

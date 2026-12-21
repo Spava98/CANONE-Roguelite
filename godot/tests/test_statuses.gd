@@ -131,30 +131,3 @@ func test_risonanza() -> void:
 	StatusSys.apply(w, group[0], "charge", 1, -1, 0)
 	for e in group:
 		check(e.hp < e.max_hp, "segnato colpito")
-
-
-func test_duetto_compare() -> void:
-	var w := _w()
-	w.boons = [{"id": "ottoni_brace", "rarity": "common", "level": 1}, {"id": "organo_tensione", "rarity": "common", "level": 1}]
-	Inventory.rebuild_sources(w)
-	var seen := false
-	for i in 40:
-		if seen:
-			break
-		w.open_choice("ottoni" if i % 2 else "organo")
-		seen = w.choice.options.any(func(o): return o.id == "duo_saetta" and o.rarity == "duo")
-		w.step(frame({"choose": 0}))
-		w.boons = w.boons.filter(func(b): return b.id == "ottoni_brace" or b.id == "organo_tensione")
-		Inventory.rebuild_sources(w)
-	check(seen, "il Duetto compare")
-
-
-func test_duetto_senza_secondo_timbro() -> void:
-	var w := _w()
-	w.boons = [{"id": "ottoni_brace", "rarity": "common", "level": 1}]
-	Inventory.rebuild_sources(w)
-	for i in 40:
-		w.open_choice("ottoni")
-		check(not w.choice.options.any(func(o): return o.rarity == "duo"), "nessun Duetto")
-		w.choice = null
-		w.phase = "room"

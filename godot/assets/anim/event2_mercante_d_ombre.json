@@ -1,0 +1,1 @@
+{"anims": {"after_scambia": {"ms": 300, "n": 2, "row": 2}, "after_vendi": {"ms": 300, "n": 2, "row": 4}, "idle": {"ms": 160, "n": 8, "row": 0}, "react_scambia": {"ms": 100, "n": 14, "row": 1}, "react_vendi": {"ms": 100, "n": 14, "row": 3}}, "foot": 60, "h": 64, "noshadow": true, "w": 64}
