@@ -46,6 +46,9 @@ var boss: Variant = null
 ## Note conficcate dall'Arco, da far detonare.
 var stuck := 0
 var last_reaction := -9999
+## Solo boss: tick che resta ancora fermo per lo stordimento, poi tick in cui un altro non lo ferma (StatusSys.BOSS_STUN_REST).
+var stun_hold := 0
+var stun_rest := 0
 ## Dati dell'élite (GameData.ELITE_BY_ID[...]) o null.
 var elite: Variant = null
 var elite_t := 0

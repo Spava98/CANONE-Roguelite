@@ -44,6 +44,8 @@ static func create(w: World, def: Dictionary, x: float, y: float, depth := 0, pa
 	e.parent_id = parent_id
 	e.summoned = parent_id != 0
 	e.last_reaction = NEVER
+	e.stun_hold = 0
+	e.stun_rest = 0
 	e.elite = elite
 	return e
 

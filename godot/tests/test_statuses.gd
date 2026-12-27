@@ -40,6 +40,30 @@ func test_stordimento() -> void:
 	check_eq(e.status.stun.stacks, 0, "stordimento finito")
 
 
+## Oggetti che stordiscono a ogni colpo: un boss si ferma una volta, poi ha quattro battute libere. Lo stato intanto resta.
+func test_stordimento_dei_boss() -> void:
+	var w := _w()
+	var e := EnemySys.create(w, GameData.BOSSES.organaro.enemy, 240, 92)
+	e.boss = BossState.new("organaro")
+	w.enemies.append(e)
+	w.boss = e
+	var line := ""
+	for i in 400:
+		StatusSys.apply(w, e, "stun", 1, -1, 0)
+		check(e.status.stun.stacks > 0, "lo stato resta")
+		line += "S" if StatusSys.is_stunned(e) else "."
+		StatusSys.tick_all(w)
+	var hold := line.find(".")
+	check(hold > 5 and hold < 30, "breve (%d tick)" % hold)
+	check_eq(line.find("S", hold) - hold, StatusSys.BOSS_STUN_REST, "quattro battute libere")
+	check_eq(line.substr(hold + StatusSys.BOSS_STUN_REST, hold + 1), "S".repeat(hold) + ".", "poi si può stordire di nuovo")
+	var foe := spawn(w, "sordina", 100, 100)
+	for i in 200:
+		StatusSys.apply(w, foe, "stun", 1, -1, 0)
+		check(StatusSys.is_stunned(foe), "i nemici normali come prima")
+		StatusSys.tick_all(w)
+
+
 func test_fragile() -> void:
 	var w := _w()
 	var e := dummy(w, 100, 100)

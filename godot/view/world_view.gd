@@ -1662,6 +1662,9 @@ func _draw_enemy_marks(c: CanvasItem, e: Enemy, x: float, y: float) -> void:
 					_rect(c, ix + i * 3, top - 6, 2, 2, _c(col))
 				ix += st.stacks * 3 + 2
 			"stun":
+				# Sui boss le stelline si vedono solo quando sono fermi davvero.
+				if not StatusSys.is_stunned(e):
+					continue
 				var a := w.tick * 0.2
 				for k in 3:
 					var ang := a + k * TAU / 3

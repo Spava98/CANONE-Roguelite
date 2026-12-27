@@ -3210,7 +3210,7 @@ I due banner ci sono già. Codex, consigli e battute si ricontrollano al passo d
 - **Le sagome del Sagrato** sono cinque: Maestro, Liutaio, Custode, Archivista, Campanara. Senza Eco, che non ha una figura sua.
 - ***Corona***: il centro esatto non conta come varco, altrimenti restare fermi bastava sempre.
 - ***Riga corta***: in verticale è lunga 92 px invece di 180, perché il pavimento è alto solo 162 e non ci si girava attorno.
-- **Non si stordisce**: con certe reliquie lo stordimento si rinnovava a ogni tick, e il boss moriva senza aver mai mosso la linea. Gli stati restano per le reliquie che li contano. **Gli altri boss hanno ancora lo stesso problema.**
+- **Non si stordisce**: con certe reliquie lo stordimento si rinnovava a ogni tick, e il boss moriva senza aver mai mosso la linea. Gli stati restano per le reliquie che li contano. Gli altri boss, dal 2026-12-27, si fermano una volta e poi hanno **quattro battute libere** (`StatusSys.BOSS_STUN_REST`, 120 tick): lo stato resta attivo, ma non li ferma. Col bot, tre Voci e gli oggetti a percussione, il tempo passato fermi scende dall'83% al 13%.
 - **Durante la fine le porte sono chiuse**, anche nel disegno: uscendo, la Prima Voce nasceva nella stanza sbagliata.
 - **Niente `silenzio_room.lua`**: la stanza è la pagina della Soglia, spoglia, disegnata da `silenzio_env.gd`.
 - **Golden**: cambiano solo le quattro partite che arrivano in fondo, e solo dall'ultima stanza. Mappe e build uguali. 19 test suoi.
