@@ -14,8 +14,11 @@ static var _grid: Array = []
 static func create(w: World, def: Dictionary, x: float, y: float, depth := 0, parent_id := 0, elite_id: Variant = null, hp_mul := 1.0) -> Enemy:
 	var elite = GameData.ELITE_BY_ID.get(elite_id) if elite_id != null else null
 	var elite_mul: float = GameData.ELITE_BASE_HP * elite.hpMul if elite != null else 1.0
-	var rule_hp: float = w.rules.bossHp if def.ai == "boss" else w.rules.enemyHp
-	var hp := maxf(1, MathX.jround(def.hp * (1 + GameData.DIFFICULTY.hpPerLayer * depth) * elite_mul * hp_mul * rule_hp))
+	# Vita tarata bioma per bioma su ~23 oggetti a run (docs/plan/bilanciamento-stanze.md).
+	var is_boss: bool = def.ai == "boss"
+	var by_biome: Array = GameData.DIFFICULTY.bossHpByBiome if is_boss else GameData.DIFFICULTY.enemyHpByBiome
+	var rule_hp: float = (w.rules.bossHp if is_boss else w.rules.enemyHp) * float(by_biome[clampi(w.biome_index, 0, by_biome.size() - 1)])
+	var hp := maxf(1, MathX.jround(def.hp * (1 + GameData.DIFFICULTY.hpPerLayer * depth) * elite_mul * hp_mul * rule_hp * HurtBox.hp_mult(w, def)))
 	def = _ruled_def(w, def)
 	if def.ai != "boss":
 		w.seen_enemies[def.id] = true
@@ -23,6 +26,7 @@ static func create(w: World, def: Dictionary, x: float, y: float, depth := 0, pa
 	e.id = w.next_id
 	w.next_id += 1
 	e.def = def
+	HurtBox.setup(e)
 	e.x = x
 	e.y = y
 	e.px = x
@@ -140,7 +144,11 @@ static func update_all(w: World) -> void:
 		if def.get("onBeat") and e.state == "idle" and e.cd <= 0 and (w.tick + int(def.windup)) % T.beat_ticks != 0:
 			e.cd = 0.5
 
-		if not stunned:
+		var order = Trombettiere.obey(w, e) if e.parent_id != 0 and not stunned and def.id == "tromba" else null
+		if order != null:
+			mvx = order[0]
+			mvy = order[1]
+		elif not stunned:
 			match def.ai:
 				"rusher":
 					if e.state == "idle":
@@ -428,7 +436,12 @@ static func update_all(w: World) -> void:
 		e.y += (mvy + e.vy) / 60
 		e.vx *= 0.86
 		e.vy *= 0.86
-		Combat.collide_arena(w, e, def.radius)
+		if e.boss != null and (e.boss.def().get("flies", false) or e.boss.def().has("heldNote")):
+			# Chi vola passa sopra panche e candelabri: lo ferma solo il muro.
+			e.x = MathX.clampf64(e.x, w.ax0 + def.radius, w.ax1 - def.radius)
+			e.y = MathX.clampf64(e.y, w.ay0 + def.radius, w.ay1 - def.radius)
+		elif def.ai != "book":  # Il libro della Confisca sta sopra il banco.
+			Combat.collide_arena(w, e, def.radius)
 	_separate(w)
 
 

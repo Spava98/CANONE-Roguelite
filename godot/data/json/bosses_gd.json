@@ -104,13 +104,20 @@
               "tetragramma2"
             ],
             "amen2"
+          ],
+          "speedMul": 0.8,
+          "roam": [
+            240,
+            108,
+            120,
+            26
           ]
         },
         {
           "at": 0.3,
           "form": 3,
           "move": "float",
-          "speedMul": 1.6,
+          "speedMul": 1.05,
           "idle": 36,
           "transition": 120,
           "enter": [
@@ -130,6 +137,12 @@
               "tetragramma3"
             ],
             "amen3"
+          ],
+          "roam": [
+            240,
+            116,
+            150,
+            36
           ]
         }
       ],
@@ -288,7 +301,9 @@
           "look": "pagina",
           "bulletR": 4
         }
-      }
+      },
+      "room": "boss_corale",
+      "flies": true
     },
     "acquasantiera": {
       "id": "acquasantiera",
@@ -329,20 +344,20 @@
       ],
       "pools": [
         [
-          118,
+          120,
           116
         ],
         [
-          362,
+          360,
           116
         ],
         [
-          340,
-          214
+          360,
+          212
         ],
         [
-          140,
-          214
+          120,
+          212
         ]
       ],
       "phases": [
@@ -403,7 +418,7 @@
           "at": 0.3,
           "form": 3,
           "move": "float",
-          "speedMul": 2,
+          "speedMul": 1.1,
           "idle": 36,
           "transition": 120,
           "enter": [
@@ -423,6 +438,12 @@
             ],
             "gorgo",
             "battesimo3"
+          ],
+          "roam": [
+            240,
+            122,
+            150,
+            40
           ]
         }
       ],
@@ -591,7 +612,8 @@
           "bulletDamage": 10,
           "look": "benedetta"
         }
-      }
+      },
+      "room": "boss_acquasantiera"
     },
     "organaro": {
       "id": "organaro",
@@ -634,7 +656,7 @@
         {
           "at": 1,
           "form": 1,
-          "move": "console",
+          "move": "rail",
           "idle": 70,
           "attacks": [
             "principale",
@@ -651,7 +673,8 @@
               "accordo"
             ],
             "pedale"
-          ]
+          ],
+          "speedMul": 1.0
         },
         {
           "at": 0.65,
@@ -681,13 +704,20 @@
               "tastiera"
             ],
             "fuga"
+          ],
+          "speedMul": 1.1,
+          "roam": [
+            240,
+            112,
+            130,
+            28
           ]
         },
         {
           "at": 0.3,
           "form": 3,
           "move": "float",
-          "speedMul": 1.5,
+          "speedMul": 1.4,
           "idle": 36,
           "transition": 120,
           "enter": [
@@ -710,6 +740,12 @@
               "tastiera3"
             ],
             "ripieno"
+          ],
+          "roam": [
+            240,
+            116,
+            150,
+            36
           ]
         }
       ],
@@ -876,7 +912,13 @@
           "damage": 11,
           "look": "croma"
         }
-      }
+      },
+      "room": "boss_organaro",
+      "rail": [
+        206,
+        274,
+        86
+      ]
     },
     "sagrestano": {
       "id": "sagrestano",
@@ -1029,7 +1071,8 @@
           "damage": 16,
           "combo": 1
         }
-      }
+      },
+      "room": "boss_sagrestano"
     },
     "cantoria": {
       "id": "cantoria",
@@ -1091,7 +1134,7 @@
         {
           "at": 1,
           "form": 1,
-          "move": "console",
+          "move": "float",
           "idle": 56,
           "attacks": [
             "acuto",
@@ -1111,6 +1154,13 @@
               "pioggia"
             ],
             "canone"
+          ],
+          "speedMul": 1.15,
+          "roam": [
+            240,
+            106,
+            150,
+            36
           ]
         },
         {
@@ -1134,6 +1184,13 @@
               "pioggia2"
             ],
             "duetto"
+          ],
+          "speedMul": 1.5,
+          "roam": [
+            240,
+            116,
+            165,
+            46
           ]
         }
       ],
@@ -1263,27 +1320,1579 @@
           ],
           "spent": 45
         }
+      },
+      "room": "boss_cantoria",
+      "flies": true
+    },
+    "ottonaio": {
+      "id": "ottonaio",
+      "gd": true,
+      "nameKey": "boss.ottonaio",
+      "hudKey": "hud.boss.ottonaio",
+      "biome": "canneto",
+      "enemy": {
+        "id": "ottonaio",
+        "nameKey": "boss.ottonaio",
+        "ai": "boss",
+        "sprite": "ottonaio",
+        "color": "#e8b860",
+        "hp": 34000,
+        "radius": 14,
+        "speed": 26,
+        "damage": 0,
+        "poise": true,
+        "knockResist": 1,
+        "cost": 0,
+        "minDepth": 99,
+        "notes": 0,
+        "windup": 36,
+        "act": 1,
+        "recover": 30,
+        "cooldown": 60,
+        "range": 0
+      },
+      "room": "boss_ottonaio",
+      "move": "bench",
+      "transition": 150,
+      "bench": {
+        "y": 92,
+        "anvil": 196,
+        "crucible": 284
+      },
+      "anvil": [
+        172,
+        88
+      ],
+      "crucible": [
+        308,
+        88
+      ],
+      "mould": [
+        240,
+        56
+      ],
+      "sow": {
+        "max": [
+          4,
+          6,
+          6
+        ],
+        "canon": 2,
+        "radius": 14,
+        "damage": 16,
+        "tuned": 0.01,
+        "gap": 36,
+        "wall": 14,
+        "uproot": 24,
+        "keepOut": [
+          [
+            182,
+            22,
+            298,
+            78
+          ],
+          [
+            170,
+            68,
+            310,
+            118
+          ],
+          [
+            122,
+            22,
+            158,
+            254
+          ],
+          [
+            322,
+            22,
+            358,
+            254
+          ]
+        ],
+        "keepOff": [
+          [
+            172,
+            88,
+            30
+          ],
+          [
+            308,
+            88,
+            31
+          ],
+          [
+            240,
+            236,
+            30
+          ]
+        ],
+        "fixed": [
+          [
+            76,
+            84
+          ],
+          [
+            404,
+            84
+          ],
+          [
+            76,
+            196
+          ],
+          [
+            404,
+            196
+          ],
+          [
+            196,
+            190
+          ],
+          [
+            284,
+            190
+          ],
+          [
+            240,
+            160
+          ],
+          [
+            90,
+            140
+          ],
+          [
+            390,
+            140
+          ]
+        ]
+      },
+      "channels": {
+        "rects": [
+          [
+            140,
+            40,
+            118
+          ],
+          [
+            340,
+            40,
+            118
+          ],
+          [
+            140,
+            158,
+            236
+          ],
+          [
+            340,
+            158,
+            236
+          ]
+        ],
+        "half": 6,
+        "period": 10,
+        "warn": 2,
+        "full": 4,
+        "damage": 14
+      },
+      "phases": [
+        {
+          "at": 1,
+          "form": 1,
+          "move": "bench",
+          "speedMul": 1.7,
+          "idle": 64,
+          "attacks": [
+            "semina",
+            "martellata",
+            "colata",
+            "pesante"
+          ],
+          "cycle": [
+            "semina",
+            "martellata",
+            "semina",
+            "colata",
+            "pesante"
+          ]
+        },
+        {
+          "at": 0.65,
+          "form": 2,
+          "move": "chase",
+          "idle": 48,
+          "transition": 150,
+          "enter": [
+            "channels"
+          ],
+          "bannerKey": "banner.ottonaio2",
+          "attacks": [
+            "semina2",
+            "ingranaggi",
+            "martellata2",
+            "colata2",
+            "tempra"
+          ],
+          "cycle": [
+            "semina2",
+            [
+              "ingranaggi",
+              "martellata2"
+            ],
+            "colata2",
+            "tempra"
+          ]
+        },
+        {
+          "at": 0.3,
+          "form": 3,
+          "move": "chase",
+          "speedMul": 1.35,
+          "idle": 36,
+          "transition": 120,
+          "enter": [
+            "mould"
+          ],
+          "bannerKey": "banner.ottonaio3",
+          "attacks": [
+            "viva",
+            "maglio",
+            "ingranaggi",
+            "fusione"
+          ],
+          "cycle": [
+            "viva",
+            [
+              "maglio",
+              "ingranaggi"
+            ],
+            "fusione"
+          ]
+        }
+      ],
+      "attacks": {
+        "semina": {
+          "verb": "plant",
+          "gesture": "semina",
+          "windup": 45,
+          "damage": 16
+        },
+        "semina2": {
+          "verb": "plant",
+          "gesture": "semina",
+          "windup": 40,
+          "count": 2,
+          "gap": 24,
+          "damage": 16
+        },
+        "martellata": {
+          "verb": "ring",
+          "gesture": "martello",
+          "bench": "anvil",
+          "on": "anvil",
+          "windup": 44,
+          "radius": 38,
+          "damage": 20,
+          "ring": 16,
+          "speed": 95,
+          "bulletDamage": 10,
+          "from": 14,
+          "look": "scheggia"
+        },
+        "martellata2": {
+          "verb": "ring",
+          "gesture": "martello",
+          "windup": 44,
+          "radius": 38,
+          "damage": 20,
+          "ring": 16,
+          "speed": 100,
+          "bulletDamage": 10,
+          "from": 10,
+          "look": "scheggia"
+        },
+        "pesante": {
+          "verb": "ring",
+          "gesture": "martello",
+          "bench": "anvil",
+          "on": "anvil",
+          "windup": 52,
+          "radius": 38,
+          "damage": 22,
+          "ring": 16,
+          "rings": 2,
+          "ringGap": 30,
+          "speed": 95,
+          "bulletDamage": 10,
+          "from": 14,
+          "look": "scheggia",
+          "spent": 60
+        },
+        "colata": {
+          "verb": "pour",
+          "gesture": "mestolo",
+          "bench": "crucible",
+          "from": "crucible",
+          "windup": 42,
+          "count": 3,
+          "every": 16,
+          "step": 0.44,
+          "reach": 300,
+          "radius": 9,
+          "act": 30,
+          "damage": 18
+        },
+        "colata2": {
+          "verb": "pour",
+          "gesture": "mestolo",
+          "windup": 42,
+          "count": 5,
+          "every": 16,
+          "step": 0.44,
+          "reach": 300,
+          "radius": 9,
+          "act": 30,
+          "damage": 18
+        },
+        "ingranaggi": {
+          "verb": "orbit",
+          "gesture": "ingranaggi",
+          "windup": 30,
+          "count": 8,
+          "radius": 30,
+          "hold": 70,
+          "spin": 0.06,
+          "speed": 130,
+          "stagger": 10,
+          "damage": 12,
+          "look": "ingranaggio",
+          "bulletR": 4
+        },
+        "tempra": {
+          "verb": "quench",
+          "gesture": "tempra",
+          "windup": 40,
+          "charge": 4,
+          "silence": 8,
+          "window": 60,
+          "contrattempo": 100
+        },
+        "viva": {
+          "verb": "wake",
+          "gesture": "scatto",
+          "windup": 36,
+          "gap": 26,
+          "ticks": 28,
+          "speed": 205,
+          "count": 3,
+          "damage": 18,
+          "drops": 6,
+          "burst": 24,
+          "bulletSpeed": 75,
+          "bulletDamage": 10,
+          "look": "metallo"
+        },
+        "maglio": {
+          "verb": "leap",
+          "gesture": "maglio",
+          "windup": 44,
+          "radius": 34,
+          "damage": 22,
+          "ring": 14,
+          "speed": 90,
+          "bulletDamage": 10,
+          "look": "scheggia"
+        },
+        "fusione": {
+          "verb": "scale",
+          "gesture": "soffia",
+          "windup": 50,
+          "every": 24,
+          "window": 45,
+          "contrattempo": 100
+        }
+      },
+      "passageWait": 270
+    },
+    "trombettiere": {
+      "id": "trombettiere",
+      "gd": true,
+      "nameKey": "boss.trombettiere",
+      "hudKey": "hud.boss.trombettiere",
+      "biome": "canneto",
+      "mini": true,
+      "enemy": {
+        "id": "trombettiere",
+        "nameKey": "boss.trombettiere",
+        "ai": "boss",
+        "sprite": "trombettiere",
+        "color": "#ffd27a",
+        "hp": 10500,
+        "radius": 9,
+        "speed": 34,
+        "damage": 0,
+        "poise": true,
+        "knockResist": 1,
+        "cost": 0,
+        "minDepth": 99,
+        "notes": 0,
+        "windup": 36,
+        "act": 1,
+        "recover": 30,
+        "cooldown": 60,
+        "range": 0
+      },
+      "room": "boss_trombettiere",
+      "move": "chase",
+      "summons": [
+        "tromba"
+      ],
+      "transition": 90,
+      "signal": {
+        "beats": 2,
+        "ticks": 25,
+        "damage": 12,
+        "tuned": 0.02,
+        "tunedSpeed": 170
+      },
+      "phases": [
+        {
+          "at": 1,
+          "form": 1,
+          "move": "chase",
+          "orbit": 110,
+          "idle": 56,
+          "attacks": [
+            "adunata",
+            "partenza",
+            "nota"
+          ],
+          "cycle": [
+            "adunata",
+            "partenza",
+            "nota"
+          ]
+        },
+        {
+          "at": 0.45,
+          "form": 2,
+          "move": "chase",
+          "orbit": 80,
+          "speedMul": 1.3,
+          "idle": 40,
+          "transition": 90,
+          "bannerKey": "banner.trombettiere2",
+          "attacks": [
+            "adunata",
+            "partenza2",
+            "spezzata"
+          ],
+          "cycle": [
+            "adunata",
+            "partenza2",
+            "spezzata"
+          ]
+        }
+      ],
+      "attacks": {
+        "adunata": {
+          "verb": "summon",
+          "gesture": "aduna",
+          "windup": 40,
+          "count": 2,
+          "max": 3
+        },
+        "partenza": {
+          "verb": "rally",
+          "gesture": "parte",
+          "windup": 40,
+          "speed": 270,
+          "damage": 16,
+          "count": 2,
+          "gap": 26,
+          "ticks": 30
+        },
+        "partenza2": {
+          "verb": "rally",
+          "gesture": "parte",
+          "windup": 36,
+          "speed": 280,
+          "damage": 16,
+          "count": 3,
+          "gap": 24,
+          "ticks": 30,
+          "mute": [
+            1
+          ]
+        },
+        "nota": {
+          "verb": "breath",
+          "gesture": "nota",
+          "windup": 44,
+          "sweep": 1.92,
+          "duration": 150,
+          "damage": 16,
+          "window": 60,
+          "broken": 90
+        },
+        "spezzata": {
+          "verb": "ricochet",
+          "gesture": "spezza",
+          "windup": 34,
+          "count": 3,
+          "gap": 36,
+          "act": 12,
+          "bounces": 2,
+          "damage": 16,
+          "window": 60,
+          "broken": 90
+        }
+      }
+    },
+    "fanfara": {
+      "id": "fanfara",
+      "gd": true,
+      "nameKey": "boss.fanfara",
+      "hudKey": "hud.boss.fanfara",
+      "biome": "canneto",
+      "enemy": {
+        "id": "fanfara",
+        "nameKey": "boss.fanfara",
+        "ai": "boss",
+        "sprite": "fanfara",
+        "color": "#ffcf5c",
+        "hp": 28000,
+        "radius": 14,
+        "speed": 0,
+        "damage": 0,
+        "poise": true,
+        "knockResist": 1,
+        "cost": 0,
+        "minDepth": 99,
+        "notes": 0,
+        "windup": 36,
+        "act": 1,
+        "recover": 30,
+        "cooldown": 60,
+        "range": 0
+      },
+      "room": "boss_fanfara",
+      "move": "parade",
+      "summons": [
+        "tromba",
+        "ottavino"
+      ],
+      "transition": 110,
+      "march": {
+        "route": [
+          96,
+          84,
+          384,
+          212
+        ],
+        "beats": 2,
+        "half": 20,
+        "listen": 50,
+        "tuned": 0.01,
+        "tunedSpeed": 240,
+        "wave": 200,
+        "circle": [
+          240,
+          148,
+          64,
+          36
+        ],
+        "fallen": [
+          [
+            120,
+            84
+          ],
+          [
+            240,
+            84
+          ],
+          [
+            360,
+            84
+          ],
+          [
+            360,
+            212
+          ],
+          [
+            240,
+            212
+          ],
+          [
+            120,
+            212
+          ]
+        ]
+      },
+      "phases": [
+        {
+          "at": 1,
+          "form": 1,
+          "idle": 54,
+          "march": 48,
+          "attacks": [
+            "squillo",
+            "passo",
+            "contromarcia"
+          ],
+          "cycle": [
+            "squillo",
+            "passo",
+            "contromarcia"
+          ]
+        },
+        {
+          "at": 0.65,
+          "form": 2,
+          "idle": 42,
+          "march": 72,
+          "transition": 110,
+          "bannerKey": "banner.fanfara2",
+          "attacks": [
+            "dacapo",
+            "incrocio",
+            "passo2",
+            "chiamata"
+          ],
+          "cycle": [
+            "dacapo",
+            "incrocio",
+            "passo2",
+            "chiamata"
+          ]
+        },
+        {
+          "at": 0.3,
+          "form": 3,
+          "idle": 34,
+          "march": 80,
+          "transition": 216,
+          "bannerKey": "banner.fanfara3",
+          "attacks": [
+            "grancassa",
+            "ultimo"
+          ],
+          "cycle": [
+            "grancassa",
+            "ultimo"
+          ]
+        }
+      ],
+      "attacks": {
+        "squillo": {
+          "verb": "volley",
+          "windup": 36,
+          "volleys": 3,
+          "bullets": 7,
+          "spread": 0.8,
+          "shot": 130,
+          "bulletDamage": 10,
+          "gap": 14
+        },
+        "passo": {
+          "verb": "tread",
+          "windup": 40,
+          "count": 2,
+          "every": 70,
+          "speed": 80,
+          "spacing": 12,
+          "gap": 46,
+          "near": 90,
+          "damage": 12
+        },
+        "contromarcia": {
+          "verb": "countermarch",
+          "windup": 44,
+          "speed": 300,
+          "damage": 18,
+          "window": 50
+        },
+        "dacapo": {
+          "verb": "dacapo",
+          "windup": 36,
+          "warn": 44,
+          "speed": 300,
+          "damage": 18,
+          "volleys": 2,
+          "bullets": 7,
+          "spread": 0.8,
+          "shot": 130,
+          "bulletDamage": 10,
+          "gap": 14
+        },
+        "incrocio": {
+          "verb": "crossing",
+          "windup": 44,
+          "warn2": 40,
+          "speed": 300,
+          "damage": 18,
+          "window": 60
+        },
+        "passo2": {
+          "verb": "tread",
+          "windup": 36,
+          "count": 3,
+          "every": 56,
+          "speed": 90,
+          "spacing": 12,
+          "gap": 42,
+          "near": 90,
+          "damage": 12
+        },
+        "chiamata": {
+          "verb": "muster",
+          "windup": 36,
+          "max": 3
+        },
+        "grancassa": {
+          "verb": "bassdrum",
+          "windup": 30,
+          "beats": 8,
+          "strong": 4,
+          "ring": 8,
+          "speed": 90,
+          "damage": 10,
+          "waveDamage": 14
+        },
+        "ultimo": {
+          "verb": "lastcall",
+          "windup": 50,
+          "gap": 20,
+          "spread": 0.24,
+          "speed": 130,
+          "damage": 10,
+          "window": 70
+        }
+      }
+    },
+    "timpanista": {
+      "id": "timpanista",
+      "gd": true,
+      "nameKey": "boss.timpanista",
+      "hudKey": "hud.boss.timpanista",
+      "biome": "canneto",
+      "mini": true,
+      "enemy": {
+        "id": "timpanista",
+        "nameKey": "boss.timpanista",
+        "ai": "boss",
+        "sprite": "timpanista",
+        "color": "#c98a3a",
+        "hp": 15500,
+        "radius": 10,
+        "speed": 0,
+        "damage": 0,
+        "poise": true,
+        "knockResist": 1,
+        "cost": 0,
+        "minDepth": 99,
+        "notes": 0,
+        "windup": 36,
+        "act": 1,
+        "recover": 30,
+        "cooldown": 60,
+        "range": 0
+      },
+      "room": "boss_timpanista",
+      "move": "still",
+      "transition": 90,
+      "boilers": [
+        [
+          72,
+          150,
+          14
+        ],
+        [
+          408,
+          150,
+          14
+        ]
+      ],
+      "beat": {
+        "arm": 26,
+        "drop": 4,
+        "tune": 19,
+        "tuned": 0.03,
+        "shake": 5,
+        "lose": 2,
+        "speed": 200,
+        "band": 5,
+        "holds": 2,
+        "land": [
+          120,
+          360,
+          90,
+          220
+        ]
+      },
+      "phases": [
+        {
+          "at": 1,
+          "form": 1,
+          "idle": 50,
+          "attacks": [
+            "colpo",
+            "rullata",
+            "tonfo"
+          ],
+          "cycle": [
+            "colpo",
+            "rullata",
+            "tonfo"
+          ]
+        },
+        {
+          "at": 0.4,
+          "form": 2,
+          "idle": 34,
+          "transition": 90,
+          "bannerKey": "banner.timpanista2",
+          "attacks": [
+            "doppio",
+            "rullata2",
+            "tonfo2"
+          ],
+          "cycle": [
+            "doppio",
+            "rullata2",
+            "tonfo2"
+          ]
+        }
+      ],
+      "attacks": {
+        "colpo": {
+          "verb": "halves",
+          "windup": 48,
+          "count": 4,
+          "every": 60,
+          "warn": 44,
+          "damage": 16,
+          "window": 40,
+          "broken": 80
+        },
+        "rullata": {
+          "verb": "roll",
+          "windup": 38,
+          "ring": 8,
+          "grow": 4,
+          "rings": 3,
+          "gap": 20,
+          "speed": 80,
+          "damage": 10
+        },
+        "tonfo": {
+          "verb": "stomp",
+          "windup": 48,
+          "radius": 32,
+          "damage": 20,
+          "ring": 10,
+          "speed": 85,
+          "bulletDamage": 10
+        },
+        "doppio": {
+          "verb": "double",
+          "windup": 40,
+          "count": 8,
+          "warn": 44,
+          "damage": 14,
+          "wave": 14,
+          "window": 80,
+          "broken": 110
+        },
+        "rullata2": {
+          "verb": "roll",
+          "windup": 34,
+          "ring": 8,
+          "grow": 4,
+          "rings": 3,
+          "gap": 15,
+          "speed": 85,
+          "damage": 10
+        },
+        "tonfo2": {
+          "verb": "stomp",
+          "windup": 40,
+          "radius": 32,
+          "damage": 20,
+          "ring": 14,
+          "speed": 90,
+          "bulletDamage": 10
+        }
+      }
+    },
+    "ventilabro": {
+      "id": "ventilabro",
+      "gd": true,
+      "nameKey": "boss.ventilabro",
+      "hudKey": "hud.boss.ventilabro",
+      "biome": "canneto",
+      "enemy": {
+        "id": "ventilabro",
+        "nameKey": "boss.ventilabro",
+        "ai": "boss",
+        "sprite": "ventilabro",
+        "color": "#d8a040",
+        "hp": 30000,
+        "radius": 22,
+        "speed": 0,
+        "damage": 0,
+        "poise": true,
+        "knockResist": 1,
+        "cost": 0,
+        "minDepth": 99,
+        "notes": 0,
+        "windup": 36,
+        "act": 1,
+        "recover": 30,
+        "cooldown": 60,
+        "range": 0
+      },
+      "room": "boss_ventilabro",
+      "spawn": [
+        240,
+        74
+      ],
+      "move": "console",
+      "home": [
+        240,
+        74
+      ],
+      "transition": 120,
+      "passageWait": 240,
+      "air": {
+        "beats": 2,
+        "drag": 150,
+        "valve": 12,
+        "pipes": [
+          40,
+          72,
+          104,
+          136,
+          344,
+          376,
+          408,
+          440
+        ],
+        "column": 3,
+        "gap": 9,
+        "fall": 130,
+        "damage": 10,
+        "tuned": 0.01,
+        "tunedSpeed": 170,
+        "rips": {
+          "y": [
+            112,
+            162,
+            212
+          ],
+          "half": 7,
+          "warn": 2,
+          "on": 4,
+          "damage": 12
+        },
+        "shelter": {
+          "at": [
+            [
+              120,
+              150
+            ],
+            [
+              240,
+              176
+            ],
+            [
+              360,
+              150
+            ]
+          ],
+          "r": 14,
+          "fall": 40,
+          "damage": 16
+        }
+      },
+      "phases": [
+        {
+          "at": 1,
+          "form": 1,
+          "idle": 56,
+          "attacks": [
+            "grandine",
+            "inspira",
+            "espira"
+          ],
+          "cycle": [
+            "grandine",
+            "inspira",
+            "espira"
+          ]
+        },
+        {
+          "at": 0.65,
+          "form": 2,
+          "idle": 44,
+          "transition": 120,
+          "bannerKey": "banner.ventilabro2",
+          "attacks": [
+            "ance",
+            "restituisce",
+            "vortice",
+            "grandine2",
+            "espira2"
+          ],
+          "cycle": [
+            "ance",
+            "restituisce",
+            "vortice",
+            "grandine2",
+            "espira2"
+          ]
+        },
+        {
+          "at": 0.3,
+          "form": 3,
+          "idle": 32,
+          "transition": 120,
+          "rips": true,
+          "bannerKey": "banner.ventilabro3",
+          "attacks": [
+            "corto",
+            "grandine",
+            "apnea"
+          ],
+          "cycle": [
+            "corto",
+            "grandine",
+            "corto",
+            "apnea"
+          ]
+        }
+      ],
+      "attacks": {
+        "grandine": {
+          "verb": "valves",
+          "gesture": "tosse",
+          "windup": 44,
+          "count": 10,
+          "gap": 5,
+          "radius": 14,
+          "damage": 16
+        },
+        "grandine2": {
+          "verb": "valves",
+          "gesture": "tosse",
+          "windup": 40,
+          "count": 14,
+          "gap": 4,
+          "radius": 14,
+          "damage": 16
+        },
+        "inspira": {
+          "verb": "inhale",
+          "windup": 90,
+          "pull": 70,
+          "radius": 50,
+          "damage": 24
+        },
+        "espira": {
+          "verb": "blow",
+          "windup": 60,
+          "push": 110,
+          "duration": 75,
+          "gap": 5,
+          "speed": 60,
+          "window": 60
+        },
+        "espira2": {
+          "verb": "blow",
+          "windup": 60,
+          "push": 110,
+          "duration": 75,
+          "gap": 5,
+          "speed": 60,
+          "window": 60
+        },
+        "ance": {
+          "verb": "ances",
+          "gesture": "vibra",
+          "windup": 36,
+          "waves": 2,
+          "gap": 24,
+          "bullets": 14,
+          "speed": 70,
+          "damage": 10
+        },
+        "restituisce": {
+          "verb": "inhale",
+          "windup": 90,
+          "pull": 70,
+          "recall": 170,
+          "damage": 10
+        },
+        "vortice": {
+          "verb": "vortex",
+          "gesture": "vortice",
+          "windup": 30,
+          "pull": 45,
+          "duration": 100,
+          "every": 8,
+          "arms": 3,
+          "step": 0.32,
+          "speed": 110,
+          "damage": 10
+        },
+        "corto": {
+          "verb": "gusts",
+          "windup": 30,
+          "duration": 40,
+          "count": 3,
+          "pull": 70,
+          "push": 110
+        },
+        "apnea": {
+          "verb": "apnea",
+          "gesture": "blocca",
+          "windup": 180,
+          "push": 130,
+          "duration": 60,
+          "act": 20,
+          "damage": 26,
+          "window": 80
+        }
+      }
+    },
+    "bibliotecario": {
+      "id": "bibliotecario", "gd": true, "nameKey": "boss.bibliotecario", "hudKey": "hud.boss.bibliotecario", "biome": "biblioteca",
+      "enemy": {"id": "bibliotecario", "nameKey": "boss.bibliotecario", "ai": "boss", "sprite": "bibliotecario", "color": "#b090e0", "hp": 29000, "radius": 13, "speed": 0, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 36, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "passageWait": 180,
+      "room": "boss_bibliotecario", "move": "aisles", "summons": ["tarlo"], "transition": 120,
+      "hall": {
+        "desks": [[120, 104], [360, 104], [120, 188], [360, 188]], "half": [20, 7], "cross": [240, 146], "reach": [72, 408, 84, 208],
+        "stop": 40, "mute": 60, "circles": 2, "drawers": [81, 110, 139, 168, 197, 226, 254, 283, 312, 341, 370, 399],
+        "book": {"hits": 3, "hold": 480, "far": 90, "bite": 0.03,
+          "enemy": {"id": "libro", "nameKey": "boss.bibliotecario", "ai": "book", "sprite": "libro", "color": "#6fd6ff", "hp": 100, "radius": 9, "speed": 0, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 30, "act": 1, "recover": 30, "cooldown": 60, "range": 0}}
+      },
+      "phases": [
+        {"at": 1, "form": 1, "idle": 56, "walk": 36, "attacks": ["zitto", "richiamo", "catalogo"], "cycle": ["zitto", "richiamo", "zitto", "catalogo"]},
+        {"at": 0.65, "form": 2, "idle": 44, "walk": 40, "transition": 120, "bannerKey": "banner.bibliotecario2", "attacks": ["confisca", "ronda", "zitto2", "richiamo2"], "cycle": ["confisca", "ronda", "zitto2", "richiamo2"]},
+        {"at": 0.3, "form": 3, "idle": 34, "transition": 180, "speak": 90, "bannerKey": "banner.bibliotecario3", "attacks": ["grido", "insieme"], "cycle": ["grido", "insieme"]}
+      ],
+      "attacks": {
+        "zitto": {"verb": "shush", "windup": 40, "radius": 52, "duration": 300, "count": 1},
+        "zitto2": {"verb": "shush", "windup": 40, "radius": 52, "duration": 300, "count": 2},
+        "richiamo": {"verb": "recall_cards", "windup": 36, "rows": 3, "cards": 5, "gap": 16, "spread": 0.7, "speed": 125, "damage": 11},
+        "richiamo2": {"verb": "recall_cards", "windup": 36, "rows": 4, "cards": 5, "gap": 14, "spread": 0.7, "speed": 130, "damage": 11},
+        "catalogo": {"verb": "drawers", "windup": 40, "count": 3, "max": 3, "window": 60},
+        "confisca": {"verb": "seize", "windup": 44},
+        "ronda": {"verb": "patrol", "windup": 44, "sweep": 200, "duration": 170, "cone": 12, "damage": 18, "window": 60},
+        "grido": {"verb": "shout", "windup": 44, "count": 3, "every": 110, "echo": 60, "rest": 80, "speed": 80, "spacing": 20, "gap": 46, "near": 90, "damage": 12},
+        "insieme": {"verb": "outcry", "windup": 30, "duration": 180, "every": 6, "arms": 4, "speed": 95, "step": 0.25, "flip": 60, "hole": 16, "damage": 11, "window": 80}
+      }
+    },
+    "rilegatore": {
+      "id": "rilegatore", "gd": true, "nameKey": "boss.rilegatore", "hudKey": "hud.boss.rilegatore", "biome": "biblioteca", "mini": true,
+      "enemy": {"id": "rilegatore", "nameKey": "boss.rilegatore", "ai": "boss", "sprite": "rilegatore", "color": "#a8764a", "hp": 11000, "radius": 9, "speed": 0, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 36, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "room": "boss_rilegatore", "move": "still", "summons": ["tarlo"], "transition": 100,
+      "thread": {"eyelets": [[16, 100], [150, 22], [330, 22], [464, 192], [330, 254], [150, 254]], "box": [180, 300, 116, 176], "sewn": 120, "stop": 40},
+      "phases": [
+        {"at": 1, "form": 1, "idle": 50, "walk": 32, "attacks": ["punto", "chiamata", "strappo"], "cycle": ["punto", "chiamata", "punto", "strappo"]},
+        {"at": 0.4, "form": 2, "idle": 36, "walk": 40, "transition": 100, "bannerKey": "banner.rilegatore2", "attacks": ["cucito", "punto2", "strappo2", "chiamata2"], "cycle": ["cucito", "punto2", "strappo2", "chiamata2"]}
+      ],
+      "attacks": {
+        "punto": {"verb": "sew", "windup": 38, "gap": 26, "count": 2, "length": 140, "speed": 270, "damage": 16},
+        "punto2": {"verb": "sew", "windup": 34, "gap": 24, "count": 3, "length": 140, "speed": 270, "damage": 16},
+        "chiamata": {"verb": "thimble", "windup": 40, "count": 2, "max": 3},
+        "chiamata2": {"verb": "thimble", "windup": 40, "count": 3, "max": 4},
+        "strappo": {"verb": "stitch", "windup": 44, "every": 30, "damage": 16, "window": 50, "knot": 20, "most": 110},
+        "strappo2": {"verb": "stitch", "windup": 40, "every": 30, "damage": 16, "window": 50, "knot": 20, "most": 110},
+        "cucito": {"verb": "web", "windup": 24, "walk": 110, "speed": 90, "sew": 100, "warn": 60, "every": 60, "pulls": 3, "damage": 18, "window": 90}
+      }
+    },
+    "palinsesto": {
+      "id": "palinsesto", "gd": true, "nameKey": "boss.palinsesto", "hudKey": "hud.boss.palinsesto", "biome": "biblioteca",
+      "enemy": {"id": "palinsesto", "nameKey": "boss.palinsesto", "ai": "boss", "sprite": "palinsesto", "color": "#e8dcc0", "hp": 36000, "radius": 14, "speed": 0, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 36, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "passageWait": 200, "spawn": [240, 80],
+      "room": "boss_palinsesto", "move": "anchor", "transition": 120, "page": true,
+      "phases": [
+        {"at": 1, "form": 1, "idle": 56, "attacks": ["pagina", "riga", "macchie"], "cycle": ["pagina", "riga", "macchie"]},
+        {"at": 0.65, "form": 2, "idle": 44, "transition": 120, "bannerKey": "banner.palinsesto2", "attacks": ["riga2", "raschiatura", "macchie2", "correzione"], "cycle": ["riga2", "raschiatura", "macchie2", "raschiatura", "correzione", "raschiatura"]},
+        {"at": 0.3, "form": 3, "idle": 34, "transition": 150, "bannerKey": "banner.palinsesto3", "attacks": ["stesure", "canzone"], "cycle": ["canzone", "stesure"]}
+      ],
+      "attacks": {
+        "pagina": {"verb": "leaf", "windup": 40, "every": 8, "gap": 56, "damage": 16},
+        "correzione": {"verb": "leaf", "windup": 40, "every": 8, "gap": 56, "back": 1, "pause": 12, "damage": 16, "window": 60},
+        "riga": {"verb": "line", "windup": 40, "every": 44, "count": 3, "length": 120, "speed": 240, "damage": 14},
+        "riga2": {"verb": "line", "windup": 40, "every": 44, "count": 4, "length": 120, "speed": 240, "damage": 14},
+        "macchie": {"verb": "blots", "windup": 44, "gap": 5, "count": 12, "radius": 16, "damage": 16, "window": 60},
+        "macchie2": {"verb": "blots", "windup": 44, "gap": 5, "count": 16, "radius": 16, "damage": 16},
+        "raschiatura": {"verb": "rewrite", "windup": 48, "cross": 56, "half": 32, "delay": 60, "hold": 200, "mute": 120, "read": 90, "damage": 18, "again": 14},
+        "stesure": {"verb": "twodrafts", "windup": 40, "delay": 60, "pairs": [["riga", "macchie"], ["pagina", "macchie"]], "damage": 14},
+        "canzone": {"verb": "song", "windup": 120, "every": 45, "speed": 90, "spacing": 18, "gap": 48, "damage": 12, "window": 90}
+      }
+    },
+    "amanuense": {
+      "id": "amanuense", "gd": true, "nameKey": "boss.amanuense", "hudKey": "hud.boss.amanuense", "biome": "biblioteca", "mini": true,
+      "enemy": {"id": "amanuense", "nameKey": "boss.amanuense", "ai": "boss", "sprite": "amanuense", "color": "#e8dcc0", "hp": 13000, "radius": 9, "speed": 0, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 36, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "room": "boss_amanuense", "move": "still", "transition": 100, "copyist": true,
+      "phases": [
+        {"at": 1, "form": 1, "idle": 50, "walk": 40, "attacks": ["tratto", "copia", "macchie"], "cycle": ["copia", "tratto", "copia", "macchie"]},
+        {"at": 0.4, "form": 2, "idle": 40, "walk": 30, "transition": 100, "bannerKey": "banner.amanuense2", "attacks": ["canto", "copia2"], "cycle": ["canto", "copia2"]}
+      ],
+      "attacks": {
+        "tratto": {"verb": "trace", "windup": 36, "write": 150, "lag": 48, "fresh": 60, "half": 6, "damage": 14},
+        "copia": {"verb": "copy", "windup": 90, "delay": 60, "every": 15, "most": 5, "act": 6, "laps": 1, "fan": 38, "arc": 1.25, "shot": 160, "beam": 120, "bell": 24, "speed": 40, "near": 60, "stain": 80, "damage": 14},
+        "copia2": {"verb": "copy", "windup": 90, "delay": 60, "every": 15, "most": 5, "act": 6, "laps": 2, "light": 1, "fan": 38, "arc": 1.25, "shot": 160, "beam": 120, "bell": 24, "speed": 30, "near": 60, "stain": 80, "damage": 14},
+        "macchie": {"verb": "spill", "windup": 42, "gap": 6, "count": 9, "radius": 13, "damage": 14},
+        "canto": {"verb": "hum", "windup": 36, "arms": 4, "every": 10, "speed": 70, "sway": 0.20944, "slack": 8, "recall": 110, "miss": 40, "damage": 10}
+      }
+    },
+    "indice": {
+      "id": "indice", "gd": true, "nameKey": "boss.indice", "hudKey": "hud.boss.indice", "biome": "biblioteca",
+      "enemy": {"id": "indice", "nameKey": "boss.indice", "ai": "boss", "sprite": "indice", "color": "#d84a5a", "hp": 26000, "radius": 14, "speed": 0, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 36, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "room": "boss_indice", "move": "still", "transition": 120, "index": true, "spawn": [184, 80],
+      "phases": [
+        {"at": 1, "form": 1, "idle": 56, "attacks": ["dito", "timbro", "rimando"], "cycle": ["dito", "timbro", "rimando"]},
+        {"at": 0.65, "form": 2, "idle": 44, "transition": 120, "bannerKey": "banner.indice2", "attacks": ["proibito", "dito2", "elenco", "condanna", "rimando", "timbro2"], "cycle": ["proibito", "dito2", "elenco", "rimando", "timbro2"]},
+        {"at": 0.3, "form": 3, "idle": 34, "transition": 150, "bannerKey": "banner.indice3", "attacks": ["errata", "vedi", "elenco3", "condanna"], "cycle": ["errata", "vedi", "elenco3"]}
+      ],
+      "attacks": {
+        "dito": {"verb": "point", "windup": 40, "every": 66, "count": 2, "length": 240, "run": 40, "damage": 16, "late": 12, "spent": 60},
+        "dito2": {"verb": "point", "windup": 36, "every": 56, "count": 3, "length": 240, "run": 40, "damage": 16, "late": 12, "spent": 60},
+        "condanna": {"verb": "point", "windup": 30, "every": 44, "count": 3, "length": 240, "run": 40, "damage": 18, "late": 12, "spent": 60, "clear": true},
+        "timbro": {"verb": "stamp", "windup": 40, "lead": 14, "every": 24, "count": 3, "warn": 40, "radius": 22, "damage": 14, "late": 10},
+        "timbro2": {"verb": "stamp", "windup": 40, "lead": 14, "every": 24, "count": 5, "warn": 40, "radius": 22, "damage": 14, "late": 10},
+        "rimando": {"verb": "refer", "windup": 50, "every": 42, "count": 3, "radius": 40, "damage": 14},
+        "proibito": {"verb": "forbid", "windup": 84, "count": 2, "act": 360, "damage": 12},
+        "elenco": {"verb": "enlist", "windup": 30, "start": 3, "write": 36, "every": 15, "gap": 48, "cap": 270, "warn": 40, "radius": 22, "damage": 14, "late": 10, "hush": 110, "tired": 40},
+        "elenco3": {"verb": "enlist", "windup": 30, "start": 3, "write": 40, "every": 15, "gap": 48, "cap": 270, "warn": 40, "radius": 22, "damage": 14, "late": 10, "hush": 110, "tired": 40},
+        "errata": {"verb": "errata", "windup": 34, "warn": 84, "every": 60, "shut": 45, "damage": 12, "spent": 90},
+        "vedi": {"verb": "seealso", "windup": 34, "aim": 34, "every": 78, "count": 4, "length": 240, "run": 40, "radius": 34, "burst": 14, "damage": 16, "late": 12, "spent": 60}
+      }
+    },
+    "contrappeso": {
+      "id": "contrappeso", "gd": true, "nameKey": "boss.contrappeso", "hudKey": "hud.boss.contrappeso", "biome": "campanile", "mini": true,
+      "enemy": {"id": "contrappeso", "nameKey": "boss.contrappeso", "ai": "boss", "sprite": "contrappeso", "color": "#a39c8c", "hp": 35000, "radius": 10, "speed": 0, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 36, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "room": "boss_contrappeso", "move": "still", "transition": 90, "balance": true, "stunned": 90,
+      "phases": [
+        {"at": 1, "form": 1, "idle": 50, "attacks": ["oscillazione", "pesi", "caduta"], "cycle": ["oscillazione", "pesi", "caduta"]},
+        {"at": 0.45, "form": 2, "idle": 40, "transition": 90, "bannerKey": "banner.contrappeso2", "attacks": ["strattone", "oscillazione2", "caduta"], "cycle": ["strattone", "oscillazione2", "strattone", "caduta"]}
+      ],
+      "attacks": {
+        "oscillazione": {"verb": "sway", "windup": 54, "lock": 14, "hold": 16, "speed": 280, "half": 15, "damage": 20},
+        "oscillazione2": {"verb": "sway", "windup": 46, "lock": 14, "hold": 16, "speed": 280, "half": 15, "damage": 20},
+        "pesi": {"verb": "twins", "windup": 30, "every": 20, "count": 5, "warn": 44, "radius": 26, "damage": 16},
+        "caduta": {"verb": "plumb", "windup": 50, "lock": 20, "rise": 14, "radius": 34, "damage": 22, "late": 12, "spent": 60},
+        "strattone": {"verb": "yank", "windup": 56, "haul": 24, "after": 14, "pull": 200, "radius": 36, "damage": 22}
+      }
+    },
+    "carillonista": {
+      "id": "carillonista", "gd": true, "nameKey": "boss.carillonista", "hudKey": "hud.boss.carillonista", "biome": "campanile", "mini": true,
+      "enemy": {"id": "carillonista", "nameKey": "boss.carillonista", "ai": "boss", "sprite": "carillonista", "color": "#c8503c", "hp": 37500, "radius": 9, "speed": 0, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 36, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "room": "boss_carillonista", "move": "still", "transition": 90, "tune": true, "jammed": 90,
+      "phases": [
+        {"at": 1, "form": 1, "idle": 50, "attacks": ["motivo", "carillon", "saltelli"], "cycle": ["motivo", "carillon", "saltelli"]},
+        {"at": 0.45, "form": 2, "idle": 40, "transition": 90, "bannerKey": "banner.carillonista2", "attacks": ["rovescio", "carillon2", "granchio", "saltelli2"], "cycle": ["rovescio", "carillon2", "granchio", "saltelli2"]}
+      ],
+      "attacks": {
+        "motivo": {"verb": "tune", "windup": 40, "every": 30, "warn": 38, "damage": 18},
+        "rovescio": {"verb": "tune", "how": "back", "windup": 40, "every": 30, "warn": 38, "damage": 18},
+        "granchio": {"verb": "tune", "how": "crab", "windup": 40, "every": 30, "warn": 38, "damage": 18},
+        "carillon": {"verb": "notes", "windup": 40, "every": 15, "fly": 44, "radius": 40, "damage": 10},
+        "carillon2": {"verb": "notes", "how": "back", "windup": 40, "every": 15, "fly": 44, "radius": 40, "damage": 10},
+        "saltelli": {"verb": "hops", "windup": 40, "lock": 22, "count": 3, "radius": 28, "damage": 16, "spent": 60},
+        "saltelli2": {"verb": "hops", "windup": 34, "lock": 22, "count": 3, "radius": 28, "damage": 16, "spent": 60}
+      }
+    },
+    "prima_voce": {
+      "id": "prima_voce", "gd": true, "nameKey": "boss.prima_voce", "hudKey": "hud.boss.prima_voce", "biome": "silenzio",
+      "enemy": {"id": "prima_voce", "nameKey": "boss.prima_voce", "ai": "boss", "sprite": "prima_voce", "color": "#ffcf5c", "hp": 115000, "radius": 9, "speed": 50, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 36, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "note": {"id": "nota_accesa", "nameKey": "boss.prima_voce", "ai": "book", "sprite": "nota_accesa", "dull": true, "color": "#ffcf5c", "hp": 100, "radius": 11, "speed": 0, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 30, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "room": "boss_silenzio", "move": "chase", "orbit": 60, "transition": 180, "firstVoice": true, "spawn": [240, 92], "echoDamage": 10, "breath": 0.3334, "farewell": 300,
+      "parts": ["diapason", "arpa", "campane", "metronomo"],
+      "phases": [
+        {"at": 1, "form": 1, "idle": 44, "attacks": ["diapason", "arpa", "campane", "metronomo", "riflesso", "nota"], "cycle": ["strumento", "strumento", "strumento", "strumento", "riflesso", "nota"]},
+        {"at": 0.66, "form": 2, "idle": 40, "transition": 150, "bannerKey": "banner.primavoce2", "attacks": ["diapason", "arpa", "campane", "metronomo", "il_tuo_passo", "riflesso", "nota"], "cycle": ["strumento", "il_tuo_passo", "strumento", "riflesso", "nota"]},
+        {"at": 0.33, "form": 3, "idle": 48, "transition": 180, "bannerKey": "banner.primavoce3", "attacks": ["chiamata", "quattro_parti", "il_tuo_passo"], "cycle": ["chiamata", "quattro_parti", "chiamata", "il_tuo_passo"]}
+      ],
+      "attacks": {
+        "diapason": {"verb": "fork", "windup": 0, "warns": [44, 40, 50], "hits": [14, 14, 22], "damage": 14},
+        "arpa": {"verb": "harp", "windup": 20, "count": 2, "every": 90, "warn": 60, "damage": 16},
+        "campane": {"verb": "chime", "windup": 10, "warn": 60, "damage": 16},
+        "metronomo": {"verb": "pulse", "windup": 0, "count": 5, "damage": 14},
+        "riflesso": {"verb": "reflect", "windup": 0, "lasts": 150, "every": 45, "warn": 24, "speed": 130, "fan": 0.3, "damage": 12},
+        "nota": {"verb": "offer", "windup": 24, "lit": 60, "far": 42, "listen": 90},
+        "il_tuo_passo": {"verb": "follow", "windup": 60, "lasts": 240, "damage": 16},
+        "chiamata": {"verb": "call", "windup": 26, "count": 3, "warn": 40, "lit": 60, "far": 66, "listen": 150, "damage": 16, "spent": 50},
+        "quattro_parti": {"verb": "quartet", "windup": 20, "every": 60, "warn": 50, "damage": 14}
+      }
+    },
+    "silenzio": {
+      "id": "silenzio", "gd": true, "nameKey": "boss.silenzio", "hudKey": "hud.boss.silenzio", "biome": "silenzio",
+      "enemy": {"id": "silenzio", "nameKey": "boss.silenzio", "ai": "boss", "sprite": "silenzio", "color": "#fffaf0", "hp": 180000, "radius": 14, "speed": 0, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 36, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "shade": {"id": "ombra", "nameKey": "boss.silenzio", "ai": "book", "sprite": "ombra", "dull": true, "color": "#6fd6ff", "hp": 100, "radius": 8, "speed": 0, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 30, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "room": "boss_silenzio", "move": "choir", "transition": 180, "heldNote": true, "spawn": [240, 80], "broken": 120, "farewell": 300,
+      "phases": [
+        {"at": 1, "form": 1, "idle": 56, "attacks": ["piega", "linea", "corona"], "cycle": ["piega", "linea", "corona"]},
+        {"at": 0.66, "form": 2, "idle": 46, "transition": 150, "bannerKey": "banner.silenzio2", "attacks": ["ombra", "linea2", "ricordi"], "cycle": ["ombra", "linea2", "ricordi"]},
+        {"at": 0.33, "form": 3, "idle": 60, "transition": 180, "bannerKey": "banner.silenzio3", "attacks": ["punto_coronato", "riga_corta", "respiro"], "cycle": ["punto_coronato", "riga_corta", "respiro"]}
+      ],
+      "attacks": {
+        "piega": {"verb": "bend", "windup": 0, "vert": true, "count": 3, "warn": 50, "speed": 120, "gap": 52, "slide": 24, "amp": 10, "damage": 20},
+        "linea": {"verb": "drone", "windup": 0, "count": 3, "warn": 48, "speed": 70, "gap": 60, "slide": 50, "damage": 20},
+        "linea2": {"verb": "drone", "windup": 0, "count": 3, "warn": 48, "speed": 75, "gap": 52, "slide": 60, "damage": 20},
+        "corona": {"verb": "crown", "windup": 0, "count": 2, "warn": 44, "shrink": 46, "hole": 0.9, "turn": 0.5, "damage": 20, "spent": 70},
+        "ombra": {"verb": "shade", "windup": 40, "lasts": 240, "alone": 120, "damage": 16},
+        "ricordi": {"verb": "memories", "windup": 0, "every": 90, "warn": 44, "speed": 110, "gap": 56, "slide": 30, "amp": 14, "damage": 18, "spent": 90},
+        "punto_coronato": {"verb": "fermata", "windup": 0, "count": 2, "warn": 48, "speed": 95, "gap": 48, "slide": 0, "anywhere": true, "hold": 90, "shrink": 46, "hole": 0.9, "turn": 0.4, "damage": 22},
+        "riga_corta": {"verb": "drone", "windup": 0, "short": true, "count": 3, "warn": 48, "speed": 110, "damage": 20},
+        "respiro": {"verb": "breathe", "windup": 30, "spent": 110}
+      }
+    },
+    "scampanio": {
+      "id": "scampanio", "gd": true, "nameKey": "boss.scampanio", "hudKey": "hud.boss.scampanio", "biome": "campanile",
+      "enemy": {"id": "scampanio", "nameKey": "boss.scampanio", "ai": "boss", "sprite": "scampanio", "color": "#b08040", "hp": 100000, "radius": 13, "speed": 26, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 36, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "room": "boss_scampanio", "move": "limp", "summons": ["rintocco"], "transition": 180, "bells": true, "spawn": [240, 112], "lost": 110, "passageWait": 250,
+      "phases": [
+        {"at": 1, "form": 1, "idle": 56, "attacks": ["giro", "croce", "campanelle"], "cycle": ["giro", "croce", "campanelle"]},
+        {"at": 0.65, "form": 2, "idle": 44, "speedMul": 1.23, "transition": 180, "bannerKey": "banner.scampanio2", "attacks": ["ondate", "giro2", "barcollo"], "cycle": ["ondate", "giro2", "barcollo"]},
+        {"at": 0.3, "form": 3, "idle": 34, "speedMul": 0.54, "transition": 180, "bannerKey": "banner.scampanio3", "attacks": ["rumore", "croce2", "richiamo"], "cycle": ["rumore", "croce2", "richiamo"]}
+      ],
+      "attacks": {
+        "giro": {"verb": "change", "windup": 60, "rows": 3, "every": 50, "warn": 44, "damage": 18},
+        "croce": {"verb": "cross", "windup": 42, "every": 46, "count": 3, "length": 90, "radius": 10, "damage": 18, "drift": 0},
+        "campanelle": {"verb": "summon", "windup": 40, "count": 3, "max": 4, "drift": 0, "spent": 60},
+        "ondate": {"verb": "waves", "windup": 44, "every": 90, "count": 4, "damage": 16},
+        "giro2": {"verb": "change", "windup": 60, "rows": 2, "voices": 2, "lag": 2, "every": 60, "warn": 50, "damage": 18},
+        "barcollo": {"verb": "stagger", "windup": 50, "every": 90, "count": 2, "damage": 22, "spent": 80},
+        "rumore": {"verb": "change", "windup": 80, "loose": true, "count": 7, "every": 75, "warn": 75, "damage": 18},
+        "croce2": {"verb": "cross", "windup": 42, "every": 46, "count": 4, "length": 90, "radius": 10, "damage": 18, "drift": 0},
+        "richiamo": {"verb": "await", "windup": 60, "listen": 110, "more": 170}
+      }
+    },
+    "orologio": {
+      "id": "orologio", "gd": true, "nameKey": "boss.orologio", "hudKey": "hud.boss.orologio", "biome": "campanile",
+      "enemy": {"id": "orologio", "nameKey": "boss.orologio", "ai": "boss", "sprite": "orologio", "color": "#d8c89a", "hp": 94000, "radius": 13, "speed": 0, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 36, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "room": "boss_orologio", "move": "still", "transition": 160, "dial": true, "lost": 110, "passageWait": 250, "passageAt": [240, 206],
+      "phases": [
+        {"at": 1, "form": 1, "idle": 56, "attacks": ["lancette", "lancetta", "scatto"], "cycle": ["lancette", "lancetta", "scatto"]},
+        {"at": 0.65, "form": 2, "idle": 44, "transition": 160, "bannerKey": "banner.orologio2", "attacks": ["indietro", "scatto2", "mezzanotte"], "cycle": ["indietro", "scatto2", "mezzanotte"]},
+        {"at": 0.3, "form": 3, "idle": 34, "transition": 180, "bannerKey": "banner.orologio3", "attacks": ["tredici", "avanti", "forbice"], "cycle": ["tredici", "avanti", "forbice"]}
+      ],
+      "attacks": {
+        "lancette": {"verb": "needles", "windup": 36, "arms": 2, "every": 6, "duration": 150, "run": 240, "speed": 95, "step": -0.2, "damage": 11},
+        "lancetta": {"verb": "hand", "windup": 50, "lead": 0.9, "sweep": 2.6, "duration": 100, "hold": 30, "back": true, "damage": 20},
+        "scatto": {"verb": "dash_hours", "windup": 46, "gap": 40, "count": 3, "ticks": 34, "damage": 20, "spent": 70},
+        "indietro": {"verb": "rewind", "windup": 36, "arms": 3, "every": 7, "duration": 140, "legs": [170, -170], "hold": 30, "speed": 90, "step": -0.22, "damage": 11},
+        "scatto2": {"verb": "dash_hours", "windup": 46, "gap": 40, "count": 2, "ticks": 34, "back": true, "hold": 24, "damage": 20},
+        "mezzanotte": {"verb": "midnight", "windup": 44, "every": 60, "stops": [62, 122, 0], "damage": 16, "spent": 110},
+        "tredici": {"verb": "thirteen", "windup": 150, "second": 110, "damage": 22},
+        "avanti": {"verb": "rewind", "windup": 36, "arms": 4, "every": 8, "duration": 110, "legs": [130, -130, 130], "hold": 24, "speed": 90, "step": -0.24, "damage": 11},
+        "forbice": {"verb": "hand", "windup": 50, "lead": 0.8, "sweep": 3.6, "duration": 150, "short": 84, "damage": 20, "spent": 80}
+      }
+    },
+    "campanone": {
+      "id": "campanone", "gd": true, "nameKey": "boss.campanone", "hudKey": "hud.boss.campanone", "biome": "campanile",
+      "enemy": {"id": "campanone", "nameKey": "boss.campanone", "ai": "boss", "sprite": "campanone", "color": "#c8a070", "hp": 94600, "radius": 15, "speed": 0, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 36, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "tongue": {"id": "battaglio", "nameKey": "boss.campanone", "ai": "book", "sprite": "battaglio", "dull": true, "color": "#6fd6ff", "hp": 100, "radius": 9, "speed": 0, "damage": 0, "poise": true, "knockResist": 1, "cost": 0, "minDepth": 99, "notes": 0, "windup": 30, "act": 1, "recover": 30, "cooldown": 60, "range": 0},
+      "tongueHits": 4,
+      "room": "boss_campanone", "move": "anchor", "flies": true, "transition": 180, "yoke": true, "spawn": [240, 84], "passageWait": 210,
+      "phases": [
+        {"at": 1, "form": 1, "idle": 56, "move": "still", "attacks": ["rintocco", "battaglio", "dondolo"], "cycle": ["rintocco", "battaglio", "dondolo"]},
+        {"at": 0.65, "form": 2, "idle": 44, "move": "still", "transition": 180, "bannerKey": "banner.campanone2", "attacks": ["rotolata", "rintocco2", "sette_giorni"], "cycle": ["rotolata", "rintocco2", "rotolata", "sette_giorni"]},
+        {"at": 0.3, "form": 3, "idle": 34, "move": "still", "transition": 200, "bannerKey": "banner.campanone3", "attacks": ["muto", "battaglio3", "risposta"], "cycle": ["muto", "battaglio3", "risposta"]}
+      ],
+      "attacks": {
+        "rintocco": {"verb": "peal", "windup": 44, "every": 90, "count": 2, "damage": 18, "late": 9},
+        "battaglio": {"verb": "clapper", "windup": 50, "radius": 30, "hold": 240, "stun": 100, "damage": 24},
+        "battaglio3": {"verb": "clapper", "windup": 50, "radius": 30, "hold": 150, "stun": 100, "damage": 24},
+        "dondolo": {"verb": "swoop", "windup": 50, "every": 60, "count": 3, "half": 22, "damage": 20},
+        "rotolata": {"verb": "tumble", "windup": 60, "lock": 20, "count": 2, "speed": 200, "half": 17, "stuck": 100, "damage": 20},
+        "rintocco2": {"verb": "peal", "windup": 40, "every": 75, "count": 3, "turn": 0.7, "gw": 0.45, "damage": 16, "late": 8},
+        "sette_giorni": {"verb": "sevendays", "windup": 50, "every": 45, "count": 7, "turn": 0.6, "gw": 0.5, "damage": 16, "late": 8, "spent": 110},
+        "muto": {"verb": "unheard", "windup": 44, "every": 60, "count": 4, "turn": 0.6, "gw": 0.45, "damage": 16},
+        "risposta": {"verb": "counterpeal", "windup": 44, "every": 90, "count": 3, "turn": 0.6, "gw": 0.45, "damage": 16, "spent": 90}
       }
     }
   },
+  "CONVERSATIONS": [
+    {"id": "custode_killed_trombettiere", "npc": "custode", "lines": 2, "priority": 55, "once": true, "when": {"lastKilledBy": "trombettiere"}},
+    {"id": "custode_beat_trombettiere", "npc": "custode", "lines": 2, "priority": 40, "once": true, "when": {"bossKilled": "trombettiere"}},
+    {"id": "custode_killed_timpanista", "npc": "custode", "lines": 2, "priority": 55, "once": true, "when": {"lastKilledBy": "timpanista"}},
+    {"id": "custode_beat_timpanista", "npc": "custode", "lines": 2, "priority": 40, "once": true, "when": {"bossKilled": "timpanista"}},
+    {"id": "custode_beat_fanfara", "npc": "custode", "lines": 2, "priority": 40, "once": true, "when": {"bossKilled": "fanfara"}},
+    {"id": "archivista_killed_palinsesto", "npc": "archivista", "lines": 2, "priority": 55, "once": true, "when": {"lastKilledBy": "palinsesto"}},
+    {"id": "archivista_killed_rilegatore", "npc": "archivista", "lines": 2, "priority": 55, "once": true, "when": {"lastKilledBy": "rilegatore"}},
+    {"id": "archivista_beat_rilegatore", "npc": "archivista", "lines": 2, "priority": 40, "once": true, "when": {"bossKilled": "rilegatore"}},
+    {"id": "archivista_killed_amanuense", "npc": "archivista", "lines": 3, "priority": 55, "once": true, "when": {"lastKilledBy": "amanuense"}},
+    {"id": "archivista_beat_amanuense", "npc": "archivista", "lines": 2, "priority": 40, "once": true, "when": {"bossKilled": "amanuense"}},
+    {"id": "campanara_killed_contrappeso", "npc": "campanara", "lines": 2, "priority": 55, "once": true, "when": {"lastKilledBy": "contrappeso"}},
+    {"id": "campanara_beat_contrappeso", "npc": "campanara", "lines": 2, "priority": 40, "once": true, "when": {"bossKilled": "contrappeso"}},
+    {"id": "campanara_killed_carillonista", "npc": "campanara", "lines": 3, "priority": 55, "once": true, "when": {"lastKilledBy": "carillonista"}},
+    {"id": "campanara_beat_carillonista", "npc": "campanara", "lines": 2, "priority": 40, "once": true, "when": {"bossKilled": "carillonista"}},
+    {"id": "eco_killed_silenzio", "npc": "eco", "lines": 3, "priority": 65, "once": true, "when": {"lastKilledBy": "silenzio"}},
+    {"id": "eco_killed_silenzio_ancora", "npc": "eco", "lines": 2, "priority": 64, "once": true, "when": {"lastKilledBy": "silenzio", "after": "eco_killed_silenzio"}},
+    {"id": "eco_killed_prima_voce", "npc": "eco", "lines": 3, "priority": 65, "once": true, "when": {"lastKilledBy": "prima_voce"}}
+  ],
   "I18N": {
     "it": {
+      "enemy.campanaro": "Tiracorde",
+      "dlg.campanara_killed_contrappeso.1": "Il Contrappeso fa sempre il contrario di te: se lo insegui, si allontana. Va’ verso il centro, e ci verrà anche lui.",
+      "dlg.campanara_killed_contrappeso.2": "E tieni un pilastro fra te e lui. Che si lanci o che tiri la catena, ci sbatte contro e resta stordito.",
+      "dlg.campanara_beat_contrappeso.1": "Dall’altra parte della corda c’era lui. Reggeva la mia campana, e non l’ha mai vista. Non gli ho mai detto grazie.",
+      "dlg.campanara_beat_contrappeso.2": "Dici che si è posato, e che ascoltava? Allora un rintocco gli è arrivato. Credo che gli bastasse quello.",
+      "dlg.campanara_killed_carillonista.1": "Il Carillonista suona sempre la stessa melodia, finché dura lo scontro. Guarda il rullo sulla parete: dice quale lastra tocca dopo.",
+      "dlg.campanara_killed_carillonista.2": "La lastra che ha appena suonato resta azzurra per un momento. Salici sopra e rispondigli: tre risposte nella stessa melodia, e la molla si inceppa.",
+      "dlg.campanara_killed_carillonista.3": "E se il rullo si storce, non spaventarti. La melodia è quella che sai già, solo che comincia dalla fine.",
+      "dlg.campanara_beat_carillonista.1": "Il Carillonista suonava un momento prima di ogni ora, per avvertire la piazza. Da bambina correvo alla finestra.",
+      "dlg.campanara_beat_carillonista.2": "Alla fine gli mancava una nota, vero? Se l’hai suonata tu, grazie. Se no, stasera la canticchio io.",
+      "boss.contrappeso.codex": "Per un secolo ha tenuto in equilibrio una campana senza mai vederla. Poi qualcuno ha tagliato la corda. Ora cerca qualcos’altro che pesi quanto lei.",
+      "boss.carillonista.codex": "Suonava un motivo allegro prima di ogni ora, per avvertire che stava arrivando. Adesso le ore vanno indietro, e lui avverte di quelle già passate.",
+      "boss.orologio.codex": "Gli chiesero di tornare all’ora prima dell’acqua. Ci sta ancora provando. Ogni notte ci arriva quasi, e ogni notte ne avanza una.",
+      "boss.scampanio.codex": "Era il suono della festa: tutte le campane insieme, a distesa, finché la banda non tornava in piazza. La banda non è tornata.",
+      "biome.silenzio.desc": "L’area finale, senza colori: tornano solo dove colpisci. In fondo, il Silenzio.",
+      "boss.silenzio.codex": "Un coro intero, fermo sulla stessa nota. Nessuno vuole essere il primo a smettere. Chi lo guarda a lungo ci riconosce sempre qualcuno.",
+      "boss.prima_voce.codex": "Canta una frase, poi si ferma e aspetta. Lo fa da secoli. Non le importa che tu canti bene: vuole che qualcuno risponda.",
+      "boss.silenzio.count": "Ascoltato fino alla fine: {n}",
+      "boss.prima_voce.count": "Le hai risposto: {n}",
+      "dlg.eco_killed_silenzio.1": "Il Silenzio ti ha presa proprio sulla soglia. Non avere paura: ti ha solo messa in pausa. Le pause finiscono.",
+      "dlg.eco_killed_silenzio.2": "La sua nota lascia sempre un varco. Non passarci di corsa: vacci prima, e aspettami. Quando la linea arriva, lì dentro dobbiamo starci in due: tu, e il passo che hai lasciato due battute fa.",
+      "dlg.eco_killed_silenzio.3": "Tre risposte così, e la nota si spezza.",
+      "dlg.eco_killed_silenzio_ancora.1": "Quando mi vedi nera, non sono più io: ripeto i tuoi colpi contro di te. Fai un passo di lato. Oppure colpiscimi tre volte, e torno.",
+      "dlg.eco_killed_silenzio_ancora.2": "E quando il Silenzio ferma ogni cosa, noi possiamo ancora muoverci. Sono tre battute: usale per trovare il varco.",
+      "dlg.eco_killed_prima_voce.1": "L’hai riconosciuta? Cantava prima di me. Non ti vuole male. Vuole sapere se stavolta rispondi.",
+      "dlg.eco_killed_prima_voce.2": "Quando lascia una nota d’oro nell’aria, colpiscila prima che il cerchio si chiuda. Se la colpisco io per te, vale lo stesso. Lei smette, e ti ascolta.",
+      "dlg.eco_killed_prima_voce.3": "E non fermarti sui tuoi passi. Lei li rifà tutti, due battute dopo. Come me.",
+      "dlg.maestro_biblioteca.2": "Il Silenzio le ha copiate tutte, e poi ha cancellato gli originali.",
+      "enemy.archivista": "Schedario",
+      "dlg.archivista_killed_palinsesto.1": "Il Palinsesto riscrive sempre l’ultima cosa che ha scritto, nello stesso punto. Dove il pavimento era sicuro prima, lo è ancora.",
+      "dlg.archivista_killed_palinsesto.2": "Nella fascia raschiata affiorano quattro note azzurre: toccale tutte. Vuole solo che qualcuno lo legga, e per un momento si ferma.",
+      "dlg.archivista_killed_rilegatore.1": "Il filo a terra non ti fa niente. Fa male quando lui lo tira: gli angoli si chiudono nell’ordine in cui li ha cuciti.",
+      "dlg.archivista_killed_rilegatore.2": "Fagli incrociare il suo stesso filo. A ogni nodo resta impigliato un po’ più a lungo.",
+      "dlg.archivista_beat_rilegatore.1": "Il Rilegatore ha disfatto un ultimo punto, quello sulle sue labbra. E poi non ha detto niente.",
+      "dlg.archivista_beat_rilegatore.2": "Stanotte i miei libri si sono aperti da soli. Li ho lasciati fare.",
+      "dlg.archivista_killed_amanuense.1": "L’Amanuense ricopia i tuoi colpi: dove li hai dati, con lo stesso ritmo. Colpisci, poi cambia posto.",
+      "dlg.archivista_killed_amanuense.2": "Quando gli vai addosso indietreggia senza guardare. Spingilo dentro il suo disegno: col foglio macchiato resta fermo.",
+      "dlg.archivista_killed_amanuense.3": "E quando canta, gli manca l’ultima nota. Dà un colpo mentre il cerchio si chiude, e mettila tu.",
+      "dlg.archivista_beat_amanuense.1": "L’Amanuense è passato di qui. Mi ha chiesto un foglio bianco, e non ci ha copiato niente.",
+      "dlg.archivista_beat_amanuense.2": "Canticchiava un canto che non ho in nessuno scaffale. Ho fatto finta di non sentire.",
+      "dlg.custode_killed_trombettiere.1": "Il Trombettiere suona finché ha fiato, e tu gli stavi davanti. Quando lo finisce resta piegato: colpiscilo lì.",
+      "dlg.custode_killed_trombettiere.2": "Se una nota di canna accordata lo prende mentre soffia, il fiato gli si spezza. E resta piegato più a lungo.",
+      "dlg.custode_beat_trombettiere.1": "Il Trombettiere ha ritrovato l’altro segnale. Due note brevi, e poi basta.",
+      "dlg.custode_beat_trombettiere.2": "Cercava l’alt da una vita. Peccato che la banda fosse troppo lontana per sentirlo.",
+      "dlg.custode_killed_timpanista.1": "Il Timpanista divide la stanza in due. Prima dei colpi te li accenna piano: guarda quale timpano tocca, e vai dall’altra parte.",
+      "dlg.custode_killed_timpanista.2": "Se scatti accanto al timpano che si gonfia, quel colpo si spegne. Spegnine due, e perde il tempo.",
+      "dlg.custode_beat_timpanista.1": "Il Timpanista dorme, finalmente. Credeva che senza di lui il tempo sarebbe finito.",
+      "dlg.custode_beat_timpanista.2": "Invece il battito è ripreso da solo. Si sente anche da qui, se trattieni il respiro.",
+      "dlg.custode_beat_fanfara.1": "La Fanfara si è fermata. L’alt, alla fine, se l’è dato da sola.",
+      "dlg.custode_beat_fanfara.2": "Ogni banda parte da una piazza. Mi chiedo se laggiù ci sia ancora qualcuno che la aspetta.",
       "banner.organaro3": "SOTT'ACQUA",
       "banner.acquasantiera2": "TRABOCCA",
       "banner.acquasantiera3": "ACQUA VIVA",
       "banner.corale2": "RESPONSORIO",
       "banner.corale3": "DIES IRAE",
       "banner.sagrestano2": "SERRATA",
-      "banner.cantoria2": "A DUE VOCI"
+      "banner.cantoria2": "A DUE VOCI",
+      "banner.ottonaio3": "LO STAMPO",
+      "boss.ottonaio.codex": "Fuse ogni strumento della città, e nessuno gli venne mai male. Uno solo non lo colò mai: quello che doveva sapere quando smettere. Lo stampo è ancora lì, vuoto.",
+      "banner.trombettiere2": "SENZA FIATO",
+      "boss.trombettiere.codex": "Doveva dare due segnali alla banda: partenza e alt. Il secondo non lo trova più.",
+      "banner.breath": "FIATO SPEZZATO",
+      "banner.bibliotecario3": "AD ALTA VOCE",
+      "banner.palinsesto3": "IL TESTO SOTTO", "boss.palinsesto.codex": "La pergamena costava cara, così la si raschiava per scriverci sopra. Il Silenzio l’ha raschiata mille volte. Qualcosa, là sotto, si è arrabbiato.",
+ "banner.contrappeso2": "CORDA NUOVA", "banner.carillonista2": "RULLO STORTO", "banner.orologio3": "L'ORA DI TROPPO", "banner.scampanio3": "PIAZZA VUOTA",
+      "banner.campanone3": "L'ULTIMO RINTOCCO", "banner.indice3": "ERRATA CORRIGE", "boss.indice.codex": "All’inizio era solo un elenco, utile a trovare i canti. Poi qualcuno aggiunse una colonna: «ammesso». E un’altra.",
+      "banner.amanuense2": "A MEMORIA", "boss.amanuense.codex": "Copiò migliaia di canti e li consegnò tutti. Di uno disse d’averlo perduto. Lo canticchia ancora, quando crede d’essere solo.",
+      "banner.rilegatore2": "CUCITO STRETTO", "boss.rilegatore.codex": "I libri cancellati si aprivano da soli, come per farsi vedere. Lui li ha cuciti tutti. Anche quelli che piangevano.",
+      "banner.fanfara3": "SENZA PIAZZA",
+      "banner.listen": "ASCOLTA",
+      "boss.fanfara.codex": "L'ordine diceva: parte dalla piazza e vi ritorna. L'ultima parola è stata cancellata, e nessuno ha mai dato l'alt.",
+      "banner.timpanista2": "DOPPIO TEMPO",
+      "banner.tempo": "TEMPO PERSO",
+      "boss.timpanista.codex": "Tutto il Canneto va a tempo perché lui batte. Ha provato a riposare una volta: per un istante ha sentito il Silenzio.",
+      "banner.ventilabro3": "AFFANNO",
+      "boss.ventilabro.codex": "Era il polmone di un organo grande come una collina. L'organo è crollato da secoli, ma nessuno gli ha detto che poteva smettere di respirare."
     },
     "en": {
+      "enemy.campanaro": "Rope Puller",
+      "dlg.campanara_killed_contrappeso.1": "The Counterweight always does the opposite of you: chase it, and it moves away. Head for the centre, and it will come there too.",
+      "dlg.campanara_killed_contrappeso.2": "And keep a pillar between the two of you. Whether it charges or pulls the chain, it slams into the stone and is left stunned.",
+      "dlg.campanara_beat_contrappeso.1": "It was there at the other end of the rope. It held up my bell, and never once saw it. I never said thank you.",
+      "dlg.campanara_beat_contrappeso.2": "You say it settled down, and that it was listening? Then one toll did reach it. I think that was all it wanted.",
+      "dlg.campanara_killed_carillonista.1": "The Carilloneur plays the same melody for as long as the fight lasts. Watch the barrel on the wall: it shows which plate comes next.",
+      "dlg.campanara_killed_carillonista.2": "A plate that has just rung stays blue for a moment. Step onto it and answer him: three answers in one melody, and his spring jams.",
+      "dlg.campanara_killed_carillonista.3": "And if the barrel goes crooked, do not be afraid. It is the melody you already know, only it starts from the end.",
+      "dlg.campanara_beat_carillonista.1": "The Carilloneur used to play a moment before every hour, to warn the square. As a child I would run to the window.",
+      "dlg.campanara_beat_carillonista.2": "There was one note missing at the end, was there not? If you played it, thank you. If not, I will hum it tonight.",
+      "boss.contrappeso.codex": "For a century it kept a bell in balance without ever seeing it. Then someone cut the rope. Now it is looking for something else that weighs as much.",
+      "boss.carillonista.codex": "He played a merry tune before every hour, to warn that it was coming. Now the hours run backwards, and he warns of those already gone.",
+      "boss.orologio.codex": "They asked it to go back to the hour before the water. It is still trying. Every night it almost gets there, and every night there is one hour left over.",
+      "boss.scampanio.codex": "It was the sound of the feast: every bell at once, in full swing, until the band came back to the square. The band never came back.",
+      "biome.silenzio.desc": "The final area, drained of colour: it returns only where you strike. At the end, the Silence.",
+      "boss.silenzio.codex": "A whole choir, standing still on the same note. Nobody wants to be the first to stop. Look long enough and you always recognise someone.",
+      "boss.prima_voce.codex": "She sings a phrase, then stops and waits. She has done so for centuries. She does not mind how well you sing: she wants someone to answer.",
+      "boss.silenzio.count": "Heard to the end: {n}",
+      "boss.prima_voce.count": "You answered her: {n}",
+      "dlg.eco_killed_silenzio.1": "The Silence took you right at the threshold. Do not be afraid: it only put you on pause. Pauses end.",
+      "dlg.eco_killed_silenzio.2": "Its note always leaves a gap. Do not rush through it: get there first, and wait for me. When the line arrives, two of us must be standing there: you, and the step you left two beats ago.",
+      "dlg.eco_killed_silenzio.3": "Three answers like that, and the note breaks.",
+      "dlg.eco_killed_silenzio_ancora.1": "When you see me turn black, it is no longer me: I repeat your blows against you. Step aside. Or strike me three times, and I will come back.",
+      "dlg.eco_killed_silenzio_ancora.2": "And when the Silence stops everything, you and I can still move. It lasts three beats: use them to find the gap.",
+      "dlg.eco_killed_prima_voce.1": "Did you recognise her? She sang before I did. She means you no harm. She wants to know if you will answer this time.",
+      "dlg.eco_killed_prima_voce.2": "When she leaves a golden note in the air, strike it before the circle closes. If I strike it for you, that counts too. She stops, and listens to you.",
+      "dlg.eco_killed_prima_voce.3": "And do not stand on your own footsteps. She retraces them all, two beats later. Like me.",
+      "dlg.maestro_biblioteca.2": "The Silence copied them all, and then erased the originals.",
+      "enemy.archivista": "Card Cabinet",
+      "dlg.archivista_killed_palinsesto.1": "The Palimpsest always rewrites the last thing it wrote, in the same place. Where the floor was safe before, it still is.",
+      "dlg.archivista_killed_palinsesto.2": "Four blue notes surface in the scraped band: touch them all. It only wants someone to read it, and for a moment it stops.",
+      "dlg.archivista_killed_rilegatore.1": "The thread on the floor does nothing to you. It hurts when he pulls it: the corners close in the order he sewed them.",
+      "dlg.archivista_killed_rilegatore.2": "Make him cross his own thread. With every knot he stays tangled a little longer.",
+      "dlg.archivista_beat_rilegatore.1": "The Bookbinder undid one last stitch, the one on his own lips. And then he said nothing.",
+      "dlg.archivista_beat_rilegatore.2": "Last night my books opened on their own. I let them.",
+      "dlg.archivista_killed_amanuense.1": "The Scribe copies your blows: where you struck them, in the same rhythm. Strike, then move elsewhere.",
+      "dlg.archivista_killed_amanuense.2": "When you close in he backs away without looking. Push him into his own drawing: once his sheet is stained, he stands still.",
+      "dlg.archivista_killed_amanuense.3": "And when he sings, the last note is missing. Strike as the circle closes, and put it there yourself.",
+      "dlg.archivista_beat_amanuense.1": "The Scribe came by. He asked me for a blank sheet, and copied nothing onto it.",
+      "dlg.archivista_beat_amanuense.2": "He was humming a song I have on none of my shelves. I pretended not to hear.",
+      "dlg.custode_killed_trombettiere.1": "The Trumpeter plays for as long as his breath lasts, and you were standing in front of it. When it runs out he stays doubled over: strike him then.",
+      "dlg.custode_killed_trombettiere.2": "If a note from a tuned pipe hits him while he blows, his breath breaks. And he stays down longer.",
+      "dlg.custode_beat_trombettiere.1": "The Trumpeter has found the other signal. Two short notes, and then no more.",
+      "dlg.custode_beat_trombettiere.2": "He had been looking for the halt all his life. A pity the band was too far away to hear it.",
+      "dlg.custode_killed_timpanista.1": "The Timpanist splits the room in two. Before the blows he taps them out softly: watch which drum he touches, and go to the other side.",
+      "dlg.custode_killed_timpanista.2": "Dash beside the drum as it swells and that blow dies out. Silence two, and he loses the beat.",
+      "dlg.custode_beat_timpanista.1": "The Timpanist is asleep at last. He believed that without him time would end.",
+      "dlg.custode_beat_timpanista.2": "Instead the beat came back on its own. You can hear it even from here, if you hold your breath.",
+      "dlg.custode_beat_fanfara.1": "The Fanfare has stopped. In the end, it called its own halt.",
+      "dlg.custode_beat_fanfara.2": "Every band sets out from a square. I wonder if someone down there is still waiting for it.",
       "banner.organaro3": "UNDERWATER",
       "banner.acquasantiera2": "OVERFLOW",
       "banner.acquasantiera3": "LIVING WATER",
       "banner.corale2": "RESPONSORY",
       "banner.corale3": "DIES IRAE",
       "banner.sagrestano2": "LOCKDOWN",
-      "banner.cantoria2": "TWO VOICES"
+      "banner.cantoria2": "TWO VOICES",
+      "banner.ottonaio3": "THE MOULD",
+      "boss.ottonaio.codex": "He cast every instrument in the city, and not one came out wrong. Only one he never poured: the one that had to know when to stop. The mould is still there, empty.",
+      "banner.trombettiere2": "OUT OF BREATH",
+      "boss.trombettiere.codex": "He had two signals to give the band: march and halt. He can no longer find the second.",
+      "banner.breath": "BREATH BROKEN",
+      "banner.bibliotecario3": "OUT LOUD",
+      "banner.palinsesto3": "THE TEXT BENEATH", "boss.palinsesto.codex": "Parchment was dear, so it was scraped clean and written over. The Silence scraped this one a thousand times. Something underneath grew angry.",
+ "banner.contrappeso2": "A NEW ROPE", "banner.carillonista2": "CROOKED BARREL", "banner.orologio3": "ONE HOUR TOO MANY", "banner.scampanio3": "EMPTY SQUARE",
+      "banner.campanone3": "THE LAST TOLL", "banner.indice3": "ERRATA", "boss.indice.codex": "At first it was only a list, handy for finding songs. Then someone added a column: “allowed”. And another.",
+      "banner.amanuense2": "BY HEART", "boss.amanuense.codex": "He copied thousands of songs and handed them all in. One, he said, was lost. He still hums it when he thinks he is alone.",
+      "banner.rilegatore2": "SEWN SHUT", "boss.rilegatore.codex": "The erased books kept opening on their own, as if to be seen. He sewed them all shut. Even the ones that wept.",
+      "banner.fanfara3": "NO WAY BACK",
+      "banner.listen": "LISTENING",
+      "boss.fanfara.codex": "The order read: leave the square, and return to it. The last word was struck out, and no one ever called the halt.",
+      "banner.timpanista2": "DOUBLE TIME",
+      "banner.tempo": "LOST THE BEAT",
+      "boss.timpanista.codex": "The whole Brass Reedbed keeps time because he beats. He tried to rest once: for an instant he heard the Silence.",
+      "banner.ventilabro3": "GASPING",
+      "boss.ventilabro.codex": "It was the lung of an organ as big as a hill. The organ fell centuries ago, but no one told it that it could stop breathing."
     }
   }
 }

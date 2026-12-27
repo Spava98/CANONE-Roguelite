@@ -1,6 +1,6 @@
 -- L'Acquasantiera rifatta (docs/plan/boss-redesign.md, sezione 5), generata in Aseprite headless:
---   aseprite-live → run_lua: return dofile("C:/Users/loren/Desktop/RogueLite/art/aseprite/acquasantiera.lua")
--- Disegno a 64×64 in celle 80×72, stesso stile e stessa tela di organaro.lua.
+--   aseprite.exe -b --script art/aseprite/acquasantiera.lua
+-- Disegno a 64×64 in celle 80×72, resa della schermata iniziale (lume_kit.lua) come organaro.lua.
 -- Tre forme: 1 angelo di marmo intero nel fonte, 2 crepato con un'ala sola, 3 figura velata d'acqua con l'aureola.
 -- Per forma: idle, cast_/act_ per gesto (asperge, versa, immerge, alza), spent. Poi trans1, trans2, death.
 -- Esce: art/aseprite/bosses/acquasantiera_gd.aseprite (tag per animazione),
@@ -12,266 +12,176 @@
 local ROOT = "C:/Users/loren/Desktop/RogueLite/"
 local FW, FH = 80, 72
 local OX, OY = 8, 8
-local OUTLINE = Color { r = 8, g = 10, b = 20, a = 255 }
+local K = dofile(ROOT .. "art/aseprite/lume_kit.lua")
+local F = dofile(ROOT .. "art/aseprite/lume_figures.lua")(K)
+local sin, cos, abs, floor, max, min = math.sin, math.cos, math.abs, math.floor, math.max, math.min
+local hash, curve = K.hash, K.curve
+-- Colore di Aseprite, per gli effetti fatti sull'immagine finita.
+local function hex(s) local c = K.col(s) return Color { r = c[1], g = c[2], b = c[3], a = c[4] } end
+local OUTLINE = hex(K.INK)
 
--- ─── Colori ─────────────────────────────────────────────────────────────
+local MARBLE2, VEIN = "#b4bcd0", "#565c84"        -- schegge di marmo che cadono
+local GOLD2 = "#ffe9a0"
+local WATER, WATER2, FOAM = "#2b7590", "#86cfcf", "#f6fbe6"
+local INK = K.INK
 
-local function hex(s)
-  if type(s) ~= "string" then return s end
-  local n = tonumber(s:sub(2, 7), 16)
-  return Color { r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255, a = 255 }
-end
-local function mix(a, b, k)
-  return Color { r = a.red + (b.red - a.red) * k, g = a.green + (b.green - a.green) * k, b = a.blue + (b.blue - a.blue) * k, a = 255 }
-end
-local DEEP, WARM = hex("#1a1030"), hex("#fff4d0")
-local function tone(col, k)
-  local c = hex(col)
-  if k < 0 then return mix(c, DEEP, math.min(0.85, -k * 0.27)) end
-  if k > 0 then return mix(c, WARM, math.min(0.9, k * 0.3)) end
-  return c
-end
-
-local MARBLE, MARBLE2 = "#c8ccd4", "#a4aab6"     -- marmo intero / crepato e bagnato
-local VEIN, MOSS = "#8a92a2", "#5a8a5a"
-local GOLD, GOLD2 = "#d8b450", "#fff0a0"
-local SILVER = "#b8c4d0"
-local WATER, WATER2, FOAM = "#3f9fc0", "#6fd0ee", "#dff8ff"
-local DARKW = "#1c4a66"
-local INK = "#080a14"
-
-local function hash(a, b) local h = math.sin(a * 127.1 + b * 311.7) * 43758.5453 return h - math.floor(h) end
-
--- ─── Tela (come organaro.lua) ───────────────────────────────────────────
-
-local function canvas(W, H, ox, oy)
-  W, H, ox, oy = W or FW, H or FH, ox or OX, oy or OY
-  local g = { body = {}, fx = {}, W = W, H = H }
-  local function put(t, x, y, col)
-    x, y = math.floor(x + 0.5) + ox, math.floor(y + 0.5) + oy
-    if x >= 0 and y >= 0 and x < W and y < H then t[y * W + x] = hex(col) end
-  end
-  function g.px(x, y, col) put(g.body, x, y, col) end
-  function g.fxp(x, y, col) put(g.fx, x, y, col) end
-  function g.rect(x, y, w, h, col, fx)
-    for yy = math.floor(y + 0.5), math.floor(y + h + 0.5) - 1 do
-      for xx = math.floor(x + 0.5), math.floor(x + w + 0.5) - 1 do put(fx and g.fx or g.body, xx, yy, col) end
-    end
-  end
-  function g.line(x0, y0, x1, y1, col, wdt, fx)
-    wdt = wdt or 1
-    local n = math.max(math.abs(x1 - x0), math.abs(y1 - y0), 1)
-    for i = 0, n do
-      local x, y = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n
-      g.rect(x - math.floor(wdt / 2), y - math.floor(wdt / 2), wdt, wdt, col, fx)
-    end
-  end
-  function g.sphere(cx, cy, r, col, ry)
-    ry = ry or r
-    for y = -ry, ry do for x = -r, r do
-      local nx, ny = x / (r + 0.5), y / (ry + 0.5)
-      local d = nx * nx + ny * ny
-      if d <= 1 then
-        local nz = math.sqrt(1 - d)
-        local l = -0.5 * nx - 0.6 * ny + 0.62 * nz
-        local k = (l > 0.9 and 2) or (l > 0.6 and 1) or (l > 0.22 and 0) or (l > -0.15 and -1) or -2
-        g.px(cx + x, cy + y, tone(col, k))
-      end
-    end end
-  end
-  function g.ellipse(cx, cy, rx, ry, col, fx)
-    for y = -ry, ry do for x = -rx, rx do
-      if (x * x) / (rx * rx + 0.3) + (y * y) / (ry * ry + 0.3) <= 1 then
-        if fx then g.fxp(cx + x, cy + y, col) else g.px(cx + x, cy + y, col) end
-      end
-    end end
-  end
-  function g.image()
-    local img = Image(W, H, ColorMode.RGB)
-    local function solid(x, y)
-      if x < 0 or y < 0 or x >= W or y >= H then return false end
-      return g.body[y * W + x] ~= nil
-    end
-    for y = 0, H - 1 do for x = 0, W - 1 do
-      if solid(x, y) then img:drawPixel(x, y, g.body[y * W + x])
-      elseif solid(x - 1, y) or solid(x + 1, y) or solid(x, y - 1) or solid(x, y + 1) then img:drawPixel(x, y, OUTLINE) end
-    end end
-    for i, c in pairs(g.fx) do img:drawPixel(i % W, i // W, c) end
-    return img
-  end
-  return g
-end
-
--- ─── Parti ──────────────────────────────────────────────────────────────
+local function canvas(W, H, ox, oy) return F.flat(K.canvas(W or FW, H or FH, { ox = ox or OX, oy = oy or OY, amp = 0.62 })) end
 
 local CX = 32
 
 -- Ala: arco in alto, penne remiganti che scendono verso la punta. side -1 sinistra, 1 destra; spread 0..1 (alzata).
 local function wing(g, side, form, f, spread, broken)
-  local stone = form == 2 and MARBLE2 or MARBLE
-  local sx, sy = CX + side * 7, 26
-  local len = broken and 8 or 21
-  local lift = math.floor(spread * 6)
-  for i = 0, len do
-    local x = sx + side * i
-    local u = i / 21
-    local top = sy - 9 - lift - math.floor(math.sin(u * 2.6) * 9)
-    local bottom = sy + 2 + math.floor(u * 22) - lift
-    if broken and i >= len - 1 then bottom = top + 3 + (i % 2) * 3 end
-    for y = top, bottom do
-      local d = y - top
-      local col
-      if d == 0 then col = tone(stone, 2)
-      elseif d < 5 then col = tone(stone, 1)                       -- copritrici
-      else
-        -- Remiganti: strisce verticali che si scuriscono verso il basso.
-        local band = (i + (d > 12 and 1 or 0)) % 3
-        col = tone(stone, (band == 0) and -2 or ((d > (bottom - top) * 0.7) and -1 or 0))
-      end
-      if d >= 5 and d % 5 == 0 and (i % 3) == 1 then col = tone(stone, -1) end
-      g.px(x, y, col)
-    end
-  end
-  if broken then
-    for i = 0, 5 do g.px(sx + side * (len - (i % 2)), sy - 8 + i * 3, INK) end
-  elseif form == 1 and side == -1 then
-    g.px(sx - 12, sy - 6, MOSS); g.px(sx - 13, sy - 5, MOSS); g.px(sx - 14, sy + 10, MOSS)
-  end
+  local sx, lift = CX + side * 7, floor(spread * 6)
+  local last = broken and 0.4 or 1
+  local dk = (form == 2 and -0.12 or 0) + (side > 0 and -0.05 or 0.03)
+  local function arc(u) return sx + side * 21 * u, 18 - lift - sin(u * 2.6) * 9 end
+  local function vein(s, q) return K.MARBLE, (abs(q) < 0.2 and 0.12 or 0) - (s > 0.8 and 0.1 or 0) + (hash(floor(s * 9), side) > 0.86 and -0.1 or 0) end
+  -- Remiganti, poi due file di copritrici: ogni penna è una parte, così i bordi si leggono.
+  for k = 9, 0, -1 do local u = k / 9 if u <= last then
+    local x, y = arc(u)
+    g.limb { x0 = x, y0 = y + 5, x1 = x + side * (0.5 + u * 1.5), y1 = 27 + u * 22 - lift - (broken and u * 26 or 0), r0 = 2.3, r1 = 1.5, k = dk - 0.06, mat = vein }
+  end end
+  for k = 8, 0, -1 do local u = k / 8 if u <= last then
+    local x, y = arc(u)
+    g.limb { x0 = x, y0 = y + 3, x1 = x + side * u, y1 = y + 11 + u * 4, r0 = 2.2, r1 = 1.7, k = dk + 0.04, mat = vein }
+  end end
+  for k = 7, 0, -1 do local u = k / 7 if u <= last then
+    local x, y = arc(u)
+    g.limb { x0 = x, y0 = y + 1, x1 = x + side * u, y1 = y + 5, r0 = 2.2, r1 = 1.8, k = dk + 0.12, mat = vein }
+  end end
+  g.part()
+  local px, py = arc(0)
+  for k = 1, 10 do local u = k / 10 if u <= last then
+    local x, y = arc(u)
+    g.limb { x0 = px, y0 = py, x1 = x, y1 = y, r = 2.2, ramp = K.MARBLE, k = dk + 0.14, same = true }
+    px, py = x, y
+  end end
+  if broken then for j = 0, 5 do g.px(px + side * (j % 2) + side, py - 2 + j * 2, INK) g.px(px + side * (1 - j % 2), py - 1 + j * 2, "#30345a") end
+  elseif form == 1 and side == -1 then for _, m in ipairs { { -12, -9 }, { -13, -8 }, { -11, -8 }, { -15, 8 }, { -14, 9 } } do g.px(sx + m[1], 26 + m[2] - lift, "#569c7e", true) end end
 end
 
 local function halo(g, cx, cy, glow, form)
-  local col = form == 3 and GOLD2 or GOLD
-  for s = 0, 23 do
-    local a = s / 24 * math.pi * 2
-    local x, y = cx + math.cos(a) * 8, cy + math.sin(a) * 2.2
-    if form == 3 then g.fxp(x, y, (s % 3 == 0) and "#ffffff" or col) else g.px(x, y, s < 12 and tone(col, -1) or col) end
+  for a = 0, 39 do
+    local q = a / 40 * 2 * math.pi
+    local x, y = cx + 0.5 + cos(q) * 8.6, cy + sin(q) * 2.4
+    local front = sin(q) > 0
+    if form == 3 then g.fxp(x, y, a % 5 == 0 and "#ffffff" or "#ffe9a0") g.fxp(x, y - 1, "#ffcf5c80")
+    else g.px(x, y, front and "#ffe9a0" or "#ac7c30") g.px(x, y + 1, front and "#dba441" or "#7a5228") end
   end
-  if glow then
-    for s = 0, 5 do
-      local a = s * 1.05 + glow
-      g.fxp(cx + math.cos(a) * 11, cy - 2 + math.sin(a) * 4, GOLD2)
-    end
-  end
+  if form ~= 3 then for k = -1, 1 do g.px(cx + k * 5, cy + 2 - abs(k), "#a02c3c") end end
+  if form == 3 or glow then g.haze(cx, cy, 14, 6, "#ffcf5c60", 0.9) end
+  if glow then for s = 0, 7 do
+    local a = s * 0.785 + glow
+    g.fxline(cx + cos(a) * 10, cy - 1 + sin(a) * 4, cx + cos(a) * 14, cy - 1 + sin(a) * 6.4, s % 2 == 0 and "#fffbe0" or "#ffcf5c")
+  end end
 end
 
 local function head(g, cx, cy, form, bow)
   cy = cy + (bow or 0)
   if form == 3 then
     -- Velo d'acqua: cappuccio che scende sulle spalle, viso appena accennato.
-    g.sphere(cx, cy, 7, WATER2, 8)
-    g.rect(cx - 8, cy - 2, 2, 12, WATER); g.rect(cx + 7, cy - 2, 2, 12, WATER)
-    g.rect(cx - 4, cy + 1, 9, 5, tone(WATER, -1))
-    g.px(cx - 2, cy + 2, FOAM); g.px(cx + 2, cy + 2, FOAM)
-    g.px(cx - 5, cy - 5, FOAM); g.px(cx - 4, cy - 6, "#ffffff")
+    g.lathe { cx = cx + 0.5, y0 = cy - 9, y1 = cy + 12, w = curve { { 0, 2.4 }, { 0.2, 6.4 }, { 0.45, 7.8 }, { 1, 10.4 } }, mat = function(u, t) return K.COLD, 0.14 - 0.22 * max(0, sin(u * 7 + t * 4)) ^ 2 end }
+    g.ball { cx = cx + 0.5, cy = cy + 1, rx = 5, ry = 6.4, k = 0.06, mat = function(u, v)
+      if abs(v + 0.05) < 0.2 and abs(abs(u) - 0.5) < 0.3 then return K.COLD, -0.4 end
+      return K.COLD, v > 0.5 and 0 or 0.16
+    end }
+    for _, d in ipairs { -3, 2 } do g.px(cx + d, cy + 1, "#fffbe0") g.px(cx + d + 1, cy + 1, "#fffbe0") g.px(cx + d + (d < 0 and 1 or 0), cy + 2, "#4aa3b4") g.haze(cx + d + 0.5, cy + 1, 3, 2, "#f6fbe680", 0.8) end
+    g.px(cx, cy + 5, "#1c4f6c") g.px(cx + 1, cy + 5, "#1c4f6c") g.px(cx - 4, cy - 6, "#f6fbe6") g.px(cx - 5, cy - 5, "#f6fbe6")
     return
   end
-  local stone = form == 2 and MARBLE2 or MARBLE
-  -- Capelli scolpiti dietro e sopra, il viso liscio e più chiaro davanti.
-  g.sphere(cx, cy - 1, 8, tone(stone, -1), 7)
-  for _, d in ipairs({ { -6, -5 }, { -3, -7 }, { 1, -8 }, { 5, -6 }, { -8, -1 }, { 8, -1 }, { -7, 3 }, { 7, 3 } }) do
-    g.sphere(cx + d[1], cy + d[2], 2, tone(stone, -1))
+  local dk = form == 2 and -0.1 or 0
+  -- Riccioli scolpiti, poi il viso liscio.
+  g.ball { cx = cx + 0.5, cy = cy, rx = 8, ry = 8, ramp = K.MARBLE, k = dk - 0.24 }
+  for _, d in ipairs { { -8, 3 }, { 8.6, 3 }, { -8.4, -1 }, { 9, -1 }, { -7, -5 }, { 7.6, -5 }, { -3.6, -7.6 }, { 4.4, -7.6 }, { 0.4, -8.4 } } do
+    g.ball { cx = cx + d[1], cy = cy + d[2], rx = 2.7, ramp = K.MARBLE, k = dk - 0.06 } g.px(cx + d[1] - 0.5, cy + d[2] - 0.5, "#565c84")
   end
-  g.sphere(cx, cy + 1, 5, tone(stone, 1), 6)
-  -- Occhi chiusi, naso, bocca.
-  g.rect(cx - 3, cy + 1, 2, 1, tone(stone, -3)); g.rect(cx + 2, cy + 1, 2, 1, tone(stone, -3))
-  g.px(cx, cy + 3, tone(stone, -1)); g.rect(cx - 1, cy + 5, 3, 1, tone(stone, -2))
+  F.head(g, { x = cx + 0.5, y = cy + 1, r = 5.4, ry = 6.6, yaw = 0.05, ramp = K.MARBLE, k = dk + 0.34, eyes = "none", sunk = 0.08 })
+  -- Occhi chiusi, naso dritto, bocca serena.
+  g.line(cx - 4, cy, cx - 2, cy, "#30345a") g.line(cx + 2, cy, cx + 4, cy, "#30345a") g.px(cx - 4, cy - 2, "#868eae") g.px(cx - 3, cy - 3, "#868eae") g.px(cx + 3, cy - 3, "#868eae") g.px(cx + 4, cy - 2, "#868eae")
+  g.line(cx, cy - 1, cx, cy + 2, "#f8faf0") g.px(cx + 1, cy + 2, "#868eae")
+  g.line(cx - 1, cy + 5, cx + 1, cy + 5, "#565c84") g.px(cx, cy + 6, "#868eae")
   if form == 2 then
-    g.line(cx + 2, cy - 6, cx + 4, cy + 2, INK); g.px(cx - 5, cy + 4, MOSS)
-    -- Lacrime d'acqua dagli occhi.
-    g.fxp(cx - 3, cy + 3, WATER2); g.fxp(cx + 3, cy + 3, WATER2)
+    for _, l in ipairs { { 2, -8, 4, -4 }, { 4, -4, 3, 0 }, { 3, 0, 5, 4 } } do g.line(cx + l[1], cy + l[2], cx + l[3], cy + l[4], INK) end
+    g.px(cx - 5, cy + 4, "#569c7e") g.px(cx - 4, cy + 5, "#30705e")
+    for j = 1, 5 do g.fxp(cx - 3, cy + j, j % 2 == 0 and "#c9f0dc" or "#4aa3b4") if j < 4 then g.fxp(cx + 2, cy + j, "#86cfcf") end end
   end
 end
 
 -- Veste a pieghe fino ai piedi. form 3: acqua che scorre.
 local function robe(g, cx, top, form, f, dy)
   local bottom = 60
-  for y = top, bottom do
-    local t = (y - top) / math.max(1, bottom - top)
-    local hw = math.floor(8 + t * 6)
-    for x = -hw, hw do
-      local col
-      if form == 3 then
-        -- Rivoli che scendono lungo la veste, a velocità diverse.
-        local run = (y - f * (2 + (x + 20) % 3) + (x + 20) * 7) % 12
-        col = ((x + hw) < 3 and WATER2) or ((hw - x) < 3 and DARKW) or WATER
-        if x % 3 == 0 and run < 3 then col = run == 0 and FOAM or WATER2 end
-      else
-        local stone = form == 2 and MARBLE2 or MARBLE
-        local fold = (x + 40) % 5
-        col = tone(stone, (fold == 0 and -1) or (fold == 1 and 1) or 0)
-        if x < -hw + 2 then col = tone(stone, 1) elseif x > hw - 2 then col = tone(stone, -2) end
-      end
-      g.px(cx + x, y, col)
+  if form == 3 then
+    g.lathe { cx = cx + 0.5, y0 = top, y1 = bottom, w = curve { { 0, 7 }, { 0.12, 9.4 }, { 0.4, 8 }, { 0.8, 12 }, { 1, 16 } }, mat = function(u, t, x, y)
+      if t > 0.86 and hash(floor((u + 4) * 4 + f), 1) < (t - 0.86) * 4 then return nil end
+      local run = (y - f * (2 + floor((u + 4) * 5) % 3) + floor((u + 4) * 5) * 7) % 13
+      local v = -0.06 + 0.16 * sin(u * 8 + t * 3)
+      if floor((u + 4) * 5) % 2 == 0 and run < 4 then v = v + 0.5 - run * 0.1 end
+      return K.COLD, v
+    end }
+    return
+  end
+  local dk = form == 2 and -0.1 or 0
+  g.lathe { cx = cx + 0.5, y0 = top, y1 = bottom, w = curve { { 0, 6 }, { 0.1, 9 }, { 0.28, 7.6 }, { 0.7, 11.4 }, { 1, 14.4 } }, k = dk, mat = function(u, t)
+    if t > 0.24 and t < 0.3 then return K.GOLD, form == 2 and -0.2 or 0.04 end
+    if t > 0.93 and t < 0.97 then return K.GOLD, form == 2 and -0.24 or -0.06 end
+    -- Scollo a perle e pieghe profonde che si aprono in basso.
+    if t < 0.09 and abs(u) < 0.9 then return K.GOLD, floor((u + 4) * 8) % 2 == 0 and 0.2 or -0.2 end
+    local fold = t < 0.24 and 0.12 * sin(u * 6 + (u > 0 and -1 or 1) * t * 22) or -0.36 * max(0, sin(u * 6.5 + 0.6 * sin(t * 5))) ^ 2
+    if t > 0.66 and hash(floor(u * 6), floor(t * 14)) > (form == 2 and 0.76 or 0.92) then return K.VERD, 0 end
+    return K.MARBLE, 0.08 + fold
+  end }
+  if form == 1 then g.line(cx - 4, top + 14, cx - 6, top + 20, "#868eae") g.line(cx - 6, top + 20, cx - 5, top + 25, "#868eae")
+  else
+    for _, l in ipairs { { -3, 2, 1, 8 }, { 1, 8, -1, 14 }, { -1, 14, 4, 21 }, { 4, 21, 1, 28 }, { 8, 18, 6, 24 }, { 6, 24, 11, 31 }, { -8, 20, -5, 26 } } do
+      g.line(cx + l[1], top + l[2], cx + l[3], top + l[4], INK) g.px(cx + l[1] + 1, top + l[2] + 1, "#f8faf0")
     end
+    for s = 0, 3 do F.drip(g, cx - 9 + s * 6, 46 + (f * 2 + s * 5) % 13) end
   end
-  if form == 1 then
-    g.line(cx - 4, top + 6, cx - 5, top + 20, VEIN); g.px(cx + 9, 54, MOSS); g.px(cx + 10, 55, MOSS); g.px(cx - 11, 57, MOSS)
-  elseif form == 2 then
-    g.line(cx - 3, top + 2, cx + 2, top + 14, INK); g.line(cx + 2, top + 14, cx - 1, top + 24, INK)
-    g.line(cx + 8, top + 18, cx + 11, top + 30, INK)
-    for s = 0, 3 do g.px(cx - 10 + s * 6, 50 + s % 2, MOSS) end
-  end
-  -- Cintura d'oro (marmo).
-  if form ~= 3 then g.rect(cx - 8, top + 9, 17, 2, form == 2 and tone(GOLD, -2) or tone(GOLD, -1)) end
 end
 
 -- Acqua ai piedi: il fonte (forma 1), una pozza (2), la figura che nasce dall'acqua (3).
 local function feetWater(g, form, f)
-  g.ellipse(CX, 61, 17, 3, WATER, true)
-  g.ellipse(CX, 61, 12, 2, WATER2, true)
-  for k = 0, 6 do
-    local a = f * 0.5 + k * 0.9
-    g.fxp(CX + math.cos(a) * 16, 61 + math.sin(a) * 3, FOAM)
-  end
-end
-
-local function hand(g, x, y, form)
-  local col = form == 3 and WATER2 or (form == 2 and MARBLE2 or MARBLE)
-  g.rect(x - 1, y - 1, 3, 3, col); g.px(x - 1, y - 1, tone(col, 1)); g.px(x + 1, y + 1, tone(col, -1))
+  g.pool(CX + 0.5, 60.6, 19, 3.6, f, 240)
+  for k = 0, 8 do local a = f * 0.5 + k * 0.7 g.fxp(CX + cos(a) * 18, 60 + sin(a) * 3.2, k % 2 == 0 and FOAM or "#c9f0dc") end
 end
 
 local function arm(g, sx, sy, hx, hy, form)
-  local col = form == 3 and WATER or (form == 2 and MARBLE2 or MARBLE)
-  -- Bordo scuro: il braccio si stacca dalla veste dello stesso marmo.
-  g.line(sx, sy, hx, hy, form == 3 and DARKW or tone(col, -3), 5)
-  g.line(sx, sy, hx, hy, col, 3)
-  g.line(sx, sy - 1, hx, hy - 1, tone(col, 1), 1)
-  hand(g, hx, hy, form)
+  local s = sx < CX and -1 or 1
+  local rmp = form == 3 and K.COLD or K.MARBLE
+  local dk = (form == 2 and -0.08 or 0.04) + (s > 0 and -0.05 or 0.04)
+  F.arm(g, { x0 = sx, y0 = sy + 1, x1 = hx, y1 = hy, r = 2.7, r1 = 3, ramp = rmp, cuff = form ~= 3 and K.GOLD or nil, hand = rmp, hr = 2, bend = s * 2, bendy = 1.5, k = dk })
 end
 
 -- Conchiglia a ventaglio, piena d'acqua, cerniera in basso. tilt: 0..1 inclinata verso chi guarda.
 local function shell(g, x, y, form, f, tilt, empty)
   tilt = tilt or 0
-  local stone = form == 2 and MARBLE2 or MARBLE
-  for r = 0, 8 do
-    for a = -7, 7 do
-      local ang = a / 7 * 1.25
-      local px = x + math.sin(ang) * r
-      local py = y + 5 - math.cos(ang) * r * 0.75 + tilt * r * 0.25
-      g.px(px, py, tone(stone, (a % 2 == 0) and 1 or -1))
+  g.part()
+  for j = -4, 7 do for i = -10, 10 do
+    local X, Y = i + 0.5, (5 - j) / (0.75 - tilt * 0.2)
+    local r, a = math.sqrt(X * X + Y * Y), math.atan(X, Y)
+    local edge = 9 + 0.7 * cos(a * 11)
+    if r < edge and abs(a) < 1.45 then
+      if r > edge - 1.6 then g.set(x + i, y + j, K.GOLD, 0.66 - a * 0.2)
+      else g.set(x + i, y + j, K.MARBLE, 0.56 + 0.3 * cos(a * 11) - a * 0.16 - (r < 3 and 0.2 or 0) - (form == 2 and 0.1 or 0)) end
     end
-  end
-  for a = -7, 7 do
-    local ang = a / 7 * 1.25
-    g.px(x + math.sin(ang) * 9, y + 5 - math.cos(ang) * 6.75 + tilt * 2.2, GOLD)
-  end
+  end end
+  g.ball { cx = x + 0.5, cy = y + 5.6, rx = 2.4, ry = 1.8, ramp = K.GOLD }
   if not empty then
-    g.ellipse(x, y - 1 + math.floor(tilt * 2), 6, 1, WATER2, true)
-    g.fxp(x - 2 + f % 4, y - 1 + math.floor(tilt * 2), FOAM)
+    local yy = y - 1 + floor(tilt * 2)
+    g.pool(x + 0.5, yy + 0.4, 6.6, 1.9, f, 255)
+    g.fxp(x - 2 + f % 4, yy, "#ffffff")
   end
 end
 
--- Aspersorio: manico d'argento e sfera bucata. ang: direzione dalla mano.
+-- Aspersorio: manico d'argento tornito e sfera traforata. ang: direzione dalla mano.
 local function aspergillum(g, hx, hy, ang, f, wet)
-  local tx, ty = hx + math.cos(ang) * 13, hy + math.sin(ang) * 13
-  g.line(hx, hy, tx, ty, SILVER, 1)
-  g.line(hx - math.cos(ang) * 3, hy - math.sin(ang) * 3, hx, hy, tone(SILVER, -1), 2)
-  g.sphere(tx + math.cos(ang) * 2, ty + math.sin(ang) * 2, 3, SILVER)
-  local bx, by = tx + math.cos(ang) * 2, ty + math.sin(ang) * 2
-  g.px(bx - 1, by, INK); g.px(bx + 1, by + 1, INK)
-  if wet then
-    for s = 0, 2 do g.fxp(bx + s - 1, by + 4 + (f + s * 2) % 5, WATER2) end
-  end
+  local c, s = cos(ang), sin(ang)
+  F.rod(g, hx - c * 4, hy - s * 4, hx + c * 13, hy + s * 13, 1.3, K.MARBLE, 0.12)
+  g.ball { cx = hx - c * 4.6, cy = hy - s * 4.6, rx = 1.7, ramp = K.GOLD }
+  local bx, by = hx + c * 15, hy + s * 15
+  g.ball { cx = bx, cy = by, rx = 3.6, ramp = K.MARBLE, k = 0.14 }
+  for _, d in ipairs { { -1.5, -1 }, { 1, 0 }, { -1, 1.5 }, { 1.4, 2 }, { 0, -2.4 } } do g.px(bx + d[1] - 0.5, by + d[2] - 0.5, "#181a34", true) end
+  if wet then for k = 0, 3 do F.drip(g, bx + k - 1.5, by + 5 + (f + k * 2) % 5) end end
   return bx, by
 end
 
@@ -328,12 +238,14 @@ local function angel(g, form, pose, gesture, f, k, opt)
     wing(g, -1, form, f, spread, false)
     wing(g, 1, form, f, spread, form == 2)
   else
-    -- Il velo che scorre dietro la figura.
-    for i = 0, 8 do
-      local x = CX - 12 + i * 3
-      local h = 18 + (i * 5 + f) % 6
-      g.line(x, 22 + dy, x + math.floor(math.sin(f * 0.6 + i) * 2), 22 + dy + h, i % 2 == 0 and WATER or DARKW, 2)
-    end
+    -- Ali d'acqua: getti che salgono dietro la figura e ricadono.
+    for side = -1, 1, 2 do for i = 6, 0, -1 do
+      local u = i / 6
+      local tx, ty = CX + side * (10 + u * 15), 14 + dy + u * 5 - sin(f * 0.6 + i) * 2
+      g.limb { x0 = CX + side * 5, y0 = 32 + dy + u * 6, x1 = tx, y1 = ty + 3, r0 = 2.4, r1 = 1.8, k = -0.12, mat = function(q) return K.COLD, ((floor(q * 9 - f) % 4) == 0) and 0.36 or 0 end }
+      g.limb { x0 = tx, y0 = ty + 3, x1 = tx + side * (2 + u), y1 = ty + 14 + u * 9 + (f + i) % 3, r0 = 1.8, r1 = 0.8, k = -0.1, same = true, mat = function(q) return K.COLD, ((floor(q * 7 - f) % 3) == 0) and 0.4 or 0 end }
+      F.drip(g, tx + side * 3, ty + 17 + u * 9 + (f * 2 + i) % 5)
+    end end
   end
   feetWater(g, form, f)
   robe(g, CX, 23 + dy, form, f, dy)
@@ -467,12 +379,11 @@ do
     elseif i < 11 then
       angel(g, 2, "immerge", nil, i, 1)
       -- L'ala staccata che cade e si inclina.
-      local fall = (i - 6) * 7
-      for row = 0, 3 do
-        for j = 0, 18 - row * 4 do
-          g.rect(CX + 8 + j, 14 + fall + row * 5 + math.floor(j * 0.4 * (i - 6) / 4), 1, 5, tone(MARBLE2, (row == 0) and 1 or 0))
-        end
-      end
+      local fall, rot = (i - 6) * 7, (i - 6) * 0.22
+      for row = 2, 0, -1 do for j = 6, 0, -1 do
+        local x, y = CX + 9 + j * 3, 14 + fall + j * 3 * rot + row * 2
+        g.limb { x0 = x, y0 = y, x1 = x + 1 - rot * 4, y1 = y + 5 + row * 5, r0 = 2.2, r1 = 1.5, ramp = K.MARBLE, k = -0.1 - row * 0.05 }
+      end end
       if i >= 9 then
         for s = 0, 9 do g.fxp(CX + 14 + math.cos(s) * (s + 4), 58 - (s * 3 + i) % 8, FOAM) end
       end
@@ -532,47 +443,54 @@ end
 local TW, TH = 96, 40
 local function fontImage(state)
   local g = canvas(TW, TH, 0, 0)
-  local cx, cy = 48, 16
-  -- Parete della vasca vista di fronte, con un fregio d'oro.
-  for y = cy, cy + 18 do
-    local t = (y - cy) / 18
-    local hw = math.floor(44 - t * t * 10)
-    for x = -hw, hw do
-      local col = tone(MARBLE, (x < -hw + 3 and 1) or (x > hw - 4 and -2) or ((x + 60) % 9 == 0 and -1) or 0)
-      if y == cy + 6 and x % 4 == 0 then col = GOLD end
-      if y == cy + 7 and (x + 2) % 4 == 0 then col = tone(GOLD, -1) end
-      if state >= 2 and (x * 7 + y * 3) % 23 == 0 then col = tone(MARBLE2, -1) end
-      g.px(cx + x, y, col)
+  local cx, cy = 48, 15
+  g.lathe { cx = cx, y0 = cy + 1, y1 = cy + 21, w = curve { { 0, 45 }, { 0.2, 44 }, { 0.28, 41 }, { 0.8, 38 }, { 1, 41 } }, k = 0.02, mat = function(u, t, x)
+    if t < 0.24 then return K.MARBLE, floor((x - cx) / 2) % 2 == 0 and 0.16 or 0 end
+    if t < 0.32 or t > 0.9 then return K.GOLD, floor(x / 2) % 2 == 0 and 0.12 or -0.12 end
+    -- Archetti con colonnine; in ogni nicchia un'onda d'oro.
+    local a = ((u + 4) * 3.6) % 1
+    local top = 0.4 + 0.2 * (abs(a - 0.5) * 2) ^ 2
+    if a < 0.12 or a > 0.88 then return K.MARBLE, 0.16 end
+    if t > top then
+      if t < top + 0.07 then return K.MARBLE, -0.34 end
+      if abs(t - 0.74 - 0.05 * sin(a * 12)) < 0.035 then return K.GOLD, 0 end
+      if state >= 2 and hash(floor(u * 12), floor(t * 9)) > 0.72 then return K.VERD, -0.1 end
+      return K.NAVY, -0.02
     end
-  end
+    return K.MARBLE, state >= 2 and hash(floor(u * 14), floor(t * 12)) > 0.8 and -0.2 or 0.06
+  end }
   -- Bordo e interno.
-  g.ellipse(cx, cy, 45, 11, tone(MARBLE, 1))
-  g.ellipse(cx, cy, 40, 8, tone(MARBLE, -1))
+  local function disc(rx, ry, yy, fn)
+    g.part()
+    for y = floor(yy - ry), math.ceil(yy + ry) do for x = floor(cx - rx), math.ceil(cx + rx) do
+      local a, b2 = (x + 0.5 - cx) / rx, (y + 0.5 - yy) / ry
+      if a * a + b2 * b2 < 1 then local r2, v = fn(a, b2, x, y) g.set(x, y, r2, v) end
+    end end
+  end
+  disc(46, 11.6, cy, function(a, b2) return K.MARBLE, 0.78 - a * 0.22 + (b2 < -0.6 and -0.1 or 0) end)
+  disc(42, 9.4, cy, function(a) return K.GOLD, 0.5 - a * 0.16 end)
+  disc(41, 8.6, cy + 0.4, function(_, b2) return K.MARBLE, 0.16 + (b2 > 0.4 and 0.24 or 0) end)
   if state == 3 then
-    g.ellipse(cx, cy + 1, 37, 6, "#1a2430")
-    g.ellipse(cx - 8, cy + 2, 10, 2, MOSS)
-    g.line(cx + 14, cy - 8, cx + 22, cy + 16, INK); g.line(cx + 22, cy + 16, cx + 18, cy + 26, INK)
-    g.line(cx - 30, cy - 4, cx - 26, cy + 8, INK)
-    for x = cx + 30, cx + 40 do g.px(x, cy - 9 + (x - cx - 30) // 3, "#1a2430") end
+    disc(37, 6.4, cy + 1.6, function(a, b2, x, y) return K.STONE, 0.08 + hash(floor(x / 3), y) * 0.14 end)
+    g.pool(cx - 9, cy + 3, 12, 2.4, 1, 255)
+    for k = 0, 5 do g.ball { cx = cx + 8 + k * 5, cy = cy + 1 + (k * 7) % 5, rx = 1.6 + k % 3 * 0.5, ry = 1.4, ramp = K.MARBLE, k = -0.1 } end
+    for _, l in ipairs { { 14, -9, 19, 0 }, { 19, 0, 17, 9 }, { 17, 9, 24, 15 }, { 24, 15, 20, 23 }, { -30, -6, -27, 4 }, { -27, 4, -31, 12 }, { -31, 12, -27, 20 } } do g.line(cx + l[1], cy + l[2], cx + l[3], cy + l[4], INK) g.line(cx + l[1] + 1, cy + l[2], cx + l[3] + 1, cy + l[4], "#565c84", true) end
+    for x = cx + 29, cx + 41 do for y = cy - 9, cy - 9 + floor(5 * hash(x, 2)) do g.erase(x, y) end end
+    F.weed(g, cx - 36, cy + 6, 13, 0) F.weed(g, cx + 34, cy + 6, 11, 2)
   else
-    g.ellipse(cx, cy + 1, 37, 6, WATER)
-    g.ellipse(cx, cy + 1, 30, 4, WATER2)
-    for s = 0, 9 do g.fxp(cx - 30 + s * 7, cy + (s % 3) - 1, FOAM) end
-    g.fxp(cx - 10, cy - 2, "#ffffff"); g.fxp(cx + 12, cy + 2, GOLD2)
+    g.pool(cx, cy + 1, 38, 7, state * 2, 255)
+    g.haze(cx - 6, cy - 1, 16, 3, "#c9f0dc", 0.7)
+    for s = 0, 8 do local x = cx - 32 + s * 8 g.fxp(x, cy + (s * 5) % 6 - 2, "#ffffff") g.fxp(x + 1, cy + (s * 5) % 6 - 2, s % 3 == 0 and GOLD2 or FOAM) end
   end
   if state == 2 then
-    -- L'acqua scavalca il bordo davanti in quattro rivoli.
-    for _, x in ipairs({ cx - 30, cx - 10, cx + 12, cx + 32 }) do
-      for y = cy + 9, TH - 1 do
-        g.fxp(x, y, (y % 3 == 0) and FOAM or WATER2); g.fxp(x + 1, y, WATER)
-      end
-    end
+    -- L'acqua scavalca il bordo davanti in quattro veli.
+    for _, x in ipairs { cx - 32, cx - 11, cx + 12, cx + 31 } do for y = cy + 7, TH - 1 do for i = -2, 3 do
+      local v = (y * 2 + i * 5) % 7
+      g.fxp(x + i, y, (i == -2 or i == 3) and "#4aa3b490" or (v < 2 and "#f6fbe6" or (v < 4 and "#86cfcf" or "#4aa3b4")))
+    end end end
     g.line(cx - 6, cy + 8, cx - 2, cy + 18, INK)
   end
-  -- Ombra/acqua alla base.
-  for x = cx - 40, cx + 40 do
-    if (x + state) % 4 ~= 0 then g.fxp(x, cy + 19, state == 3 and "#0e1a24" or WATER) end
-  end
+  for x = cx - 41, cx + 41 do local v = (x * 3 + state) % 11 g.fxp(x, cy + 22, state == 3 and "#0e2a2e" or (v < 3 and "#c9f0dc" or "#4aa3b4")) if v > 2 then g.fxp(x, cy + 23, state == 3 and "#061418" or "#1c4f6c") end end
   return g.image()
 end
 local font = Image(TW, TH * 3, ColorMode.RGB)
@@ -606,16 +524,10 @@ for i = 0, 4 do
 end
 -- Pozza 32×14, 3 fotogrammi (y 24..37): ovale d'acqua con riflessi dorati che scorrono.
 for i = 0, 2 do
-  local ox = i * 32
-  for y = -6, 6 do for x = -15, 15 do
-    local d = (x * x) / 225 + (y * y) / 36
-    if d <= 1 then
-      local col = d > 0.78 and FOAM or (d > 0.55 and WATER or WATER2)
-      if d < 0.55 and (x + y * 2 + i * 3) % 9 == 0 then col = GOLD2 end
-      if d < 0.3 and (x - y + i * 2) % 11 == 0 then col = "#ffffff" end
-      P(ox + 16 + x, 31 + y, col)
-    end
-  end end
+  local g = F.flat(K.canvas(32, 14, { outline = false }))
+  g.pool(16, 7, 15.6, 6.4, i * 4, 255)
+  for k = 0, 6 do local a = k * 0.9 + i * 0.5 g.fxp(16 + cos(a) * (4 + k), 7 + sin(a) * (1.5 + k * 0.4), k % 2 == 0 and GOLD2 or "#ffcf5c") end
+  fxImg:drawImage(g.image(), Point(i * 32, 24))
 end
 fxImg:saveAs(ROOT .. "godot/assets/anim/acquasantiera_fx.png")
 
@@ -647,4 +559,4 @@ sheet:saveAs(ROOT .. "godot/assets/anim/boss2_acquasantiera.png")
 local out = io.open(ROOT .. "godot/assets/anim/boss2_acquasantiera.json", "w")
 out:write(string.format('{"w":%d,"h":%d,"foot":%d,"font":{"w":%d,"h":%d},"anims":{%s}}\n', FW, FH, OY + 63, TW, TH, table.concat(parts, ",")))
 out:close()
-return #ANIMS .. " animazioni dell'Acquasantiera"
+print(#ANIMS .. " animazioni dell'Acquasantiera")

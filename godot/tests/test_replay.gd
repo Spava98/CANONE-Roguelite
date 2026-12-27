@@ -31,6 +31,13 @@ static func scripted_input(w: World, t: int) -> InputFrame:
 
 
 func test_replays_match_ts() -> void:
+	# TS ha solo il cerchio del corpo: qui si confronta tutto il resto (la zona dei colpi ha i suoi test, test_colpi).
+	HurtBox.enabled = false
+	_replays()
+	HurtBox.enabled = true
+
+
+func _replays() -> void:
 	var g = golden("replay.json")
 	if g == null:
 		return

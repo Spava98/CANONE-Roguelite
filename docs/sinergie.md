@@ -17,5 +17,5 @@ Dieci combinazioni che fanno qualcosa che nessuno dei pezzi fa da solo. Ognuna �
 
 Altre combinazioni trovate durante lo sviluppo, non ancora coperte da test:
 - **Campane + Squillo + Brace viva**: ogni rintocco è un colpo dell'arma, quindi la Bruciatura arriva a tutti i nemici nel raggio di ogni campana.
-- **Arco + Punta d'acciaio + Colla di pesce**: le note perforano più nemici e restano conficcate in tutti; la detonazione colpisce l'intera fila.
+- **Arpa + Corda d'acciaio + Colla di pesce**: le note perforano più nemici e restano conficcate in tutti; la detonazione colpisce l'intera fila.
 - **Metronomo + Metronomo d'oro + Unisono (Partitura)**: la serie di battiti non si azzera e per quattro battiti ogni impulso diventa un Accordo.

@@ -1,0 +1,16 @@
+{
+  "_doc": "Zona dei colpi dei nemici rifatti (sim/hurt_box.gd): [mezza larghezza, altezza sopra il centro del corpo], in px, da allargare col raggio di enemies.json. Copre il busto; restano fuori accessori sottili e parti sporgenti. Non viene da TS: export-data non lo tocca. Ogni nemico ridisegnato deve avere la sua voce (test_colpi). In fondo i boss che ne hanno una: la loro vita si tara a parte.",
+  "HP_BY_BIOME": [1.10, 1.25, 1.25, 1.10, 1],
+  "HURT": {
+    "silenzio": [420, 24], "prima_voce": [5, 12],
+    "sordina": [3, 6], "stonatore": [2, 18], "basso": [6, 10], "corista": [2, 16], "annegato": [3, 14], "mantice": [9, 6],
+    "risacca": [7, 1], "goccia": [2, 6], "chierico": [2, 12], "zampillo": [6, 10], "anguilla": [9, 1], "cappellano": [2, 15],
+    "tromba": [3, 12], "cornetta": [4, 12], "ottavino": [1, 20], "flicorno": [10, 10], "piatti": [8, 14], "sassofono": [4, 22],
+    "tuba": [5, 20], "trombone": [6, 14], "fagotto": [4, 20], "leggio": [4, 18], "bombarda": [6, 8], "cimbasso": [12, 3],
+    "tarlo": [7, 1], "pagina": [4, 18], "copista": [2, 14], "inchiostro": [3, 10], "tomo": [5, 20], "segnalibro": [8, 1],
+    "ceralacca": [3, 8], "lettore": [2, 14], "bibliotecaria": [2, 18], "zittitore": [5, 18], "archivista": [5, 26], "censore": [3, 20],
+    "rintocco": [3, 10], "campanella": [3, 16], "lancetta": [1, 22], "pendolo": [4, 22], "batacchio": [6, 6], "gargolla": [5, 10],
+    "carillon": [6, 6], "orologiaio": [2, 14], "campanaro": [2, 14], "corda": [10, 0], "cupola": [14, 24], "bronzo": [8, 12],
+    "ottonaio": [8, 20], "trombettiere": [5, 18], "timpanista": [4, 14], "fanfara": [10, 16], "bibliotecario": [7, 24], "rilegatore": [6, 14], "palinsesto": [30, 44], "amanuense": [5, 18], "indice": [13, 34], "campanone": [12, 28], "contrappeso": [11, 20], "carillonista": [7, 20], "orologio": [10, 26], "scampanio": [14, 28]
+  }
+}

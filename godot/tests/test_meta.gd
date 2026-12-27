@@ -78,6 +78,9 @@ func test_catena_di_run_sul_profilo() -> void:
 	var g = golden("meta.json")
 	if g == null:
 		return
+	# TS non ha le battute sui boss rifatti (bosses_gd.json): qui si parla con il solo elenco esportato.
+	var all: Array = GameData.CONVERSATIONS
+	GameData.CONVERSATIONS = GameData._module("dialogue").CONVERSATIONS
 	var p := Profile.new_profile(0)
 	var i := 0
 	for row in g.chain:
@@ -90,6 +93,11 @@ func test_catena_di_run_sul_profilo() -> void:
 				p = Dialogue.mark_heard(p, c.id)
 		check_same(talk, row.talk, "run %d dialoghi" % i)
 		var ap := Profile.apply_run(p, r)
+		# Differenza voluta da TS: qui i mini-boss battuti si contano in bossKills. Si tolgono per confrontare il resto.
+		for b in r.minibosses:
+			ap.profile.bossKills[b] -= 1
+			if ap.profile.bossKills[b] == 0:
+				ap.profile.bossKills.erase(b)
 		var debut := Unlocks.grant_debut(ap.profile)
 		var lore := Dialogue.grant_lore(debut.profile)
 		p = lore.profile
@@ -111,6 +119,7 @@ func test_catena_di_run_sul_profilo() -> void:
 		check_same(_meta_cmp(_sets(MetaConfig.from_unlocks(p.unlocks))), _meta_cmp(row.meta), "run %d configurazione" % i)
 		i += 1
 	check_same(p, _no_boons(g.final), "profilo finale")
+	GameData.CONVERSATIONS = all
 
 
 func test_esportazione() -> void:

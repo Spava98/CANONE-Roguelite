@@ -12,7 +12,7 @@ config_version=5
 
 config/name="CANONE"
 config/description="Roguelite d'azione top-down: ogni tua azione viene ripetuta dalle tue Voci."
-config/version="0.1.0"
+config/version="1.1.0"
 run/main_scene="res://game/app.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 

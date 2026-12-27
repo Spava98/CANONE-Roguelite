@@ -533,21 +533,21 @@ def("risonatore", { A = "brass", C = "lightning" }, {
   ".......bab....",
 })
 
--- Faretra: la faretra di cuoio con le fasce d'argento e le piume rosse delle frecce.
-def("faretra", { A = "leather", B = "silver", C = "red" }, {
-  "..k..k..k.....",
-  "..kj.kj.kj....",
-  "...f..f..f....",
-  "..bbbbbbbb....",
-  "..bdcccccb.a..",
-  "..bdcccccba...",
-  "..bgggggga....",
-  "..bdcccccb....",
-  "..bdccccab....",
-  ".abdcccccb....",
-  "a.bggggggb....",
-  "..bccccccb....",
-  "...bbbbbb.....",
+-- Corde tese: la matassa di corde di budello avvolte, legata da un nastro rosso (l'id viene dalla vecchia Faretra).
+def("faretra", { A = "gut", B = "red", C = "silver" }, {
+  "....bccdc.....",
+  "..bcd...ddc...",
+  ".bcd.bbc.cdb..",
+  ".bc.bc.cb.cb..",
+  "bcd.b...c.dcb.",
+  "bfgfgh..c..cb.",
+  "bfgggh..c..cb.",
+  "bcd.b...c.dcb.",
+  ".bc.bc.cb.cb..",
+  ".bcd.bbc.cdb..",
+  "..bcd...dcb.l.",
+  "....bccdcbkl..",
+  "........bk....",
 })
 
 -- Pendolino: il piccolo pendolo appeso alla stecca di legno, che oscilla.
@@ -601,22 +601,22 @@ def("batacchio", { A = "iron", B = "leather" }, {
   ".....bbbb.....",
 })
 
--- Punta d'acciaio: la punta di freccia d'acciaio, larga e affilata, sull'asta.
+-- Corda d'acciaio: la corda lucida avvolta attorno al suo bischero di legno (l'id viene dalla vecchia Punta).
 def("punta_d_acciaio", { A = "steel", B = "wood" }, {
-  "......d.......",
-  ".....cdb......",
-  ".....cdb......",
-  "....ccdbb.....",
-  "....cddbb.....",
-  "...bcdcbba....",
-  "...bcccbba....",
-  "..bcccccbba...",
-  "....aaaaa.....",
-  "......fg......",
-  "......fg......",
-  "......fg......",
-  "......fg......",
-  "......ee......",
+  "....eggge.....",
+  "...efghgfe....",
+  "...efgggfe....",
+  "....effe......",
+  "....fgge......",
+  "..cddddddc....",
+  "..abbbbbbb....",
+  "..cddddddc....",
+  "..abbbbbbbc...",
+  "..cddddddc.d..",
+  "....fgge...d..",
+  "....fgge..dc..",
+  ".....fe..dc...",
+  "........dc....",
 })
 
 -- Molla d'acciaio: la molla a spirale d'acciaio, compressa tra due piattelli.

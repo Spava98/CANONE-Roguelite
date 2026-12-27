@@ -25,6 +25,20 @@ static func _bosses() -> Dictionary:
 static func _lang(code: String) -> Dictionary:
 	var out: Dictionary = _module("i18n_" + code).duplicate()
 	out.merge(_module("bosses_gd").I18N.get(code, {}), true)
+	out.merge(_module("hub_gd").I18N.get(code, {}), true)
+	out.merge(_module("passages").I18N.get(code, {}), true)
+	return out
+
+
+## Il Sagrato: personaggi di hub.json (da TS) con le posizioni della sala rifatta in Godot (hub_gd.json).
+static func _hub() -> Dictionary:
+	var gd: Dictionary = _module("hub_gd")
+	var out: Dictionary = _module("hub").duplicate(true)
+	for n in out.HUB_NPCS:
+		n.x = gd.HUB_POS[n.id][0]
+		n.y = gd.HUB_POS[n.id][1]
+	out.HUB_PORTAL = gd.HUB_PORTAL
+	out.HUB_SPAWN = gd.HUB_SPAWN
 	return out
 
 
@@ -37,6 +51,10 @@ static func _by_id(list: Array) -> Dictionary:
 
 # --- Combattimento ---
 static var ENEMIES: Dictionary = _module("enemies").ENEMIES
+## Zone dei colpi dei nemici rifatti (enemies_gd.json, non da TS): id → [mezza larghezza, altezza]. Vedi sim/hurt_box.gd.
+static var HURT: Dictionary = _module("enemies_gd").HURT
+## Vita in più dei nemici con la zona dei colpi, bioma per bioma: compensa il fatto che si colpiscono più facilmente.
+static var HURT_HP: Array = _module("enemies_gd").HP_BY_BIOME
 static var ENEMY_LIST: Array = _module("enemies").ENEMY_LIST
 ## I boss rifatti in Godot (docs/plan/boss-redesign.md) stanno in bosses_gd.json, che non viene da TS:
 ## sostituiscono per intero la voce esportata con lo stesso id.
@@ -70,18 +88,22 @@ static var TIMBRO_IDS: Array = _module("relics").TIMBRO_IDS
 static var TIMBRO_COLOR: Dictionary = _module("relics").TIMBRO_COLOR
 static var TIMBRO_FORMS: Dictionary = _module("relics").TIMBRO_FORMS
 static var FORM_SIZE: int = int(_module("relics").FORM_SIZE)
+## Quante Forme si possono avere in una run.
+static var FORM_MAX: int = int(_module("relics").FORM_MAX)
 static var PARTITURE: Array = _module("partiture").PARTITURE
 static var PARTITURA_BY_ID: Dictionary = _by_id(PARTITURE)
 
 # --- Run ---
 static var BIOMES: Array = _module("biomes").BIOMES
 static var DEPTH_PER_BIOME: int = int(_module("biomes").DEPTH_PER_BIOME)
-static var ROOMS: Dictionary = _module("rooms").ROOMS
+static var ROOMS: Dictionary = _module("rooms").ROOMS.merged(_module("rooms_gd").NEW_ROOMS, true)
 ## Aggiunte di Godot ai template (rooms_gd.json, docs/plan/navata-art.md §11): oggetti di scena con collisione.
 static var ROOMS_GD: Dictionary = _module("rooms_gd").ROOMS
 static var COMBAT_ROOMS: Array = _module("rooms").COMBAT_ROOMS
 static var ECONOMY: Dictionary = _module("economy").ECONOMY
 static var EVENTS: Array = _module("events").EVENTS
+## Frammenti di storia delle stanze segrete: stessa forma degli eventi, più il bioma.
+static var FRAGMENTS: Array = _module("fragments").FRAGMENTS
 static var EVENT_BY_ID: Dictionary = _by_id(EVENTS)
 static var MUTATORS: Array = _module("mutators").MUTATORS
 static var MUTATOR_BY_ID: Dictionary = _by_id(MUTATORS)
@@ -91,10 +113,18 @@ static var CHARACTER_BY_ID: Dictionary = _by_id(CHARACTERS)
 # --- Meta ---
 static var UNLOCKS: Array = _module("unlocks").UNLOCKS
 static var UNLOCK_BY_ID: Dictionary = _by_id(UNLOCKS)
-static var HUB: Dictionary = _module("hub")
+static var HUB: Dictionary = _hub()
+static var HUB_GD: Dictionary = _module("hub_gd")
 static var LORE: Array = _module("lore").LORE
-static var CONVERSATIONS: Array = _module("dialogue").CONVERSATIONS
+static var CONVERSATIONS: Array = _conversations()
 static var CONTRAPPUNTO: Dictionary = _module("contrappunto")
+
+
+## Le battute sui boss rifatti (bosses_gd.json) si aggiungono a quelle di TS; con lo stesso id ne prendono il posto.
+static func _conversations() -> Array:
+	var ours: Array = _module("bosses_gd").CONVERSATIONS
+	var ids := ours.map(func(c): return c.id)
+	return _module("dialogue").CONVERSATIONS.filter(func(c): return not ids.has(c.id)) + ours
 
 
 ## Timbri di una reliquia: nessuno, uno, o due per i Duetti.
@@ -136,17 +166,19 @@ static func arranged_weapon(weapon: String, arrangement: Variant = null) -> Dict
 			d.combo = [quick, quick.duplicate(), quick.duplicate(), last]
 			d.parryWindow = 5.0
 		"arco_balestra":
-			d.merge({"chargeTicks": 6.0, "minDamage": 13.0, "maxDamage": 16.0, "minSpeed": 360.0, "maxSpeed": 380.0, "fullPierce": 0.0, "recovery": 9.0}, true)
+			# Lira: leggera e svelta, note deboli.
+			d.merge({"fireTicks": 18.0, "damage": 6.0, "strongDamage": 12.0, "strongPierce": 1.0, "detonatePerNote": 3.0, "playMoveMult": 0.95}, true)
 		"arco_arpa":
-			d.merge({"chargeTicks": 36.0, "maxDamage": 40.0}, true)
+			# Arpa da concerto: lenta, arpeggi di tre note e la terza si apre a ventaglio (flag arrowSplit).
+			d.merge({"fireTicks": 36.0, "damage": 18.0, "strongDamage": 24.0, "arpeggio": 3.0, "playMoveMult": 0.6}, true)
 		"campane_carillon":
-			d.merge({"maxBells": 5.0, "bellDamage": 3.5, "bellRadius": 20.0, "selfDamage": 4.0}, true)
+			d.merge({"maxBells": 5.0, "bellDamage": 3.4, "landDamage": 5.0, "bellRadius": 24.0, "selfDamage": 4.0, "placeCooldown": 10.0, "placeTotal": 12.0}, true)
 		"campane_campanone":
-			d.merge({"maxBells": 1.0, "bellDamage": 16.0, "bellRadius": 40.0, "strikeTotal": 40.0, "placeCooldown": 40.0}, true)
+			d.merge({"maxBells": 1.0, "idleStrikes": 1.0, "bellDamage": 26.0, "landDamage": 30.0, "selfDamage": 8.0, "bellRadius": 46.0, "strikeTotal": 36.0, "placeCooldown": 32.0, "placeTotal": 24.0, "flyTicks": 16.0}, true)
 		"metronomo_pendolo":
-			d.merge({"range": 85.0, "tickDamage": 3.0, "pulseDamage": 9.0}, true)
+			d.merge({"range": 90.0, "tickDamage": 3.0, "pulseDamage": 9.5}, true)
 		"metronomo_sirena":
-			d.merge({"range": 65.0, "tickDamage": 3.0, "pulseDamage": 9.0, "pulseGrowth": 0.8, "maxStreak": 6.0}, true)
+			d.merge({"range": 80.0, "tickDamage": 3.0, "pulseDamage": 9.5, "pulseGrowth": 0.8, "maxStreak": 6.0}, true)
 	return d
 
 

@@ -1,19 +1,26 @@
 class_name InputSampler
 extends RefCounted
 ## Costruisce l'InputFrame di un tick da tastiera, mouse e gamepad (porting di sample() in src/engine/input.ts).
-## Va chiamato da _physics_process: le pressioni "just pressed" valgono per il tick fisico corrente.
+## `poll` va chiamato a ogni fotogramma, `sample` a ogni tick: sui monitor veloci e al rallentatore molti
+## fotogrammi non hanno un tick, quindi una pressione resta in attesa del prossimo e vale una volta sola.
 
 var using_pad := false
 var last_aim := Vector2(0, -1)
+## Distanza del nemico agganciato dall'aiuto alla mira, 0 se nessuno (col pad le Campane cadono lì).
+var _assist_dist := 0.0
 ## Scelta da passare al prossimo tick (dono o opzione d'evento), -1 = nessuna.
 var choose := -1
 ## Azioni già premute quando il gioco parte o riprende: non contano finché non vengono rilasciate.
 var _held := {}
+## Pressioni raccolte da `poll` e non ancora passate a un tick.
+var _pressed := {}
+const PRESS_ACTIONS: Array[StringName] = [&"attack", &"dash", &"interact", &"special", &"partitura"]
 
 
 ## Da chiamare quando si passa da un menu al gioco: la conferma col pad (A) altrimenti farebbe anche uno scatto.
 func hold_until_release() -> void:
-	for a: StringName in [&"attack", &"dash", &"interact", &"special", &"partitura"]:
+	_pressed.clear()
+	for a in PRESS_ACTIONS:
 		if Input.is_action_pressed(a):
 			_held[a] = true
 
@@ -24,8 +31,11 @@ func _blocked(a: StringName) -> bool:
 	return _held.has(a)
 
 
-func _just(a: StringName) -> bool:
-	return not _blocked(a) and Input.is_action_just_pressed(a)
+## Raccoglie le pressioni di questo fotogramma. Una volta per fotogramma, anche se non gira nessun tick.
+func poll() -> void:
+	for a in PRESS_ACTIONS:
+		if not _blocked(a) and Input.is_action_just_pressed(a):
+			_pressed[a] = true
 
 
 ## `mouse` è la posizione del puntatore in unità di simulazione.
@@ -55,6 +65,8 @@ func sample(w: World, mouse: Vector2) -> InputFrame:
 		else:
 			aim = last_aim
 		aim = _aim_assist(w, aim)
+		if _assist_dist > 0:
+			aim_dist = _assist_dist
 	else:
 		inp.move_x = key_move.x
 		inp.move_y = key_move.y
@@ -67,12 +79,13 @@ func sample(w: World, mouse: Vector2) -> InputFrame:
 	inp.aim_x = aim.x
 	inp.aim_y = aim.y
 	inp.aim_dist = aim_dist
-	inp.attack_pressed = _just(&"attack")
-	inp.attack_held = not _blocked(&"attack") and Input.is_action_pressed(&"attack")
-	inp.dash_pressed = _just(&"dash")
-	inp.interact_pressed = _just(&"interact")
-	inp.special_pressed = _just(&"special")
-	inp.partitura_pressed = _just(&"partitura")
+	inp.attack_pressed = _pressed.has(&"attack")
+	inp.attack_held = inp.attack_pressed or not _blocked(&"attack") and Input.is_action_pressed(&"attack")
+	inp.dash_pressed = _pressed.has(&"dash")
+	inp.interact_pressed = _pressed.has(&"interact")
+	inp.special_pressed = _pressed.has(&"special")
+	inp.partitura_pressed = _pressed.has(&"partitura")
+	_pressed.clear()
 	inp.choose = choose
 	choose = -1
 	return inp
@@ -80,6 +93,7 @@ func sample(w: World, mouse: Vector2) -> InputFrame:
 
 ## Assistenza di mira: aggancia il nemico più vicino alla direzione puntata.
 func _aim_assist(w: World, aim: Vector2) -> Vector2:
+	_assist_dist = 0.0
 	var cone := deg_to_rad(T.aim_assist_deg)
 	if cone <= 0:
 		return aim
@@ -97,4 +111,5 @@ func _aim_assist(w: World, aim: Vector2) -> Vector2:
 		if diff < best:
 			best = diff
 			out = d / len
+			_assist_dist = len
 	return out

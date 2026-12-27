@@ -13,7 +13,7 @@ static func base_stats(voices: float) -> Dictionary:
 		"notesGain": 1.0, "burnDamage": 1.0, "statusDuration": 1.0, "chainDamage": 1.0, "chainJumps": 0.0,
 		"bleedDamage": 1.0, "poisonDamage": 1.0, "stunDuration": 1.0, "reactionDamage": 1.0,
 		"shopPrice": 1.0, "damageFlat": 0.0, "enemyProjSpeed": 1.0, "statusStacks": 1.0, "parryWindow": 0.0, "poisonMax": 0.0, "enemySpeed": 1.0,
-		"playerDamage": 1.0, "weaponRange": 1.0, "chargeSpeed": 1.0, "arrowPierce": 0.0, "detonateDamage": 1.0,
+		"playerDamage": 1.0, "weaponRange": 1.0, "fireRate": 1.0, "arrowPierce": 0.0, "detonateDamage": 1.0,
 		"bellMax": 0.0, "bellRadius": 1.0, "bellDamage": 1.0, "beamRange": 1.0, "pulseDamage": 1.0,
 		"fiatoGain": 1.0, "partituraCost": 1.0,
 	}

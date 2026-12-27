@@ -32,7 +32,7 @@ Il problema, a colpo d'occhio (`boss-shots/organaro/1_preludio_principale.png`):
 
 ## 1. Scala
 
-Unità: **1 px di gioco**, nessun ridimensionamento degli sprite (niente `scale` diverso da 1, nemmeno per il raggio dei pilastri: ogni taglia ha il suo disegno). Il raggio di collisione della sim non cambia: lo sprite si disegna attorno a quello.
+Unità: **1 px di gioco**, nessun ridimensionamento degli sprite (niente `scale` diverso da 1, nemmeno per il raggio dei pilastri: ogni taglia ha il suo disegno). Il raggio di collisione della sim non cambia: lo sprite si disegna attorno a quello. I colpi del giocatore usano invece la **zona dei colpi**, che segue il busto (regola in `canneto-art.md`, «Zona dei colpi»).
 
 | Categoria | Corpo disegnato | Cella | Rispetto all'eroe | Raggio sim |
 |---|---|---|---|---|
@@ -244,6 +244,8 @@ Regole generali:
 
 ## 9. Boss e mini-boss della Navata
 
+Ogni boss ha la sua stanza dipinta: `docs/plan/stanze-boss.md`.
+
 - **Organaro Annegato**: fatto, è il metro di paragone.
 - **Acquasantiera**, **Corale Affogato** (64×64) e **sagrestano**, **cantoria** (48×48, oggi senza arte propria): si rifanno con il metodo e la scheda di `boss-redesign.md`, insieme alla sessione dei boss. Questa guida fissa solo scala, palette, luce e regole delle animazioni; il move set resta a quella scheda.
 
@@ -399,7 +401,7 @@ Oggi: 10 eventi (`data/json/events.json`), uguali in tutti i biomi. Solo 4 hanno
 
 ### Le scene
 
-Una per evento, cella 64×64 (piede a 60), palette e contorni del §2-3. La scena sta sull'altare (`w.altar`, 240,128) col piede sul bordo alto della pozza della stanza `evento`, una luce calda propria (cero o bagliore) nello strato `props_add`. L'icona "?" sparisce: è la scena a dire che lì c'è qualcosa; il tasto E resta.
+Una per evento, cella 64×64 (piede a 60), palette e contorni del §2-3. La scena sta sull'altare (`w.altar`, 240,158) al centro della stanza `evento`, che non ha più la pozza, una luce calda propria (cero o bagliore) nello strato `props_add`. L'icona "?" sparisce: è la scena a dire che lì c'è qualcosa; il tasto E resta.
 
 Pose per scena: `idle` (6-8 f in ciclo), per ogni opzione che non sia "lascia" una `react_<opzione>` (8-12 f, una volta) e una `after_<opzione>` (2-4 f in ciclo, lo stato finale); `after_lascia` è un gesto piccolo di congedo o niente.
 
@@ -450,3 +452,5 @@ Stesso riquadro 400×222, ma pieno:
 **Porte chiuse per sempre (rami scartati).** Le porte con `dead` in `w.node.doors` non sono più muro liscio: `NavataEnv.draw_door_dead` le disegna murate su tutti e quattro i lati (resta l'arco o restano gli stipiti, il varco è pieno di mattoni storti con malta scura, una X rossa dipinta come quella della minimappa, calcinacci per terra dal lato della stanza). Le chiama `world_view._draw_dead_doors`; fuori dalla Navata c'è un riquadro scuro con la X rossa. La parete alta tiene lontane le vetrate anche dagli archi murati. Il metronomo del battito si sposta nell'angolo anche per le porte murate in basso (sessione della mappa). Prima e dopo: `navata-shots/porte_chiuse_prima_dopo.png`, `porte_chiuse_alto.png`.
 
 **Porte a chiave (bottega e "?").** Con `locked: true`, nella Navata `draw_door_locked` disegna due ante di legno con fasce d'ottone; sopra, in tutti i biomi, `view/door_lock.gd` (`DoorLock`) mette uno spartito tenuto da due catene a V e da un lucchetto (la X è solo delle porte murate), girato con la porta: il lato alto del foglio guarda fuori dalla stanza, il lucchetto dentro. Sul pentagramma manca la chiave di violino: resta l'impronta, che pulsa d'oro se l'eroe ha una chiave. **Apertura:** si vede sulla porta che l'eroe ha davanti, prima di cambiare stanza. Il tempo sta nella sim (`d.opening`, da `World.UNLOCK_TICKS` a 0) e `WorldView._unlock_t` lo scala sui 78 tick di `DoorLock.draw_unlock`: la chiave di violino si accende, il lucchetto salta, le catene cadono, il foglio si arrotola. Verifica con una porta vera: `--serratura=n|s|e|w --chiavi=1 --apri=200`; `--serrate` mette a chiave tutte le porte (solo vista). Anteprima: `navata-shots/porte_spartito.png`.
+
+**Resa della schermata iniziale (2026-12-22).** I personaggi del livello sono ridisegnati col dettaglio di `title.lua`: rampe corte, dithering a matrice 4×4, controluce freddo e caldo, bordi scuri tra le parti. Gli strumenti comuni sono `art/aseprite/lume_kit.lua` (tela, rampe, solidi torniti) e `lume_figures.lua` (teste, vesti, braccia, note). Rifatti: i 6 eroi (16×26 in celle 22×30), i 12 nemici (celle fino a 58×52), le 10 scene «?», Sagrestano e Cantoria, Organaro, Acquasantiera e Corale con i loro oggetti di scena. Nomi delle animazioni, conteggi e sim non cambiano. Nel Codex nemici e boss hanno caselle più grandi (`CODEX_BIG` in `app.gd`) e i boss rifatti usano il disegno nuovo (`PixelArt.boss_still`). I fogli di nemici, boss ed eventi restano in memoria (`PixelArt.STRIP_KEPT`). Restano fuori: personaggi del Sagrato, altri biomi, costumi e Strumenti, proiettili dei mini-boss.

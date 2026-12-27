@@ -1,1 +1,1 @@
-{"DIFFICULTY":{"budgetBase":13,"budgetPerLayer":3.5,"budgetSoftCap":10,"budgetPerLayerLate":1.5,"wavesByLayer":[2,2,2,3,3,3,3,4,4],"hpPerLayer":0.1,"nextWaveAlive":2,"nextWaveTicks":480,"reflectDamage":12}}
+{"DIFFICULTY":{"budgetBase":13,"budgetPerLayer":3.5,"budgetSoftCap":10,"budgetPerLayerLate":1.5,"wavesByLayer":[2,2,2,3,3,3,3,4,4],"hpPerLayer":0.05,"damageByBiome":[1.1,1.15,1.35,1.0,1.0],"enemyHpByBiome":[1.1,1.1,1.5,0.6,1.1],"bossHpByBiome":[0.85,0.75,1.0,0.55,0.4],"nextWaveAlive":2,"nextWaveTicks":480,"reflectDamage":12}}

@@ -24,11 +24,11 @@ static func timbro_counts(relics: Array) -> Dictionary:
 
 
 ## Ricostruisce le fonti attive (reliquie, Forme, Sagrato), le regole speciali e le statistiche.
-## Una Forma si prende al terzo oggetto del suo Timbro e resta per tutta la run.
+## Una Forma si prende al terzo oggetto del suo Timbro e resta per tutta la run; se ne hanno al più FORM_MAX.
 static func rebuild_sources(w: World) -> void:
 	var counts := timbro_counts(w.relics)
 	for t in GameData.TIMBRO_IDS:
-		if int(counts.get(t, 0)) >= GameData.FORM_SIZE and not w.forms.has(t):
+		if int(counts.get(t, 0)) >= GameData.FORM_SIZE and not w.forms.has(t) and w.forms.size() < GameData.FORM_MAX:
 			w.forms.append(t)
 			w.offer_log.append("form:%s" % t)
 			w.emit({"type": "formGain", "timbro": t, "x": w.player.x, "y": w.player.y})

@@ -187,7 +187,8 @@ static func apply_run(p: Dictionary, r: Dictionary) -> Dictionary:
 	q.bestLoop = maxi(q.bestLoop, loops)
 	if r.get("killedBy") != null:
 		q.killedBy[r.killedBy] = int(q.killedBy.get(r.killedBy, 0)) + 1
-	for b in r.bosses:
+	# Anche i mini-boss (TS non li contava): servono al codex e alle battute del Sagrato.
+	for b in r.bosses + r.get("minibosses", []):
 		q.bossKills[b] = int(q.bossKills.get(b, 0)) + 1
 	q.weaponRuns[r.weapon] = int(q.weaponRuns.get(r.weapon, 0)) + 1
 	q.characterRuns[r.character] = int(q.characterRuns.get(r.character, 0)) + 1
@@ -262,28 +263,68 @@ static func import_profile(text: String) -> Variant:
 
 # ---------------- Archiviazione ----------------
 
-## Carica il profilo; senza salvataggio (o illeggibile) ne crea uno nuovo.
-static func load_profile(path := STORAGE_PATH, now := -1) -> Dictionary:
-	if now < 0:
-		now = int(Time.get_unix_time_from_system() * 1000)
-	if FileAccess.file_exists(path):
-		# JSON.new().parse non stampa errori del motore: un file rovinato è un caso previsto, non un guasto.
-		var json := JSON.new()
-		var data = json.data if json.parse(FileAccess.get_file_as_string(path)) == OK else null
-		if data is Dictionary:
-			var p = migrate(data)
-			if p != null:
-				return p
-		push_warning("profilo illeggibile, ne parte uno nuovo: %s" % path)
-	return new_profile(now)
+## Esito dell'ultimo `load_profile`, per avvisare chi gioca: "" tutto bene, "backup" ripreso dalla copia,
+## "lost" illeggibile (ne parte uno nuovo, il file resta in `.rovinato`), "future" scritto da una versione più nuova.
+static var load_status := ""
 
 
-## Scrive su un file temporaneo e poi lo rinomina: un'interruzione non lascia mai un profilo a metà.
-static func save_profile(p: Dictionary, path := STORAGE_PATH) -> bool:
+## Dizionario da un file JSON; null se manca o è rovinato.
+## JSON.new().parse non stampa errori del motore: un file rovinato è un caso previsto, non un guasto.
+static func read_dict(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var json := JSON.new()
+	return json.data if json.parse(FileAccess.get_file_as_string(path)) == OK and json.data is Dictionary else null
+
+
+## Scrive su un file temporaneo e poi lo rinomina; il salvataggio di prima resta in `.bak`.
+## Un file rovinato non prende mai il posto di una copia buona.
+static func write_safe(path: String, data: Dictionary) -> bool:
 	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(p))
+	var ok := f.store_string(JSON.stringify(data))
 	f.close()
+	if not ok:
+		return false
+	if read_dict(path) != null and DirAccess.rename_absolute(path, path + ".bak") != OK:
+		return false
 	return DirAccess.rename_absolute(tmp, path) == OK
+
+
+## Carica il profilo; se è rovinato o manca prova la copia, e solo alla fine ne crea uno nuovo (vedi `load_status`).
+static func load_profile(path := STORAGE_PATH, now := -1) -> Dictionary:
+	if now < 0:
+		now = int(Time.get_unix_time_from_system() * 1000)
+	load_status = ""
+	var exists := FileAccess.file_exists(path)
+	for file: String in [path, path + ".bak"]:
+		var data = read_dict(file)
+		if data == null:
+			continue
+		var p = migrate(data)
+		if p == null:
+			# Non si ripiega sulla copia: quel profilo è buono, è il gioco a essere vecchio.
+			load_status = "future"
+			push_warning("%s: %s" % [last_error, file])
+			return new_profile(now)
+		if file != path:
+			load_status = "backup"
+			push_warning("profilo ripreso dalla copia: %s" % file)
+			_keep_broken(path)
+		return p
+	if exists:
+		load_status = "lost"
+		push_warning("profilo illeggibile, ne parte uno nuovo: %s" % path)
+		_keep_broken(path)
+	return new_profile(now)
+
+
+static func _keep_broken(path: String) -> void:
+	if FileAccess.file_exists(path):
+		DirAccess.copy_absolute(path, path + ".rovinato")
+
+
+static func save_profile(p: Dictionary, path := STORAGE_PATH) -> bool:
+	return write_safe(path, p)

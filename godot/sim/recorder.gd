@@ -17,7 +17,7 @@ class RecFrame:
 	## Azione avviata in questo tick, se c'è.
 	var has_start := false
 	var start := {"kind": "swing", "dx": 1.0, "dy": 0.0, "value": 0.0}
-	## Carica dell'arco in corso (solo per il disegno).
+	## Arpa: attesa della prossima nota e se sta suonando (solo per il disegno).
 	var charge := 0.0
 	var charging := false
 	var dashing := false

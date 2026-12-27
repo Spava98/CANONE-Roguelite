@@ -1,9 +1,10 @@
 -- Costumi delle reliquie, generati in Aseprite (aseprite-live → run_lua: return dofile(<questo file>)).
--- Per ogni eroe una striscia: una riga per costume, una colonna per fotogramma (lo stesso programma di heroes.lua),
--- così ogni pezzo segue testa e busto. Il fotogramma è più grande di quello dell'eroe (28×30 contro 22×23) per far
--- spazio a cappelli, nuvole, ali e canne; i piedi stanno alla stessa riga e Godot li allinea dal basso al centro.
+-- Per ogni eroe un foglio: una riga per costume, due colonne (fotogrammi pari e dispari) per vista (SCH.DIRS).
+-- I costumi sono fermi: nel gioco seguono testa o busto con gli spostamenti di heroes.json. Il fotogramma è più
+-- grande di quello dell'eroe (34×37 contro 22×30) per far spazio a cappelli, nuvole, ali e canne; i piedi stanno
+-- alla stessa riga e Godot li allinea dal basso al centro.
 -- Esce: godot/assets/anim/costumes_<eroe>.png, godot/assets/anim/costumes.json
--- e art/aseprite/preview_costumes.png (ogni costume su ogni eroe, ×4) + preview_costumes_kit.png (uno per slot).
+-- e art/aseprite/preview_costumes.png (ogni costume nelle cinque viste) + preview_costumes_kit.png (uno per slot).
 
 local ROOT = "C:/Users/loren/Desktop/RogueLite/"
 local SCH = dofile(ROOT .. "art/aseprite/hero_schedule.lua")
@@ -12,7 +13,7 @@ local HEROES = { "corifea", "solista", "gemella", "organista", "campanaro", "mut
 local OUTLINE = "#080a14"
 
 local W, H = SCH.W, SCH.H
-local OX, OY = 6, 10
+local OX, OY = 9, 10
 local FW, FH = W + 2 * OX, H + OY + 1
 local HOX, HOY, HFW, HFH = 3, 3, W + 6, H + 4 -- fotogramma dell'eroe, per l'anteprima
 
@@ -52,20 +53,41 @@ local function check(id, c)
   end
 end
 
-local function frame(hero, c, i, f)
+-- Dove finisce una parte nella vista `dir`: colonna, riga e tratto di colonne visibile. nil = non si vede.
+local function place(hero, c, part, dir)
+  local a = SCH.anchor(hero, part.at, dir)
+  if not a then return nil end
+  local w, h = #part.rows[1], #part.rows
+  local x, y, lo, hi = a[1] + part.dx, a[2] + part.dy, -99, 99
+  if dir == "s" then return x, y, lo, hi end
+  if c.slot == "face" and dir == "e" then lo, hi = 8, 14 end
+  if c.slot == "neck" and dir == "e" then lo, hi = 4, 12 end
+  if c.slot == "back" then
+    if w >= 16 then
+      -- Ali, canne, trombe: di profilo resta la metà dietro la schiena.
+      if dir == "e" then hi = x + w // 2 - 1 end
+    elseif dir == "n" or dir == "ne" then
+      -- Uno strumento in spalla: di spalle si vede in mezzo alla schiena.
+      x, y = (dir == "n" and 8 or 6) - w // 2, 20 - h
+    end
+  end
+  return x, y, lo, hi
+end
+
+-- Costume in una vista, fermo: testa e busto lo spostano nel gioco (heroes.json). odd = fotogrammi dispari (rows2).
+local function frame(hero, c, odd, dir)
   local grid, rim = {}, {}
   for _, part in ipairs(c.parts) do
     local ol = part.outline
     if ol == nil then ol = c.outline ~= false end
-    local a = SCH.anchor(hero, part.at)
-    local ox = a[1] + part.dx + (a[3] == "head" and (f.hx or 0) or (f.tx or 0))
-    local oy = a[2] + part.dy + (a[3] == "head" and f.hy or f.ty)
-    local rows = (i % 2 == 1 and part.rows2) or part.rows
-    for r, row in ipairs(rows) do
+    local ox, oy, lo, hi = place(hero, c, part, dir)
+    local rows = (odd and part.rows2) or part.rows
+    for r, row in ipairs(ox and rows or {}) do
       for k = 1, #row do
         local ch = row:sub(k, k)
-        local gx, gy = ox + k - 1 + OX, oy + r - 1 + OY
-        if ch ~= "." and gx >= 1 and gy >= 1 and gx < FW - 1 and gy < FH - 1 then
+        local px = ox + k - 1
+        local gx, gy = px + OX, oy + r - 1 + OY
+        if ch ~= "." and px >= lo and px <= hi and gx >= 1 and gy >= 1 and gx < FW - 1 and gy < FH - 1 then
           grid[gy * FW + gx] = ch
           rim[gy * FW + gx] = ol or nil
         end
@@ -90,68 +112,80 @@ end
 
 for _, id in ipairs(ids) do check(id, DEF.COSTUMES[id]) end
 
-local N, NF = #ids, #SCH.SCHEDULE
-local frames = {} -- frames[hero][row][i]
+local N, ND = #ids, #SCH.DIRS
+local frames = {} -- frames[hero][row][colonna]
 for _, hero in ipairs(HEROES) do
   frames[hero] = {}
-  local strip = Image(FW * NF, FH * N, ColorMode.RGB)
+  local strip = Image(FW * ND * 2, FH * N, ColorMode.RGB)
   for r, id in ipairs(ids) do
     frames[hero][r] = {}
-    for i, f in ipairs(SCH.SCHEDULE) do
-      local img = frame(hero, DEF.COSTUMES[id], i - 1, f)
-      frames[hero][r][i] = img
-      strip:drawImage(img, Point((i - 1) * FW, (r - 1) * FH))
+    for d, dir in ipairs(SCH.DIRS) do
+      for odd = 0, 1 do
+        local col = (d - 1) * 2 + odd
+        local img = frame(hero, DEF.COSTUMES[id], odd == 1, dir)
+        frames[hero][r][col + 1] = img
+        strip:drawImage(img, Point(col * FW, (r - 1) * FH))
+      end
     end
   end
   strip:saveAs(ROOT .. "godot/assets/anim/costumes_" .. hero .. ".png")
 end
+
+-- Parte del corpo che ogni slot segue.
+local FOLLOW = { head = "head", face = "head", neck = "torso", chest = "torso", back = "torso" }
 
 local list, slots = {}, {}
 for _, id in ipairs(ids) do
   list[#list + 1] = string.format("%q", id)
   slots[#slots + 1] = string.format("%q: %q", id, DEF.COSTUMES[id].slot)
 end
+local follow = {}
+for _, slot in ipairs(DEF.SLOTS) do follow[#follow + 1] = string.format("%q: %q", slot, FOLLOW[slot]) end
 local fh = io.open(ROOT .. "godot/assets/anim/costumes.json", "wb")
-fh:write(string.format('{"w": %d, "h": %d, "ox": %d, "oy": %d, "slots_order": ["%s"], "ids": [%s], "slot": {%s}}\n',
-  FW, FH, OX, OY, table.concat(DEF.SLOTS, '", "'), table.concat(list, ", "), table.concat(slots, ", ")))
+fh:write(string.format('{"w": %d, "h": %d, "ox": %d, "oy": %d, "slots_order": ["%s"], "ids": [%s], "slot": {%s}, "follow": {%s}}\n',
+  FW, FH, OX, OY, table.concat(DEF.SLOTS, '", "'), table.concat(list, ", "), table.concat(slots, ", "), table.concat(follow, ", ")))
 fh:close()
 
 -- ─── Anteprime ──────────────────────────────────────────────────────────
--- Compone eroe e costumi in un fotogramma grande quanto quello dei costumi.
-local function compose(hero, heroStrip, i, rowsOn)
+-- Eroe (primo fotogramma) e costumi in una vista; di spalle la schiena passa davanti al corpo.
+local function compose(hero, heroStrip, d, rowsOn)
   local img = Image(FW, FH, ColorMode.RGB)
-  local hf = Image(heroStrip, Rectangle((i - 1) * HFW, 0, HFW, HFH))
+  local hf = Image(heroStrip, Rectangle(0, (d - 1) * HFH, HFW, HFH))
   local hp = Point(OX - HOX, FH - HFH)
+  local away = SCH.DIRS[d] == "n" or SCH.DIRS[d] == "ne"
+  if away then img:drawImage(hf, hp) end
   for _, slot in ipairs(DEF.SLOTS) do
-    if slot == "neck" then img:drawImage(hf, hp) end -- dietro c'è solo la schiena
+    if slot == "neck" and not away then img:drawImage(hf, hp) end
     for _, r in ipairs(rowsOn) do
-      if DEF.COSTUMES[ids[r]].slot == slot then img:drawImage(frames[hero][r][i], Point(0, 0)) end
+      if DEF.COSTUMES[ids[r]].slot == slot then img:drawImage(frames[hero][r][d * 2 - 1], Point(0, 0)) end
     end
   end
   return img
 end
 
-local Z, GAP = 4, 4
+local Z, GAP = 3, 3
 local cw, ch = FW * Z + GAP, FH * Z + GAP
-local prev = Image((N + 1) * cw, #HEROES * ch, ColorMode.RGB)
-prev:clear(hex("#1c1a28"))
-local kit = Image(NF * cw, #HEROES * ch, ColorMode.RGB)
-kit:clear(hex("#1c1a28"))
--- Kit dimostrativo: un costume per slot.
+-- Ogni costume sulla Corifea nelle cinque viste, su tre colonne; poi il kit (uno per slot) su ogni eroe.
+local COLS = 6
+local prev = Image(COLS * ND * cw, math.ceil(N / COLS) * ch, ColorMode.RGB)
+prev:clear(hex("#3a3850"))
+local kit = Image(ND * cw, #HEROES * ch, ColorMode.RGB)
+kit:clear(hex("#3a3850"))
 local KIT = { corona = true, lente = true, campanello = true, cuore_di_bronzo = true, coro_infinito = true }
 local kitRows = {}
 for r, id in ipairs(ids) do if KIT[id] then kitRows[#kitRows + 1] = r end end
-for h, hero in ipairs(HEROES) do
-  local heroStrip = Image { fromFile = ROOT .. "godot/assets/anim/hero_" .. hero .. ".png" }
-  for col = 0, N do
-    local img = compose(hero, heroStrip, 1, col == 0 and {} or { col })
+local function strip(hero) return Image { fromFile = ROOT .. "godot/assets/anim/hero_" .. hero .. ".png" } end
+local cori = strip("corifea")
+for d = 1, ND do
+  for r = 1, N do
+    local img = compose("corifea", cori, d, { r })
     img:resize(FW * Z, FH * Z)
-    prev:drawImage(img, Point(col * cw, (h - 1) * ch))
+    prev:drawImage(img, Point((((r - 1) % COLS) * ND + d - 1) * cw, (r - 1) // COLS * ch))
   end
-  for i = 1, NF do
-    local img = compose(hero, heroStrip, i, kitRows)
+  for h, hero in ipairs(HEROES) do
+    local img = compose(hero, strip(hero), d, kitRows)
     img:resize(FW * Z, FH * Z)
-    kit:drawImage(img, Point((i - 1) * cw, (h - 1) * ch))
+    kit:drawImage(img, Point((d - 1) * cw, (h - 1) * ch))
   end
 end
 prev:saveAs(ROOT .. "art/aseprite/preview_costumes.png")

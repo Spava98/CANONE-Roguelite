@@ -53,13 +53,28 @@ func test_grado_zero_non_cambia_la_run() -> void:
 	check_eq(b.player.hp, a.player.hp, "vita")
 
 
+## La vita di nemici e boss segue la curva del bioma (docs/plan/bilanciamento-stanze.md); oltre l'ultimo vale l'ultimo.
+func test_vita_per_bioma() -> void:
+	var w := World.new("CURVA", {"mode": "sandbox"})
+	var foe: Dictionary = GameData.ENEMIES[GameData.ENEMY_LIST[0].id]
+	var boss: Dictionary = GameData.BOSSES.organaro.enemy if GameData.BOSSES.organaro.enemy is Dictionary else GameData.ENEMIES[GameData.BOSSES.organaro.enemy]
+	var D := GameData.DIFFICULTY
+	check_eq(D.enemyHpByBiome.size(), GameData.BIOMES.size(), "un valore per bioma")
+	check_eq(D.bossHpByBiome.size(), GameData.BIOMES.size(), "un valore per bioma (boss)")
+	for i in GameData.BIOMES.size() + 1:
+		w.biome_index = i
+		var k := mini(i, GameData.BIOMES.size() - 1)
+		check_eq(EnemySys.create(w, foe, 100, 100).max_hp, MathX.jround(foe.hp * D.enemyHpByBiome[k] * HurtBox.hp_mult(w, foe)), "nemico, bioma %d" % i)
+		check_eq(EnemySys.create(w, boss, 100, 100).max_hp, MathX.jround(boss.hp * D.bossHpByBiome[k]), "boss, bioma %d" % i)
+
+
 func test_regole_seguono_i_gradi() -> void:
 	var base := World.new("REGOLE", {"mode": "sandbox"})
 	var hot := World.new("REGOLE", {"mode": "sandbox", "heat": {"corazza": 5, "fretta": 4, "fragilita": 5, "digiuno": 4, "boss": 3}})
 	var def: Dictionary = GameData.ENEMIES[GameData.ENEMY_LIST[0].id]
 	var e0 := EnemySys.create(base, def, 100, 100)
 	var e1 := EnemySys.create(hot, def, 100, 100)
-	check_eq(e1.max_hp, MathX.jround(def.hp * 1.5), "vita del nemico")
+	check_eq(e1.max_hp, MathX.jround(def.hp * 1.5 * GameData.DIFFICULTY.enemyHpByBiome[0] * HurtBox.hp_mult(hot, def)), "vita del nemico")
 	check(is_equal_approx(e1.def.speed, e0.def.speed * 1.24), "velocità del nemico")
 	var boss: Dictionary = GameData.BOSSES.organaro.enemy
 	check_eq(EnemySys.create(hot, boss, 100, 100).max_hp, MathX.jround(EnemySys.create(base, boss, 100, 100).max_hp * 1.45), "vita del boss")
@@ -237,8 +252,13 @@ func test_ripristino_stessa_stanza() -> void:
 	check(b != null, "ripresa")
 	if b != null:
 		check_same(_fingerprint(b), _fingerprint(a), "stato")
+	RunSave.write(a, cfg, true, null, SAVE_PATH)
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	f.store_string("{")
+	f.close()
+	check(RunSave.read(SAVE_PATH) != null, "file rovinato: vale la copia")
 	RunSave.clear(SAVE_PATH)
-	check(RunSave.read(SAVE_PATH) == null, "cancellato")
+	check(RunSave.read(SAVE_PATH) == null, "cancellato, copia compresa")
 
 
 func _replay(seed_text: String, edit: Callable, ticks := 3000) -> Array:
@@ -264,13 +284,13 @@ func _replay(seed_text: String, edit: Callable, ticks := 3000) -> Array:
 
 
 func test_dopo_il_ripristino_la_run_va_avanti_identica() -> void:
-	var r := _replay("SALVA2", func(cp): return cp)
+	var r := _replay("SALVA8", func(cp): return cp)
 	check(r[2] > 5, "ha combattuto")
 	check_same(_fingerprint(r[1]), _fingerprint(r[0]), "stato dopo 3000 tick")
 
 
 func test_il_confronto_se_ne_accorge() -> void:
-	var r := _replay("SALVA2", func(cp):
+	var r := _replay("SALVA8", func(cp):
 		cp.rng.combat = [1, 2, 3, 4]
 		return cp)
 	check(TestCase.diff(_fingerprint(r[1]), _fingerprint(r[0])) != "", "stato diverso con un altro caso")

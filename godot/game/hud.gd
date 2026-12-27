@@ -33,6 +33,7 @@ var _dash_flash := 0
 var _panel := ""
 var _hits: Array[Rect2] = []
 var _sel := 0
+var _nav := PadNav.new()
 ## Camera della vista (WorldView.cam): per mettere il pannello della porta accanto alla porta.
 var cam := Vector2.ZERO
 
@@ -70,13 +71,29 @@ func _process(_delta: float) -> void:
 	if kind != _panel:
 		_panel = kind
 		_sel = 0
+		_nav.hold()
+	if paused:
+		# Gli eventi del pad vanno al menu: qui si segue solo cosa resta premuto.
+		_nav.sync()
+	elif _panel != "":
+		_move(_nav.tick())
 	_c.queue_redraw()
 
 
+func _move(d: Vector2i) -> void:
+	_sel = clampi(_sel + d.x + d.y, 0, maxi(0, _hits.size() - 1))
+
+
 func _input(event: InputEvent) -> void:
+	# La levetta si segue anche a pannello chiuso, per distinguere una nuova spinta da una già in corso.
+	var step := _nav.feed(event)
 	if _panel == "" or paused:
 		return
-	if event is InputEventMouseMotion:
+	if step != Vector2i.ZERO:
+		_move(step)
+	elif event is InputEventJoypadMotion or (event is InputEventJoypadButton and PadNav.DPAD.has(event.button_index)):
+		return
+	elif event is InputEventMouseMotion:
 		var m := _c.get_local_mouse_position()
 		for i in _hits.size():
 			if _hits[i].has_point(m):
@@ -88,9 +105,9 @@ func _input(event: InputEvent) -> void:
 				_activate(i)
 				get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"ui_left") or event.is_action_pressed(&"ui_up"):
-		_sel = maxi(0, _sel - 1)
+		_move(Vector2i.LEFT)
 	elif event.is_action_pressed(&"ui_right") or event.is_action_pressed(&"ui_down"):
-		_sel = mini(maxi(0, _hits.size() - 1), _sel + 1)
+		_move(Vector2i.RIGHT)
 	elif event.is_action_pressed(&"ui_accept"):
 		_activate(_sel)
 		get_viewport().set_input_as_handled()
@@ -165,6 +182,9 @@ func _draw_hud() -> void:
 	if w.mode == "hub":
 		_text(GameData.t("hud.biome.sagrato"), VIEW_W - 8, 4, CREAM, 1, 2)
 		_text("%s %d" % [GameData.t("hud.echi"), echi], 8, 4, "#c4a6ff")
+		# Con chi e con cosa si parte varcando il Portale.
+		var who := GameData.t("char.corifea.name" if w.character == "corifea" else "unlock.char_%s.name" % w.character)
+		_text("%s - %s" % [who.replace("’", "'"), GameData.t(w.weapon.nameKey)], VIEW_W / 2, 4, w.weapon.color, 1, 1)
 		_text(GameData.t("hud.hub.pad" if pad else "hud.hub.keys", {"interact": interact_key}), VIEW_W / 2, VIEW_H - 10, "#8c95bd", 1, 1)
 		return
 	var p := w.player
@@ -374,7 +394,12 @@ func _draw_event_portrait(id: String, r: Rect2) -> void:
 		_c.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 	else:
 		var old := PixelArt.event_frame(id, w.tick / 8, false)
-		if old != null:
+		if w.event.has("biome"):
+			# Frammento di storia: il foglio ritrovato, ingrandito.
+			var sheet := PixelArt.category_icon("partitura")
+			var ss := sheet.get_size() * 4
+			_c.draw_texture_rect(sheet, Rect2((inner.get_center() - ss / 2).round(), ss), false)
+		elif old != null:
 			var sz := old.get_size() * 2
 			_c.draw_texture_rect(old, Rect2(inner.position.x + (inner.size.x - sz.x) / 2, inner.end.y - 10 - sz.y, sz.x, sz.y), false)
 		else:
@@ -468,11 +493,12 @@ func _draw_end() -> void:
 
 # ─── Mappa esplorabile: minimappa ───────────────────────────────────────
 
-const MINI_W := 50
-const MINI_H := 40
-## Una cella della mappa: 9×7 px più 1 px di spazio.
-const MAP_CW := 10
-const MAP_CH := 8
+const MINI_W := 60
+const MINI_H := 50
+## Una cella della minimappa [larghezza, altezza, spazio]: nello spazio passano i corridoi fra le stanze collegate.
+const MAP_MINI := [9, 7, 3]
+## Le misure per la mappa intera, dalla più grande: si usa la prima che ci sta.
+const MAP_FULL := [[19, 15, 4], [13, 11, 4], [11, 9, 4], [9, 7, 4], [9, 7, 3], [7, 5, 2]]
 
 
 ## Disegna la mappa del bioma in `r`: le celle entro `radius` dalla stanza di adesso (−1: tutta la mappa, centrata).
@@ -486,7 +512,7 @@ static func draw_map(c: CanvasItem, w: World, r: Rect2, radius: int, alpha := 1.
 		for n in m.nodes:
 			if int(n.id) == int(cur.doors[0].to):
 				cur = n
-	var k := 1
+	var dims: Array = MAP_MINI
 	var focus := Vector2(float(cur.cell[0]) + (float(cur.size[0]) - 1) / 2, float(cur.cell[1]) + (float(cur.size[1]) - 1) / 2)
 	if radius < 0:
 		var lo := Vector2(INF, INF)
@@ -496,16 +522,22 @@ static func draw_map(c: CanvasItem, w: World, r: Rect2, radius: int, alpha := 1.
 				continue
 			lo = Vector2(minf(lo.x, n.cell[0]), minf(lo.y, n.cell[1]))
 			hi = Vector2(maxf(hi.x, n.cell[0] + n.size[0] - 1), maxf(hi.y, n.cell[1] + n.size[1] - 1))
+			# Anche le stanze ancora da aprire devono starci.
+			for d in n.doors:
+				if d.get("offer") != null:
+					var o := Vector2(MapGen._v(d.cell) + MapGen.DIR[d.side])
+					lo = lo.min(o)
+					hi = hi.max(o)
 		for key in m.ghosts:
 			var g: PackedStringArray = String(key).split(",")
 			lo = Vector2(minf(lo.x, float(g[0])), minf(lo.y, float(g[1])))
 			hi = Vector2(maxf(hi.x, float(g[0])), maxf(hi.y, float(g[1])))
 		focus = (lo + hi) / 2
-		# Mappa intera: celle più grandi (fino a 2×) se ci sta.
 		var span := hi - lo + Vector2.ONE
-		k = clampi(floori(minf(r.size.x / (span.x * MAP_CW), r.size.y / (span.y * MAP_CH))), 1, 2)
-	var cw := MAP_CW * k
-	var ch := MAP_CH * k
+		for q in MAP_FULL:
+			dims = q
+			if span.x * (q[0] + q[2]) - q[2] <= r.size.x - 2 and span.y * (q[1] + q[2]) - q[2] <= r.size.y - 2:
+				break
 	var center := r.get_center()
 	var seen := {}
 	for n in m.nodes:
@@ -516,9 +548,7 @@ static func draw_map(c: CanvasItem, w: World, r: Rect2, radius: int, alpha := 1.
 	for n in m.nodes:
 		if n.offgrid or not (n.visited or seen.has(int(n.id))):
 			continue
-		var x0 := center.x + (float(n.cell[0]) - focus.x) * cw - (cw - 1) / 2.0
-		var y0 := center.y + (float(n.cell[1]) - focus.y) * ch - (ch - 1) / 2.0
-		var box := Rect2(roundf(x0), roundf(y0), float(n.size[0]) * cw - 1, float(n.size[1]) * ch - 1)
+		var box := _map_box(center, focus, dims, MapGen._v(n.cell), MapGen._v(n.size))
 		if not r.grow(-1).encloses(box) and not r.intersects(box):
 			continue
 		box = box.intersection(r.grow(-1))
@@ -532,7 +562,7 @@ static func draw_map(c: CanvasItem, w: World, r: Rect2, radius: int, alpha := 1.
 		else:
 			c.draw_rect(box, Color(0.29, 0.33, 0.53, 0.9 * alpha), false, 1.0)
 		var ic := WorldView.node_icon(n)
-		if n.kind in ["shop", "fountain", "event", "boss", "miniboss"] and box.size.x >= 7:
+		if n.kind in ["shop", "fountain", "event", "reliquary", "offering", "boss", "miniboss"] and box.size.x >= 7:
 			var tex := PixelArt.icon(ic[0], ic[1])
 			var ts := tex.get_size()
 			var at := box.get_center() - (ts - Vector2.ONE) / 2
@@ -541,27 +571,50 @@ static func draw_map(c: CanvasItem, w: World, r: Rect2, radius: int, alpha := 1.
 			continue
 		var left := left_behind(w, n)
 		if left != "":
-			_map_left(c, box, left, n.kind in ["shop", "fountain", "event", "boss", "miniboss"], alpha)
+			_map_left(c, box, left, n.kind in ["shop", "fountain", "event", "reliquary", "offering", "boss", "miniboss"], alpha)
 		for d in n.doors:
-			if int(d.to) >= 0 or d.dead:
+			# Il corridoio nello spazio fra le due celle: grigio se collegate, d'oro verso una stanza da aprire,
+			# spento verso una scartata.
+			var t: Vector2i = MapGen._v(d.cell) + MapGen.DIR[d.side]
+			var col := Color(1, 0.82, 0.48, alpha)
+			if int(d.to) >= 0:
+				if m.nodes[int(d.to)].offgrid:
+					continue
+				col = Color(0.4, 0.43, 0.6, 0.9 * alpha)
+			elif d.dead:
+				if not m.ghosts.has(MapGen._ck(t)):
+					continue
+				col = Color(0.29, 0.33, 0.53, 0.5 * alpha)
+			# Fra due stanze visitate lo disegna solo la prima, se no si somma la trasparenza.
+			if int(d.to) >= 0 and int(d.to) < int(n.id) and m.nodes[int(d.to)].visited:
 				continue
-			var cx := center.x + (float(d.cell[0]) - focus.x) * cw
-			var cy := center.y + (float(d.cell[1]) - focus.y) * ch
-			var tick: Rect2
-			match d.side:
-				"n": tick = Rect2(roundf(cx) - 1, roundf(cy - (ch - 1) / 2.0) - 2, 3, 2)
-				"s": tick = Rect2(roundf(cx) - 1, roundf(cy + (ch - 1) / 2.0) + 1, 3, 2)
-				"w": tick = Rect2(roundf(cx - (cw - 1) / 2.0) - 2, roundf(cy) - 1, 2, 3)
-				_: tick = Rect2(roundf(cx + (cw - 1) / 2.0) + 1, roundf(cy) - 1, 2, 3)
-			if r.encloses(tick):
-				c.draw_rect(tick, Color(1, 0.82, 0.48, alpha))
+			var link := _map_link(_map_box(center, focus, dims, MapGen._v(d.cell)), d.side, dims[2]).intersection(r.grow(-1))
+			if link.has_area():
+				c.draw_rect(link, col)
 			var off = d.get("offer")
-			if off != null:
-				var t: Vector2i = MapGen._v(d.cell) + MapGen.DIR[d.side]
-				_map_cell(c, r, center, focus, cw, ch, t, WorldView.offer_node(off), false, alpha, off.get("locked", false))
+			if off != null and not d.dead:
+				_map_cell(c, r, _map_box(center, focus, dims, t), WorldView.offer_node(off), false, alpha, off.get("locked", false))
 	for key in m.ghosts:
 		var parts: PackedStringArray = String(key).split(",")
-		_map_cell(c, r, center, focus, cw, ch, Vector2i(int(parts[0]), int(parts[1])), WorldView.offer_node({"kind": m.ghosts[key], "reward": "none"}), true, alpha)
+		_map_cell(c, r, _map_box(center, focus, dims, Vector2i(int(parts[0]), int(parts[1]))), WorldView.offer_node({"kind": m.ghosts[key], "reward": "none"}), true, alpha)
+
+
+## Il rettangolo di una stanza sulla mappa. `dims` = [larghezza, altezza, spazio] di una cella.
+static func _map_box(center: Vector2, focus: Vector2, dims: Array, cell: Vector2i, size := Vector2i.ONE) -> Rect2:
+	var body := Vector2(dims[0], dims[1])
+	var gap := Vector2.ONE * float(dims[2])
+	var pitch := body + gap
+	return Rect2((center + (Vector2(cell) - focus) * pitch - body / 2).round(), Vector2(size) * pitch - gap)
+
+
+## Il corridoio che esce dalla cella `box` dal lato `side`, lungo quanto lo spazio fra le celle.
+static func _map_link(box: Rect2, side: String, gap: int) -> Rect2:
+	var mid := (box.get_center() - Vector2(1.5, 1.5)).round()
+	match side:
+		"n": return Rect2(mid.x, box.position.y - gap, 3, gap)
+		"s": return Rect2(mid.x, box.end.y, 3, gap)
+		"w": return Rect2(box.position.x - gap, mid.y, gap, 3)
+	return Rect2(box.end.x, mid.y, gap, 3)
 
 
 ## Cosa è rimasto da raccogliere in una stanza già visitata (o nella sua stanza segreta), dal più prezioso: "relic",
@@ -609,16 +662,13 @@ static func _map_left(c: CanvasItem, box: Rect2, kind: String, badge: bool, alph
 
 
 ## Una cella di stanza non ancora nata sulla mappa: l'offerta di una porta, o (`crossed`) una stanza scartata.
-static func _map_cell(c: CanvasItem, r: Rect2, center: Vector2, focus: Vector2, cw: int, ch: int, cell: Vector2i, n: Dictionary, crossed: bool, alpha: float, locked := false) -> void:
-	var x0 := center.x + (float(cell.x) - focus.x) * cw - (cw - 1) / 2.0
-	var y0 := center.y + (float(cell.y) - focus.y) * ch - (ch - 1) / 2.0
-	var box := Rect2(roundf(x0), roundf(y0), cw - 1, ch - 1)
+static func _map_cell(c: CanvasItem, r: Rect2, box: Rect2, n: Dictionary, crossed: bool, alpha: float, locked := false) -> void:
 	if not r.grow(-1).encloses(box):
 		return
 	# Chiusa a chiave: bordo d'oro.
 	c.draw_rect(box, Color(Color("#ffb52e"), alpha) if locked else Color(0.29, 0.33, 0.53, (0.5 if crossed else 0.9) * alpha), false, 1.0)
 	var ic := WorldView.node_icon(n)
-	if n.kind in ["shop", "fountain", "event", "boss", "miniboss"]:
+	if n.kind in ["shop", "fountain", "event", "reliquary", "offering", "boss", "miniboss"]:
 		var tex := PixelArt.icon(ic[0], ic[1])
 		var ts := tex.get_size()
 		var at := box.get_center() - (ts - Vector2.ONE) / 2

@@ -1,5 +1,7 @@
 # Mappa esplorabile (stile Isaac) — scheda
 
+> Pesi delle stanze, ricompense, segrete e serrature sono cambiati il 2026-12-22: valgono i numeri di `bilanciamento-stanze.md`.
+
 Stato: prima versione approvata e fatta il 2026-12-20. **Revisione 2 (percorso ramificato) approvata dall'utente il 2026-12-20**: le
 regole qui sotto valgono dove la revisione non dice altro.
 
@@ -22,6 +24,7 @@ Cosa cambia rispetto alla prima versione:
 - **Stanze uniche scartate = sparite per il piano.** Negozio, evento "?", fonte e mini-boss: se una porta te ne
   offriva uno e prendi un'altra porta, quel tipo non compare più in questo bioma. Al bioma successivo tornano nel
   pool. Due porte della stessa stanza non offrono mai lo stesso tipo unico.
+- **Un solo incontro "?" per piano** (`LIMITS.event = 1`): visitato o scartato, non ricompare fino al bioma dopo.
 - **Mini-boss = stanza unica.** Compare dietro una porta dalla scelta ⌈N/2⌉ in poi (al più una porta per stanza);
   se lo scarti, sparisce per il piano. Se lo prendi, la stanza dopo offre negozio e/o fonte (se non sono già spariti).
 - **Il boss resta obbligatorio.** Dopo N scelte (7–8) la stanza in cui entri ha una sola porta nuova, l'Anticamera, e
@@ -53,6 +56,9 @@ nasce mentre giochi: ogni porta nuova chiede quale stanza vuoi dietro, e la stan
 - **Mai bloccati.** Se dopo la nuova stanza la mappa non avesse più porte inesplorate, la stanza riceve per forza
   un'uscita su una cella libera. Se non c'è nessuna cella libera (caso quasi impossibile), nel pavimento compare una
   botola che porta all'anticamera del boss.
+- **Aggiornamento: le stanze vicine si collegano.** Quando apri una stanza che tocca altre già aperte, nasce una porta
+  verso ognuna (`_link_neighbours`), anche dove c'era una porta chiusa. Fa eccezione il boss, raggiungibile solo
+  dall'Anticamera. La regola qui sotto vale quindi solo per il primo collegamento.
 - **Albero, niente anelli.** Una porta collega solo la stanza madre alla figlia. Due stanze accostate senza porta
   restano separate da un muro: si torna indietro per la strada fatta.
 - **Seed deterministico.** Tutto deriva da `seed::mappa::bioma`, dalla cella e dalla direzione della porta:
@@ -143,6 +149,11 @@ pixel art a 480×270 le due metà sono strette e ambigue col controller.
 
 ## 7. Minimappa
 
+- **Aggiornamento 2026-12-23, stanze separate** (richiesta dell'utente). Le celle hanno 3–4 px di spazio, attraversati
+  da un corridoio: grigio fra stanze collegate, d'oro verso una porta da aprire, spento verso una stanza scartata.
+  La minimappa è 60×50; la mappa in pausa sceglie la misura più grande che ci sta (`MAP_FULL` in `hud.gd`). Anche la
+  generazione tiene le stanze larghe: uscite, stanze grandi e boss preferiscono le celle che toccano meno celle
+  occupate (`MapGen._crowding`). Numero di uscite, tipi e pesi non cambiano; gli anelli sono più rari.
 - **In alto a destra**, sotto il nome del bioma: una finestra di 5×5 celle intorno alla stanza in cui sei.
   Ogni cella è 9×7 px, con 1 px di spazio fra le celle.
 - Come in Isaac: la stanza **attuale** è bianca, le **visitate** grigio chiaro, le **porte inesplorate** sono un
@@ -224,8 +235,9 @@ Differenze rispetto alla scheda:
   verso quella stanza (come in Isaac), invece di restare un muro. L'Anticamera non ne riceve.
 - **Le opzioni di una porta** sono fisse per quella porta e per il numero della scelta. Si rimescolano solo dopo che
   hai fatto un'altra scelta altrove (per esempio quando diventano "Anticamera").
-- **Boss e mini-boss** si affrontano sempre dal fondo della stanza, qualunque sia la porta da cui entri: il boss
-  compare in alto e non deve trovarti addosso.
+- **Boss e mini-boss**: si compare sempre alla porta da cui si entra (2026-12-23; prima sempre dal fondo). Se la porta
+  è in alto, il mini-boss aspetta in basso, così non te lo trovi addosso. I boss di fine bioma, spesso legati alla parte
+  alta della stanza, non hanno mai la porta in alto.
 - `map.nodes` resta il nome della lista delle stanze (lo usano molti test). Non c'è più `map.layers`.
 - **Arte:** l'arte della Navata copre per ora solo le stanze 1×1 e le porte in alto. Le porte in basso e laterali e
   le stanze grandi usano il disegno semplice, finché la sessione della Navata non le rifà.

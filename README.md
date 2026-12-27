@@ -1,10 +1,66 @@
 # CANONE
 
-Roguelite d'azione top-down per browser. Sei l'ultima Corifea in una cattedrale sommersa: ogni tua azione viene ripetuta dalle tue Voci qualche battuta dopo, e quando un tuo colpo e quello di una Voce arrivano insieme scatta un Accordo.
+Roguelite d'azione top-down in pixel art. Sei l'ultima Corifea in una cattedrale sommersa: ogni tua azione viene ripetuta dalle tue Voci qualche battuta dopo, e quando un tuo colpo e quello di una Voce arrivano insieme scatta un Accordo.
 
-Grafica e audio sono generati dal codice: oltre al progetto non c'è niente da scaricare.
+![Menu principale di CANONE](docs/img/titolo.png)
 
-## Cosa serve
+| Navata Allagata | Organaro Annegato |
+|---|---|
+| ![Una stanza della Navata Allagata](docs/img/navata.png) | ![Il boss Organaro Annegato](docs/img/organaro.png) |
+
+## Giocare su Windows
+
+Non serve installare nulla.
+
+1. Apri la pagina [Releases](https://github.com/Spava98/CANONE-Roguelite/releases) e scarica `CANONE-windows.zip` dalla versione più recente.
+2. Estrai tutto lo zip in una cartella. `CANONE.exe` e `CANONE.pck` devono restare insieme.
+3. Avvia `CANONE.exe`.
+
+L'exe non è firmato, quindi Windows può mostrare l'avviso *PC protetto da Windows*: scegli **Ulteriori informazioni → Esegui comunque**.
+
+Serve Windows a 64 bit con una scheda grafica e driver aggiornati. Per ora c'è solo la versione Windows.
+
+## Comandi di gioco
+
+| Azione | Tastiera e mouse | Gamepad |
+|---|---|---|
+| Muoversi | WASD o frecce | Levetta sinistra |
+| Mirare | Mouse | Levetta destra (mira assistita regolabile) |
+| Attaccare | Click sinistro o J | RT o X |
+| Scatto | Spazio o Shift sinistro | A, RB o LT |
+| Speciale | Click destro o F | B |
+| Partitura (attivo) | Q | LB |
+| Interagire | E | Y |
+| Pausa / indietro | Esc o P | Start / B |
+
+I tasti della tastiera si cambiano in **Comandi** (menu principale o pausa): scegli l'azione, premi il tasto nuovo. Ogni azione ha due tasti; un tasto già usato passa all'azione nuova. Esc, Invio, P, Tab e i tasti F restano ai menu e non si assegnano. Il mouse e il gamepad hanno i comandi fissi.
+
+Nelle **Opzioni** trovi lingua (italiano/inglese), volume generale, di musica ed effetti, scossa dello schermo, lampi, colori per il daltonismo, velocità del gioco, telegrafi marcati e ampiezza della mira assistita.
+
+## Salvataggi
+
+Il profilo (sblocchi, Codex, Contrappunto) e la run in corso stanno in `%APPDATA%\Godot\app_userdata\CANONE`, nei file `profile.json` e `run.json`. Sono separati dal gioco: per aggiornare basta sostituire i due file del gioco con quelli nuovi.
+
+La **run in corso** si salva da sola all'ingresso di ogni stanza. Se chiudi il gioco, o scegli *Salva ed esci* dalla pausa, la ritrovi in **Continua la run** nel menu principale: riparte dall'ingresso della stanza in cui eri. Se inizi una run nuova, quella salvata conta come abbandonata (tieni metà degli Echi).
+
+Da **Salvataggio**, nel menu principale, puoi esportare, importare o cancellare il profilo.
+
+## Problemi comuni
+
+- **Il gioco non parte:** controlla di avere estratto lo zip e che `CANONE.pck` sia accanto a `CANONE.exe`. Se non basta, aggiorna i driver della scheda grafica.
+- **Non si sente l'audio:** controlla i volumi in **Opzioni** e, nel menu principale, il tasto M, che toglie e rimette l'audio.
+
+## Sviluppare la versione Godot
+
+Il gioco è in `godot/` e usa Godot 4.6.2. Importa `godot/project.godot` nell'editor e premi F5. Test, argomenti per le verifiche e arte sono spiegati in [godot/README.md](godot/README.md).
+
+Per creare la build di Windows: *Progetto → Esporta → Windows* (servono i template di esportazione). I file finiscono in `godot/build/windows/`, che Git ignora.
+
+## Versione browser (TypeScript)
+
+È la versione originale da cui è nato il porting. Le novità più recenti, come la mappa esplorabile e i boss rifatti, ci sono solo in quella Godot.
+
+### Cosa serve
 
 - **Node.js 20 o più recente** (sviluppato con Node 24). Si scarica da <https://nodejs.org> (versione LTS). `npm` è incluso.
 - **Git**, per clonare il progetto (<https://git-scm.com>). In alternativa, su GitHub: *Code → Download ZIP*, poi estrai la cartella.
@@ -20,7 +76,7 @@ node -v
 git --version
 ```
 
-## Scaricare e avviare
+### Avviarla
 
 1. Clona il progetto ed entra nella cartella:
 
@@ -50,30 +106,7 @@ Per chiudere il server: `Ctrl+C` nel terminale.
 
 Per aggiornare a una versione nuova: `git pull`, poi di nuovo `npm install` e `npm run dev`.
 
-## Comandi di gioco
-
-| Azione | Tastiera e mouse | Gamepad |
-|---|---|---|
-| Muoversi | WASD o frecce | Levetta sinistra |
-| Mirare | Mouse | Levetta destra (mira assistita regolabile) |
-| Attaccare | Click sinistro o J | RT o X |
-| Scatto | Spazio o Shift sinistro | A, RB o LT |
-| Speciale | Click destro o F | B |
-| Partitura (attivo) | Q | LB |
-| Interagire | E | Y |
-| Pausa / indietro | Esc o P | Start / B |
-
-I tasti della tastiera si cambiano in **Comandi** (menu principale o pausa): scegli l'azione, premi il tasto nuovo. Ogni azione ha due tasti; un tasto già usato passa all'azione nuova. Esc, Invio, P, Tab e i tasti F restano ai menu e non si assegnano. Il mouse e il gamepad hanno i comandi fissi.
-
-Nelle **Opzioni** trovi lingua (italiano/inglese), volume generale, di musica ed effetti, scossa dello schermo, lampi, colori per il daltonismo, velocità del gioco, telegrafi marcati e ampiezza della mira assistita.
-
-## Salvataggi
-
-Il profilo (sblocchi, codex, Contrappunto) si salva nel browser, nel `localStorage`, alla voce `canone.profile`. È legato al browser e all'indirizzo usato: con un altro browser o un'altra porta si parte da zero. Per spostarlo usa **Salvataggio → Esporta negli appunti / Importa** dal menu principale.
-
-La **run in corso** si salva da sola all'ingresso di ogni stanza (chiave `canone.run`). Se chiudi la scheda, o scegli *Salva ed esci* dalla pausa, la ritrovi in **Continua la run** nel menu principale: riparte dall'ingresso della stanza in cui eri. Se inizi una run nuova, quella salvata conta come abbandonata (tieni metà degli Echi).
-
-## Altri comandi
+### Comandi npm
 
 | Comando | A cosa serve |
 |---|---|
@@ -87,17 +120,10 @@ La **run in corso** si salva da sola all'ingresso di ogni stanza (chiave `canone
 
 La cartella `dist/` è statica: si può pubblicare su qualunque hosting di file (GitHub Pages, Netlify, itch.io come gioco HTML).
 
-## Problemi comuni
-
-- **`npm` non è riconosciuto:** Node non è installato, oppure il terminale era aperto prima dell'installazione. Chiudilo e riaprilo.
-- **Errori durante `npm install`:** quasi sempre Node troppo vecchio; installa la versione LTS.
-- **Non si sente l'audio:** il browser attiva l'audio solo dopo un tasto o un click; premi un tasto nella schermata iniziale.
-- **Il gamepad non risponde:** con la finestra del gioco in primo piano premi un pulsante del gamepad, così il browser lo rileva.
-
 ## Struttura
 
-- `src/engine/`: motore (ciclo a 60 Hz, input, rendering, audio, salvataggi).
-- `src/game/`: simulazione, Voci, run, interfaccia.
-- `src/data/`: contenuti (armi, reliquie, nemici, boss, biomi, dialoghi, testi in italiano e inglese).
-- `tests/`: test con Vitest.
+- `godot/`: il gioco in Godot (simulazione, interfaccia, arte, test).
+- `art/`: sorgenti Aseprite e script che generano l'arte e l'audio del titolo.
+- `src/`: versione browser in TypeScript.
+- `tests/`: test della versione browser, con Vitest.
 - `docs/`: piani e note di progetto.

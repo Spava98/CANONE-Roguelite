@@ -22,6 +22,8 @@ var stick := false
 var burst := false
 ## Insieme degli id colpiti (null finché non serve).
 var hit_ids: Variant = null
+## Passa sopra i banchi (le parole del Gran Bibliotecario).
+var high := false
 var dead := false
 ## Ricerca del giocatore: rotazione massima per tick (radianti) e tick rimasti; 0 = nessuna.
 var home := 0.0

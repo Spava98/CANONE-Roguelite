@@ -25,12 +25,11 @@ func test_indice_dei_costumi() -> void:
 
 func test_strisce_per_ogni_eroe() -> void:
 	var ix := PixelArt.costume_index()
-	var hx := PixelArt._anim_index("heroes")
-	var frames := int(hx.tags.dash.from) + (hx.tags.dash.ms as Array).size()
+	var dirs := int(PixelArt._anim_index("heroes").dirs)
 	for hero in HEROES:
 		var tex: Texture2D = load(PixelArt.ANIM_DIR + "costumes_%s.png" % hero)
 		check(tex != null, "striscia di %s" % hero)
-		check_eq(Vector2i(tex.get_size()), Vector2i(int(ix.w) * frames, int(ix.h) * (ix.ids as Array).size()), "misure di %s" % hero)
+		check_eq(Vector2i(tex.get_size()), Vector2i(int(ix.w) * dirs * 2, int(ix.h) * (ix.ids as Array).size()), "misure di %s" % hero)
 		for id in ix.ids:
 			check(PixelArt.has_costume(hero, id), "%s ha %s" % [hero, id])
 			var img := PixelArt.costume_frame(hero, id, 0).get_image()

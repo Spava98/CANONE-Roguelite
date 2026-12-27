@@ -9,8 +9,12 @@ signal ended(outcome: String)
 ## Dopo il Silenzio: concludere o ricominciare da capo.
 signal encore
 signal room_entered
+## Si è appena arrivati nel bioma `to` scendendo da `from`: l'App mostra la discesa.
+signal descended(from: String, to: String)
 signal talk(npc: String)
 signal portal
+## Tab o Select nel Sagrato: l'elenco delle stazioni.
+signal stations
 signal pause_requested
 ## Tutti gli eventi del tick, prima che Fx li consumi (toast, tutorial).
 signal sim_events(events: Array)
@@ -81,6 +85,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		if w.mode == "hub" or (w.phase != "dead" and w.phase != "victory" and w.phase != "event"):
 			get_viewport().set_input_as_handled()
 			pause_requested.emit()
+			# Nel Sagrato si torna al menu: `w` ora può essere null.
+			return
+	if w.mode == "hub" and ((event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB)
+			or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_BACK)):
+		get_viewport().set_input_as_handled()
+		stations.emit()
+		return
 	if OS.is_debug_build() and event is InputEventKey and event.pressed and w.mode == "run":
 		match event.physical_keycode:
 			KEY_F4:
@@ -93,6 +104,8 @@ func _process(delta: float) -> void:
 	if w == null:
 		return
 	if not paused:
+		if not bot:
+			sampler.poll()
 		_acc += minf(delta, 0.1) * (T.slowmo_scale if fx.slowmo > 0 else 1.0) * (speed if w.mode == "run" else 1.0)
 		var steps := 0
 		while _acc >= STEP and steps < MAX_STEPS_PER_FRAME and w != null and not paused:
@@ -118,6 +131,7 @@ func _process(delta: float) -> void:
 				encore.emit()
 	view.alpha = 1.0 if paused else _acc / STEP
 	view.interact_key = hud.interact_key
+	view.sagrato.paused = paused
 	hud.cam = view.cam
 	hud.pad = sampler.using_pad
 	hud.paused = false
@@ -134,8 +148,11 @@ func _handle_events() -> void:
 	sim_events.emit(evs)
 	for ev in evs:
 		match ev.type:
-			"roomEnter":
+			"roomEnter", "passage": # col passaggio aperto il boss è battuto: si salva anche lì
 				room_entered.emit()
+			"biome":
+				if ev.has("from"):
+					descended.emit(ev.from, ev.biome)
 			"talk":
 				if w.mode == "hub":
 					talk.emit(ev.npc)

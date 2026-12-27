@@ -9,6 +9,11 @@ const FX_LOOK := {
 	"croma": ["organaro_fx.png", 0], "goccia": ["organaro_fx.png", 1], "nota": ["organaro_fx.png", 2],
 	"benedetta": ["acquasantiera_fx.png", 0], "spruzzo": ["acquasantiera_fx.png", 1],
 	"mazzo": ["minibosses_fx.png", 0], "chiave": ["minibosses_fx.png", 1], "canto": ["minibosses_fx.png", 2],
+	"scheggia": ["ottonaio_fx.png", 0], "ingranaggio": ["ottonaio_fx.png", 1], "metallo": ["ottonaio_fx.png", 3],
+	"valvola": ["ventilabro_props.png", 0], "soffio": ["ventilabro_fx.png", 0], "colonna": ["ventilabro_fx.png", 1], "ritorno": ["ventilabro_fx.png", 2],
+	"rullo": ["timpanista_fx.png", 0],
+	"parola": ["bibliotecario_fx.png", 0], "parola2": ["bibliotecario_fx.png", 0], "scheda": ["bibliotecario_fx.png", 0], "voce": ["bibliotecario_fx.png", 0],
+	"ottone": ["fanfara_fx.png", 0], "passo": ["fanfara_fx.png", 1],
 	"punctum": ["corale_fx.png", 0], "virga": ["corale_fx.png", 1], "pagina": ["corale_fx.png", 2],
 }
 const PINK := Color(1, 0.35, 0.48)
@@ -19,6 +24,8 @@ static var _tex := {}
 static var _pose := {"key": "", "t0": 0}
 ## Ultima posizione vista del boss e morte in corso (l'Organaro si scioglie dopo essere stato rimosso).
 static var _last := {}
+static var _face := 1
+static var _face_id := 0
 static var _death := {}
 
 
@@ -27,6 +34,23 @@ static func reset() -> void:
 	_last = {}
 	_death = {}
 	_pose = {"key": "", "t0": 0}
+	OttonaioView.reset()
+	TrombettiereView.reset()
+	VentilabroView.reset()
+	TimpanistaView.reset()
+	FanfaraView.reset()
+	BibliotecarioView.reset()
+	RilegatoreView.reset()
+	AmanuenseView.reset()
+	IndiceView.reset()
+	CampanoneView.reset()
+	ContrappesoView.reset()
+	CarillonistaView.reset()
+	OrologioView.reset()
+	ScampanioView.reset()
+	SilenzioView.reset()
+	PrimaVoceView.reset()
+	PalinsestoView.reset()
 
 
 ## Foglio del boss: `mini_<id>` per i mini-boss (arte della sessione della Navata), `boss2_<id>` per gli altri.
@@ -88,9 +112,20 @@ static func boss_texture(w: World, e: Enemy) -> Texture2D:
 		if A.verb == "fugue":
 			gesture = "dirige"
 		var pose := "cast" if e.state == "windup" else "act"
+		# La Tempra resta in carica quattro battiti: il secchio si rovescia comunque alla fine del suo gesto.
+		if A.verb == "quench" and b.at > int(A.windup):
+			pose = "act"
 		anim = "f%d_%s_%s" % [b.form, pose, gesture]
 		key = b.attack + ":" + anim
-		loop = pose == "act" and gesture != "pedale"
+		loop = pose == "act" and gesture != "pedale" and not (gesture in ["semina", "martello", "mestolo", "tempra", "maglio"])
+		if A.verb == "quench" and b.at > int(A.windup) + 24:
+			anim = "f%d_idle" % b.form
+			key = anim
+			loop = true
+	elif (def.has("sow") or def.has("signal")) and MathX.hypot(e.x - e.px, e.y - e.py) > 0.12:
+		anim = "f%d_walk" % b.form
+		key = anim
+		loop = true
 	else:
 		anim = "f%d_idle" % b.form
 		key = anim
@@ -101,8 +136,149 @@ static func boss_texture(w: World, e: Enemy) -> Texture2D:
 	var ms := (w.tick - int(_pose.t0)) * 1000.0 / 60.0
 	if anim.ends_with("_idle"):
 		ms = w.tick * 1000.0 / 60.0
+	if def.has("signal"):
+		var own := TrombettiereView.pose(w, e, ms)
+		if not own.is_empty():
+			anim = own[0]
+			ms = own[1]
+			loop = own[2]
+	if def.has("air"):
+		var own := VentilabroView.pose(w, e)
+		anim = own[0]
+		ms = own[1]
+		loop = own[2]
+	if def.has("beat"):
+		var own := TimpanistaView.pose(w, e)
+		anim = own[0]
+		ms = own[1]
+		loop = own[2]
+	if def.has("march"):
+		var own := FanfaraView.pose(w, e)
+		anim = own[0]
+		ms = own[1]
+		loop = own[2]
+	if def.has("hall"):
+		var own := BibliotecarioView.pose(w, e)
+		anim = own[0]
+		ms = own[1]
+		loop = own[2]
+	if def.has("copyist"):
+		var own := AmanuenseView.pose(w, e)
+		anim = own[0]
+		ms = own[1]
+		loop = own[2]
+	if def.has("thread"):
+		var own := RilegatoreView.pose(w, e)
+		anim = own[0]
+		ms = own[1]
+		loop = own[2]
+	if def.has("index"):
+		var own := IndiceView.pose(w, e)
+		anim = own[0]
+		ms = own[1]
+		loop = own[2]
+	if def.has("yoke"):
+		var own := CampanoneView.pose(w, e)
+		anim = own[0]
+		ms = own[1]
+		loop = own[2]
+	if def.has("balance"):
+		var own := ContrappesoView.pose(w, e)
+		anim = own[0]
+		ms = own[1]
+		loop = own[2]
+	if def.has("tune"):
+		var own := CarillonistaView.pose(w, e)
+		anim = own[0]
+		ms = own[1]
+		loop = own[2]
+	if def.has("bells"):
+		var own := ScampanioView.pose(w, e)
+		anim = own[0]
+		ms = own[1]
+		loop = own[2]
+	if def.has("dial"):
+		var own := OrologioView.pose(w, e)
+		anim = own[0]
+		ms = own[1]
+		loop = own[2]
+	if def.has("page"):
+		var own := PalinsestoView.pose(w, e)
+		anim = own[0]
+		ms = own[1]
+		loop = own[2]
 	_last = {"id": b.id, "x": e.x, "y": e.y + e.def.radius, "tick": w.tick, "anim": anim, "ms": ms, "loop": loop}
 	return _frame(b.id, anim, ms, loop)
+
+
+## Verso del disegno: il Sagrestano si gira verso di te quando cammina (durante un gesto resta com'era).
+static func face(w: World, e: Enemy) -> int:
+	if e.boss.id == "silenzio":
+		return 1
+	if e.boss.id == "trombettiere":
+		return TrombettiereView.face(w, e)
+	if e.boss.id == "timpanista":
+		return TimpanistaView.face(e)
+	if e.boss.id == "fanfara":
+		return FanfaraView.face(e)
+	if e.boss.id == "bibliotecario":
+		return BibliotecarioView.face(w, e)
+	if e.boss.id == "amanuense":
+		return AmanuenseView.face(w, e)
+	if e.boss.id == "rilegatore":
+		return RilegatoreView.face(e)
+	if e.boss.id == "indice":
+		return IndiceView.face(w, e)
+	if e.boss.id == "contrappeso":
+		return ContrappesoView.face(w, e)
+	if e.boss.id == "carillonista":
+		return CarillonistaView.face(w, e)
+	if e.boss.id == "ottonaio" and e.boss.attack == "pesante" and e.boss.at > 8 and e.boss.at <= 24:
+		return -1  # Martellata pesante: gira su se stesso prima di colpire.
+	# L'Ottonaio al banco resta di fronte (il martello verso l'incudine); quando lo lascia si gira anche lui.
+	if e.boss.id != "sagrestano" and not (e.boss.id == "ottonaio" and e.boss.phase > 1 and e.boss.transition <= 0):
+		return 1
+	if _face_id != e.get_instance_id():
+		_face_id = e.get_instance_id()
+		_face = 1
+	if e.boss.attack == "" and absf(w.player.x - e.x) > 6:
+		_face = 1 if w.player.x > e.x else -1
+	return _face
+
+
+## Passo di chi cammina: il Sagrestano saltella di un pixel o due mentre si sposta. Gli altri scivolano o volano.
+static func step_lift(w: World, e: Enemy) -> float:
+	if e.boss.id == "trombettiere":
+		return -TrombettiereView.FOOT  # Il suo foglio ha spazio sotto i piedi, per la tromba puntata in basso.
+	if e.boss.id == "ventilabro":
+		return VentilabroView.lift(w, e)
+	if e.boss.id == "timpanista":
+		return -TimpanistaView.hop(e).y - 4
+	if e.boss.id == "fanfara":
+		return FanfaraView.lift(e)
+	if e.boss.id == "bibliotecario":
+		return -BibliotecarioView.FOOT
+	if e.boss.id == "rilegatore":
+		return -RilegatoreView.FOOT
+	if e.boss.id == "amanuense":
+		return -AmanuenseView.FOOT
+	if e.boss.id == "palinsesto":
+		return -PalinsestoView.FOOT
+	if e.boss.id == "indice":
+		return -IndiceView.FOOT
+	if e.boss.id == "campanone":
+		return CampanoneView.lift(e)
+	if e.boss.id == "contrappeso":
+		return ContrappesoView.lift(e)
+	if e.boss.id == "carillonista":
+		return CarillonistaView.lift(e)
+	if e.boss.id == "orologio":
+		return OrologioView.lift(e)
+	if e.boss.id == "scampanio":
+		return ScampanioView.lift(e)
+	if e.boss.id != "sagrestano" or MathX.hypot(e.x - e.px, e.y - e.py) < 0.15 or e.state == "act":
+		return 0.0
+	return roundf(absf(sin(w.tick * 0.16)) * 2.0)
 
 
 ## Lo stesso fotogramma in bianco, da sovrapporre a metà quando il boss è colpito (non copre la posa).
@@ -114,6 +290,56 @@ static func flash_texture(e: Enemy) -> Texture2D:
 
 ## La consolle contro il muro in alto, e il buio della terza fase (sotto i telegrafi, sopra il pavimento).
 static func draw_ground(v, c: CanvasItem, w: World) -> void:
+	if OttonaioView.here(w):
+		OttonaioView.draw_ground(v, c, w)
+		return
+	if TrombettiereView.here(w):
+		TrombettiereView.draw_ground(v, c, w)
+		return
+	if VentilabroView.here(w):
+		VentilabroView.draw_ground(v, c, w)
+		return
+	if TimpanistaView.here(w):
+		TimpanistaView.draw_ground(v, c, w)
+		return
+	if FanfaraView.here(w):
+		FanfaraView.draw_ground(v, c, w)
+		return
+	if BibliotecarioView.here(w):
+		BibliotecarioView.draw_ground(v, c, w)
+		return
+	if AmanuenseView.here(w):
+		AmanuenseView.draw_ground(v, c, w)
+	if RilegatoreView.here(w):
+		RilegatoreView.draw_ground(v, c, w)
+		return
+	if IndiceView.here(w):
+		IndiceView.draw_ground(v, c, w)
+		return
+	if PalinsestoView.here(w):
+		PalinsestoView.draw_ground(v, c, w)
+		return
+	if CampanoneView.here(w):
+		CampanoneView.draw_ground(v, c, w)
+		return
+	if ContrappesoView.here(w):
+		ContrappesoView.draw_ground(v, c, w)
+		return
+	if PrimaVoceView.here(w):
+		PrimaVoceView.draw_ground(v, c, w)
+		return
+	if SilenzioView.here(w):
+		SilenzioView.draw_ground(v, c, w)
+		return
+	if ScampanioView.here(w):
+		ScampanioView.draw_ground(v, c, w)
+		return
+	if OrologioView.here(w):
+		OrologioView.draw_ground(v, c, w)
+		return
+	if CarillonistaView.here(w):
+		CarillonistaView.draw_ground(v, c, w)
+		return
 	var e := room_boss(w)
 	if e == null:
 		return
@@ -133,6 +359,7 @@ static func draw_ground(v, c: CanvasItem, w: World) -> void:
 	var tex := _load("organaro_console.png")
 	if tex == null or not def.has("console"):
 		return
+	_draw_organ_mouths(c, w, e, b)
 	var ix := _index(b.id)
 	var cw := int(ix.console.w)
 	var ch := int(ix.console.h)
@@ -149,6 +376,51 @@ static func draw_ground(v, c: CanvasItem, w: World) -> void:
 	c.draw_texture_rect_region(tex, Rect2(x, y, cw, ch), Rect2((1 if lit else 0) * cw, (state - 1) * ch, cw, ch))
 
 
+## Le canne della parete che suonano con lui: le bocche si accendono a onda durante gli attacchi, tutte nel buio.
+static func _draw_organ_mouths(c: CanvasItem, w: World, e: Enemy, b: BossState) -> void:
+	var tex := RoomEnv.backdrop(w, "_lit") if RoomEnv.active(w) else null
+	if tex == null or e.dead or (b.attack == "" and not b.dark and b.transition <= 0):
+		return
+	for i in 11:
+		var a := 0.35 + 0.65 * maxf(0.0, sin(w.tick * 0.12 - absf(i - 5) * 0.9))
+		if not b.dark:
+			a *= 0.75
+		c.draw_texture_rect_region(tex, Rect2(64 + i * 32, 0, 32, 34), Rect2(64 + i * 32, 0, 32, 34), Color(1, 1, 1, a))
+
+
+## L'acqua dei canali del battistero: sale dal fonte quando trabocca, scorre finché le pozze sono vive, scola via dopo.
+static func _draw_canals(c: CanvasItem, w: World, e: Enemy, b: BossState) -> void:
+	var tex := RoomEnv.backdrop(w, "_water") if RoomEnv.active(w) else null
+	if tex == null or e.dead or not (b.pools_on or (b.shine and b.transition > 0)):
+		return
+	var k := 1.0
+	if b.transition > 0:
+		k = clampf(b.transition / 120.0, 0, 1) if b.shine else clampf(1.0 - b.transition / 140.0, 0, 1)
+	# Il fronte dell'acqua parte dal fonte e si allarga: prima il canale alto, poi i fianchi, poi quello basso.
+	var hw := 124.0 * clampf(k * 2.5, 0, 1)
+	var down := 116.0 * clampf(k * 2.0 - 0.7, 0, 1)
+	var top := Rect2(240 - hw, 100, hw * 2, 20)
+	c.draw_texture_rect_region(tex, top, top)
+	if down > 4:
+		for x in [112.0, 352.0]:
+			var r := Rect2(x, 120, 16, minf(down, 88))
+			c.draw_texture_rect_region(tex, r, r)
+	if k >= 0.95:
+		var r := Rect2(112, 208, 256, 10)
+		c.draw_texture_rect_region(tex, r, r)
+		# Scintille che corrono in senso orario, il giro delle pozze del Tuffo.
+		for i in 26:
+			var s := fposmod(i * 25.85 + w.tick * 0.9, 672.0)
+			var q: Vector2
+			if s < 240: q = Vector2(120 + s, 116)
+			elif s < 336: q = Vector2(360, 116 + s - 240)
+			elif s < 576: q = Vector2(360 - (s - 336), 212)
+			else: q = Vector2(120, 212 - (s - 576))
+			var hor := s < 240 or (s >= 336 and s < 576)
+			var off := (i % 3 - 1) * 2
+			c.draw_rect(Rect2(roundi(q.x) + (0 if hor else off), roundi(q.y) + (off if hor else 0), 4 if hor else 1, 1 if hor else 4), Color(0.8, 0.97, 1, 0.65))
+
+
 ## La stanza dell'Acquasantiera: il fonte (pieno / traboccante / vuoto), le pozze benedette, i riflessi della fase 3.
 static func _draw_font_room(v, c: CanvasItem, w: World, e: Enemy, b: BossState, def: Dictionary) -> void:
 	if b.shine and not e.dead:
@@ -161,6 +433,7 @@ static func _draw_font_room(v, c: CanvasItem, w: World, e: Enemy, b: BossState, 
 			var a: float = 0.24 + 0.12 * sin(w.tick * 0.05 + i * 2.1)
 			c.draw_rect(Rect2(roundi(x), roundi(y), 4 + i % 4, 1), Color(0.75, 0.97, 1, a))
 			c.draw_rect(Rect2(roundi(x) + 1, roundi(y) + 1, 1 + i % 2, 1), Color(0.75, 0.97, 1, a * 0.7))
+	_draw_canals(c, w, e, b)
 	var tex := _load("acquasantiera_font.png")
 	if tex != null:
 		var ix := _index(b.id)
@@ -299,11 +572,23 @@ static func _pools_lit(b: BossState, def: Dictionary) -> Dictionary:
 
 ## Il bordo davanti del fonte, sopra il boss quando ci sta dentro: così sembra immerso.
 static func draw_front(v, c: CanvasItem, w: World) -> void:
+	BibliotecarioView.draw_threads(c, w)
+	RilegatoreView.draw_front(c, w)
+	AmanuenseView.draw_front(c, w)
+	PalinsestoView.draw_front(c, w)
+	IndiceView.draw_front(c, w)
+	CampanoneView.draw_front(c, w)
+	ContrappesoView.draw_front(c, w)
+	CarillonistaView.draw_front(c, w)
+	OrologioView.draw_front(c, w)
+	ScampanioView.draw_front(c, w)
+	SilenzioView.draw_front(c, w)
+	PrimaVoceView.draw_front(c, w)
 	var e := room_boss(w)
 	if e == null or e.dead:
 		return
 	var def: Dictionary = e.boss.def()
-	if not def.has("font") or MathX.hypot(e.x - def.home[0], e.y - def.home[1]) > 6:
+	if not def.has("font") or absf(e.x - def.home[0]) > 16 or absf(e.y - def.home[1]) > 6:
 		return
 	var tex := _load("acquasantiera_font.png")
 	if tex == null:
@@ -318,6 +603,26 @@ static func draw_front(v, c: CanvasItem, w: World) -> void:
 
 ## Zone a terra dei verbi nuovi: tasti della Tastiera e colonne d'acqua delle canne. True se disegnata qui.
 static func draw_hazard(v, c: CanvasItem, w: World, h: Dictionary) -> bool:
+	if h.kind == "pipe" and ScampanioView.here(w):
+		return ScampanioView.draw_hazard(c, h)
+	if OttonaioView.here(w) and OttonaioView.draw_hazard(v, c, w, h):
+		return true
+	if TimpanistaView.here(w) and TimpanistaView.draw_hazard(c, w, h):
+		return true
+	if VentilabroView.here(w) and VentilabroView.draw_hazard(c, w, h):
+		return true
+	if AmanuenseView.draw_hazard(c, w, h):
+		return true
+	if IndiceView.draw_hazard(c, w, h):
+		return true
+	if CampanoneView.draw_hazard(c, w, h):
+		return true
+	if ContrappesoView.draw_hazard(c, w, h):
+		return true
+	if CarillonistaView.draw_hazard(c, w, h):
+		return true
+	if PalinsestoView.draw_hazard(v, c, w, h):
+		return true
 	if h.kind == "gate":
 		# Serrata: l'ombra delle sbarre (rosa) che diventa una cancellata di ferro.
 		var gx0: float = h.x - h.hw
@@ -435,10 +740,42 @@ static func draw_hazard(v, c: CanvasItem, w: World, h: Dictionary) -> bool:
 ## Telegrafi dei verbi nuovi (gli altri restano a world_view). True se l'attacco è stato disegnato qui.
 static func draw_telegraph(v, c: CanvasItem, w: World, e: Enemy, ex: float, ey: float) -> bool:
 	var b: BossState = e.boss
+	if b.id == "trombettiere" and has(b.id):
+		return TrombettiereView.draw_telegraph(c, w, e, ex, ey)
+	if b.id == "ventilabro" and has(b.id):
+		return VentilabroView.draw_telegraph(c, w, e, ex, ey)
+	if b.id == "timpanista" and has(b.id):
+		return TimpanistaView.draw_telegraph(c, w, e, ex, ey)
+	if b.id == "fanfara" and has(b.id):
+		return FanfaraView.draw_telegraph(c, w, e, ex, ey)
+	if b.id == "bibliotecario" and has(b.id):
+		return BibliotecarioView.draw_telegraph(c, w, e, ex, ey)
+	if b.id == "rilegatore" and has(b.id):
+		return RilegatoreView.draw_telegraph(c, w, e, ex, ey)
+	if b.id == "amanuense" and has(b.id):
+		return AmanuenseView.draw_telegraph(c, w, e, ex, ey)
+	if b.id == "indice" and has(b.id):
+		return IndiceView.draw_telegraph(c, w, e)
+	if b.id == "campanone" and has(b.id):
+		return CampanoneView.draw_telegraph(c, w, e)
+	if b.id == "contrappeso" and has(b.id):
+		return ContrappesoView.draw_telegraph(c, w, e)
+	if b.id == "carillonista" and has(b.id):
+		return true  # Lo dicono le lastre.
+	if b.id == "orologio" and has(b.id):
+		return true  # Lo dice il pavimento.
+	if b.id == "scampanio" and has(b.id):
+		return true  # Lo dicono corsie e bandierine.
+	if b.id == "silenzio" and has(b.id):
+		return true  # Lo dice la nota.
+	if b.id == "palinsesto" and has(b.id):
+		return PalinsestoView.draw_telegraph(c, w, e)
 	if b.attack == "" or not has(b.id):
 		return false
 	var def: Dictionary = b.def()
 	var A: Dictionary = def.attacks[b.attack]
+	if def.has("sow") and OttonaioView.draw_telegraph(c, w, e, A, ex, ey):
+		return true
 	var windup := float(A.windup)
 	match A.verb:
 		"fugue":
@@ -599,12 +936,26 @@ static func draw_telegraph(v, c: CanvasItem, w: World, e: Enemy, ex: float, ey: 
 
 ## Proiettile con la sua forma (croma, goccia, nota). True se disegnato qui.
 static func draw_bullet(c: CanvasItem, pr: Projectile, x: int, y: int) -> bool:
+	if PalinsestoView.draw_bullet(c, pr, x, y):
+		return true
 	if pr.look == "" or not FX_LOOK.has(pr.look):
 		return false
 	var tex := _load(FX_LOOK[pr.look][0])
 	if tex == null:
 		return false
-	c.draw_texture_rect_region(tex, Rect2(x - 4, y - 4, 8, 8), Rect2(FX_LOOK[pr.look][1] * 8, 0, 8, 8))
+	if FX_LOOK[pr.look][0] == "bibliotecario_fx.png":
+		return BibliotecarioView.draw_bullet(c, pr, x, y)
+	if pr.look == "valvola":
+		c.draw_texture_rect_region(tex, Rect2(x - 8, y - 8, 16, 16), Rect2((Engine.get_physics_frames() / 4) % 4 * 16, 0, 16, 16))
+		WorldView._ring(c, x, y, 7, Color(PINK, 0.9))
+		return true
+	var cell: int = FX_LOOK[pr.look][1]
+	if pr.look == "ingranaggio":
+		# Finché escono dal petto stanno uno sull'altro: si vedono quando l'anello si è aperto.
+		if not _last.is_empty() and Vector2(pr.x, pr.y).distance_to(Vector2(_last.x, _last.y - 14)) < 15:
+			return true
+		cell += (Engine.get_physics_frames() / 5) % 2
+	c.draw_texture_rect_region(tex, Rect2(x - 4, y - 4, 8, 8), Rect2(cell * 8, 0, 8, 8))
 	return true
 
 
@@ -621,6 +972,91 @@ static func draw_death(v, c: CanvasItem, w: World) -> void:
 			_last = {}
 			return
 		_death = {"t0": w.tick, "id": _last.id, "x": _last.x, "y": _last.y}
+	if _death.id == "trombettiere":
+		if not TrombettiereView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "ventilabro":
+		if not VentilabroView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "timpanista":
+		if not TimpanistaView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "fanfara":
+		if not FanfaraView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "bibliotecario":
+		if not BibliotecarioView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "rilegatore":
+		if not RilegatoreView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "amanuense":
+		if not AmanuenseView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "indice":
+		if not IndiceView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "campanone":
+		if not CampanoneView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "contrappeso":
+		if not ContrappesoView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "prima_voce":
+		if not PrimaVoceView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "silenzio":
+		if not SilenzioView.draw_death(w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "scampanio":
+		if not ScampanioView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "orologio":
+		if not OrologioView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "carillonista":
+		if not CarillonistaView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "palinsesto":
+		if not PalinsestoView.draw_death(w):
+			_last = {}
+			_death = {}
+		return
+	if _death.id == "ottonaio":
+		if not OttonaioView.draw_death(v, c, w, _death):
+			_last = {}
+			_death = {}
+		return
 	var ms := (w.tick - int(_death.t0)) * 1000.0 / 60.0
 	var a: Dictionary = _index(_death.id).anims.death
 	if ms > a.n * a.ms + 400:

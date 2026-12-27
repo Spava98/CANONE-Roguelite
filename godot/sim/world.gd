@@ -17,7 +17,22 @@ var mode: String
 var rng: Dictionary
 var map: Dictionary
 var biome_index := 0
+## Tick che mancano alla fine della discesa (`descending`): poi si è nel bioma dopo, o nella run dal Sagrato.
 var biome_timer := 0
+## Il passaggio aperto nella stanza del boss sconfitto: {x, y, to (bioma), t (tick da quando si apre)}; null se non c'è.
+## Non si passa da soli: si scende con Interagisci, quando si vuole (docs/plan/passaggi.md).
+var passage: Variant = null
+## Attesa dopo la morte del boss, durata dell'apertura e della discesa.
+const PASSAGE_WAIT := 80
+const PASSAGE_OPEN := 60
+const DESCEND_TICKS := 78
+## Il tuffo, in frazioni della discesa: fin qui si porta sul bordo, poi si raccoglie, salta, e a DIVE_IN entra.
+const DIVE_STEP := 0.15
+const DIVE_LEAP := 0.28
+const DIVE_IN := 0.62
+## Il tuffo in corso: {from, edge, to}, i piedi alla partenza, sul bordo e nel punto d'entrata. Vuoto se non si scende.
+var dive := {}
+const PASSAGE_REACH := 26.0
 var tick := 0
 var hitstop := 0
 ## "room", "event", "victory", "dead".
@@ -39,6 +54,8 @@ var obstacles: Array = []
 var gd_room := false
 var organs: Array = []
 var silences: Array = []
+## Il Rilegatore ha cucito le Voci: tacciono fino a questo tick.
+var sewn_until := 0
 var chimes: Array = []
 var tolls: Array = []
 var pits: Array = []
@@ -86,7 +103,7 @@ var stats: Dictionary
 var dash_strike: Variant = null
 var base_voices := 0
 var partitura: Variant = null
-## Chiavi di violino: aprono le porte di Bottega ed eventi (MapGen.LOCKED). Restano fra un bioma e l'altro.
+## Chiavi di violino: aprono le porte della Bottega (MapGen.LOCKED). Restano fra un bioma e l'altro.
 const START_KEYS := 1
 ## Probabilità che un combattimento finito ne lasci una (il mini-boss la lascia sempre).
 const KEY_DROP := 0.15
@@ -108,6 +125,8 @@ var crack: Variant = null
 ## Confini dell'arena della stanza (in una 1×1 sono quelli di SimConst) e il suo centro.
 var ax0 := SimConst.ARENA_X0
 var ay0 := SimConst.ARENA_Y0
+## Il coro del Silenzio occupa la parte alta della stanza: si cammina solo sotto Silenzio.TOP.
+var choir := false
 var ax1 := SimConst.ARENA_X1
 var ay1 := SimConst.ARENA_Y1
 var cx := SimConst.CENTER_X
@@ -217,8 +236,24 @@ func _init(seed_value: String, opts: Dictionary = {}) -> void:
 	elif mode == "hub":
 		# Il Sagrato: niente nemici, i personaggi sono ostacoli con cui parlare.
 		_apply_layout("sagrato", false)
+		# La sala rifatta (hub_gd.json) è più grande di una schermata; l'acqua bassa si attraversa.
+		var gd: Dictionary = GameData.HUB_GD
+		ax0 = gd.ROOM[0]
+		ay0 = gd.ROOM[1]
+		ax1 = gd.ROOM[2]
+		ay1 = gd.ROOM[3]
+		cx = (ax0 + ax1) / 2
+		cy = (ay0 + ay1) / 2
+		pools = []
+		obstacles = []
+		for col in gd.COLUMNS:
+			obstacles.append({"x": float(col[0]), "y": float(col[1]), "r": float(col[2]), "column": true})
+		stats.speed *= gd.SPEED
 		for n in GameData.HUB.HUB_NPCS:
 			obstacles.append({"x": float(n.x), "y": float(n.y), "r": 6.0, "npc": n.id})
+		# I contrabbassi di prova: bersagli veri per lo Strumento, ma fermi, innocui e indistruttibili.
+		for d in gd.DUMMIES:
+			enemies.append(EnemySys.create(self, gd.DUMMY, float(d[0]), float(d[1])))
 		cleared = true
 		player.x = GameData.HUB.HUB_SPAWN.x
 		player.px = player.x
@@ -307,13 +342,82 @@ func start_loop() -> void:
 func advance_biome() -> void:
 	if biome_index >= GameData.BIOMES.size() - 1:
 		return
+	var from: String = biome.id
 	biome_index += 1
 	map = MapGen.generate(_map_seed, biome)
 	offer_log.append("biome:%s" % biome.id)
 	# Un respiro tra un bioma e l'altro.
 	Combat.heal_player(self, MathX.jround(player.max_hp * 0.4), true)
 	enter_node(map.nodes[0])
-	emit({"type": "biome", "biome": biome.id})
+	emit({"type": "biome", "biome": biome.id, "from": from})
+
+
+var descending: bool:
+	get: return biome_timer > 0
+
+
+## Il passaggio si può usare: aperto del tutto, e non ci si sta già scendendo.
+func passage_ready() -> bool:
+	return passage != null and passage.t >= PASSAGE_OPEN and not descending
+
+
+func near_passage() -> bool:
+	return passage_ready() and MathX.hypot(player.x - passage.x, player.y - passage.y) < PASSAGE_REACH
+
+
+func _update_passage() -> void:
+	if passage == null or passage.t >= PASSAGE_OPEN:
+		return
+	passage.t += 1
+	if passage.t == 0:
+		emit({"type": "passage", "x": passage.x, "y": passage.y, "to": passage.to})
+		# Da qui si può restare quanto si vuole: chi esce dal gioco ritrova il boss già sconfitto.
+		if mode == "run":
+			_save_room_state()
+			checkpoint = _make_checkpoint(node, null)
+
+
+## Da dove salta e dove entra. Sempre un po' di lato, così il tuffo si vede di profilo; il bordo resta fuori dal buco
+## (o dalla pozza sotto la vetrata, nel Sagrato).
+func _plan_dive() -> Dictionary:
+	var p := player
+	var hub := mode == "hub"
+	var to := Vector2(GameData.HUB_GD.DIVE[0], GameData.HUB_GD.DIVE[1]) if hub else Vector2(passage.x, passage.y)
+	var dx := p.x - to.x
+	var side := signf(dx) if absf(dx) > 2 else (-1.0 if p.face >= 0 else 1.0)
+	var edge := Vector2(to.x + side * 26, to.y + 14) if hub else to + Vector2(side * 39, 18.0 if p.y >= to.y else -16.0)
+	return {"from": Vector2(p.x, p.y), "edge": edge, "to": to}
+
+
+## Verso del tuffo: 1 a destra, -1 a sinistra.
+func dive_dir() -> int:
+	return 1 if dive.is_empty() or dive.to.x >= dive.edge.x else -1
+
+
+## Il tuffo: due passi fino al bordo, fermo mentre si raccoglie, poi il volo fino al centro del passaggio. L'arco e la
+## rotazione sono solo grafica (Passages.draw_dive).
+func _pull_into_passage() -> void:
+	var p := player
+	if dive.is_empty():
+		dive = _plan_dive()
+	var k := descent_k()
+	var at: Vector2 = dive.from.lerp(dive.edge, clampf(k / DIVE_STEP, 0, 1))
+	if k > DIVE_LEAP:
+		at = dive.edge.lerp(dive.to, clampf((k - DIVE_LEAP) / (DIVE_IN - DIVE_LEAP), 0, 1))
+	p.x = at.x
+	p.y = at.y
+	# La velocità serve solo al passo disegnato; la posizione la decide il tuffo.
+	var walk: Vector2 = (dive.edge - dive.from).normalized() * 60 if k < DIVE_STEP else Vector2.ZERO
+	p.vx = walk.x
+	p.vy = walk.y
+	if biome_timer == DESCEND_TICKS - ceili(DESCEND_TICKS * DIVE_IN):
+		emit({"type": "dive", "x": dive.to.x, "y": dive.to.y, "to": GameData.BIOMES[0].id if mode == "hub" else passage.to})
+	p.invuln = 2
+
+
+## Quanto si è scesi, 0–1 (per la vista).
+func descent_k() -> float:
+	return 1.0 - float(biome_timer) / DESCEND_TICKS if descending else 0.0
 
 
 func emit(e: Dictionary) -> void:
@@ -431,6 +535,9 @@ func step(inp: InputFrame) -> void:
 		_snap_interp()
 		return
 
+	# Chi scende non comanda più l'eroe: lo porta il passaggio.
+	if descending:
+		inp = InputFrame.new()
 	tick += 1
 	var half := T.beat_ticks >> 1
 	var beat_phase := tick % T.beat_ticks
@@ -441,19 +548,22 @@ func step(inp: InputFrame) -> void:
 	elif beat_phase == half:
 		emit({"type": "beat", "n": tick / T.beat_ticks, "half": true})
 
-	for b in bells:
-		if b.ring > 0:
-			b.ring -= 1
+	if not bells.is_empty():
+		Campane.update_bells(self)
 	if inp.partitura_pressed:
 		use_partitura()
 	_update_buffs()
 	PlayerSys.update(self, inp)
+	if descending:
+		_pull_into_passage()
 	rec.write(tick, p)
 	EchoSys.update_voices(self)
 	# Il silenzio: per qualche tick i nemici, i loro colpi e l'ambiente restano immobili.
 	var frozen := freeze > 0
 	if frozen:
 		freeze -= 1
+		if boss != null and boss.boss != null and boss.boss.tongue != null:
+			Campanone.count_hits(self, boss.boss)
 	if not frozen:
 		EnemySys.update_all(self)
 	if tick % 20 == 0:
@@ -478,14 +588,24 @@ func step(inp: InputFrame) -> void:
 	if inp.interact_pressed:
 		_interact()
 	_update_pickups()
+	if mode == "hub":
+		for e in enemies:
+			e.hp = e.max_hp
 	_cleanup()
 	if mode == "run":
 		_update_room()
-		_check_doors()
+		if not descending:
+			_check_doors()
+	_update_passage()
 	if biome_timer > 0:
 		biome_timer -= 1
+		if biome_timer == 0:
+			dive = {}
 		if biome_timer == 0 and phase == "room":
-			advance_biome()
+			if mode == "hub":
+				emit({"type": "hubPortal"})
+			else:
+				advance_biome()
 	if _final_timer > 0:
 		_final_timer -= 1
 		if _final_timer == 0 and phase == "room":
@@ -493,6 +613,8 @@ func step(inp: InputFrame) -> void:
 			cleared = false
 			offer_log.append("prima_voce")
 			_spawn_boss("prima_voce")
+			# Un respiro fra i due scontri: la voce che risponde ti ridà fiato.
+			Combat.heal_player(self, player.max_hp * float(GameData.BOSSES.prima_voce.breath), true)
 			if boss != null:
 				emit({"type": "bossPhase", "phase": 0, "x": boss.x, "y": boss.y, "banner": "banner.primavoce"})
 	if victory_timer > 0:
@@ -533,9 +655,11 @@ func _apply_layout(template: String, mirror: bool, gd := false) -> void:
 
 func _apply_layout_from(l: Dictionary) -> void:
 	gd_room = l.gd
+	choir = false
 	obstacles = l.obstacles
 	organs = l.organs
 	silences = l.silences
+	sewn_until = 0
 	chimes = l.chimes
 	tolls = []
 	pits = []
@@ -567,14 +691,14 @@ func _apply_room_layout(n: Dictionary) -> void:
 
 
 ## Il punto libero più vicino a (x, y), fuori dalle colonne.
-func _free_spot(x: float, y: float) -> Dictionary:
+func _free_spot(x: float, y: float, gap := 12.0) -> Dictionary:
 	var r := 0
 	while r < 120:
 		for k in 8:
 			var a := (k / 8.0) * PI * 2
 			var px := x + cos(a) * r
 			var py := y + sin(a) * r
-			if not obstacles.any(func(o): return MathX.hypot(px - o.x, py - o.y) < o.r + 12):
+			if not obstacles.any(func(o): return MathX.hypot(px - o.x, py - o.y) < o.r + gap):
 				return {"x": px, "y": py}
 			if r == 0:
 				break
@@ -712,6 +836,7 @@ func enter_node(n: Dictionary, via: Variant = null) -> void:
 	freeze = 0
 	event = null
 	altar = null
+	passage = null
 	fight_reward = null
 	crack = null
 	if extra_voices > 0:
@@ -722,8 +847,8 @@ func enter_node(n: Dictionary, via: Variant = null) -> void:
 
 	var p := player
 	var spot := Vector2(cx, ay1 - 18)
-	# Boss e mini-boss si affrontano sempre dal fondo della stanza, come prima.
-	if via is Dictionary and n.kind != "boss" and n.kind != "miniboss":
+	# Si compare sempre alla porta da cui si entra. Se è in alto, il boss aspetta in basso (_boss_spot).
+	if via is Dictionary and not (not back and via.side == "n" and _boss_fixed(n)):
 		spot = MapGen.entry_pos(n, via)
 	p.x = spot.x
 	p.px = p.x
@@ -790,10 +915,7 @@ func enter_node(n: Dictionary, via: Variant = null) -> void:
 			if n.secretId >= 0:
 				var side := -1 if room_rng.chance(0.5) else 1
 				crack = {"x": ax0 if side < 0 else ax1, "y": room_rng.range_f(70, 210), "side": side, "open": false}
-				# La crepa non sta mai su una porta.
-				for d in doors:
-					if (d.side == "w" and side < 0 or d.side == "e" and side > 0) and absf(d.y - crack.y) < 60:
-						crack.y = 72.0 if crack.y < d.y else 204.0
+				_clear_crack()
 		"event":
 			if n.event != null:
 				seen_events[n.event] = true
@@ -801,8 +923,24 @@ func enter_node(n: Dictionary, via: Variant = null) -> void:
 			altar = {"x": reward_pos.x, "y": reward_pos.y, "used": false}
 			cleared = true
 		"secret":
+			match n.reward:
+				"ambush":
+					# Agguato: la crepa si chiude finché le élite non sono sconfitte, poi arriva la reliquia.
+					room_waves = [Director.plan_elite_wave(depth, room_rng)]
+					emit({"type": "ambush"})
+				"lore":
+					event = _fragment(n)
+					altar = {"x": reward_pos.x, "y": reward_pos.y, "used": false}
+					cleared = true
+				_:
+					cleared = true
+					_spawn_reward()
+		"reliquary":
+			_setup_reliquary()
 			cleared = true
-			_spawn_reward()
+		"offering":
+			pedestals = [{"kind": "box", "x": cx, "y": 118.0, "relic": null, "timbro": null, "price": _offering_price(0), "sold": false, "given": 0}]
+			cleared = true
 		"shop":
 			_setup_shop()
 			if n.fountain:
@@ -838,10 +976,33 @@ func _add_rule_silences(room_seed: int) -> void:
 		silences.append({"x": pt.x, "y": pt.y, "r": 38.0, "period": 3, "offset": i * 3, "from": tick + 120, "until": INF})
 
 
+## Il boss di `n` è legato alla parte alta della stanza: non può aspettare altrove. La mappa non gli mette mai la porta
+## in alto (MapGen._place_boss); solo nei salvataggi vecchi può capitare, e lì si entra dal fondo.
+func _boss_fixed(n: Dictionary) -> bool:
+	return n.kind == "boss" and GameData.BOSSES[n.boss if n.boss != null else biome.bosses[0]].move in ["console", "anchor", "bench", "choir"]
+
+
+## Dove compare il boss: in alto al centro, o in basso se l'eroe è entrato dall'alto, così non se lo trova addosso.
+func _boss_spot(radius: float) -> Dictionary:
+	if player.y > SimConst.CENTER_Y - 40:
+		return {"x": SimConst.CENTER_X, "y": 92.0}
+	return _free_spot(SimConst.CENTER_X, SimConst.ARENA_Y0 + SimConst.ARENA_Y1 - 92.0, radius)
+
+
 func _spawn_boss(id: String) -> void:
 	var def: Dictionary = GameData.BOSSES[id]
 	var edef: Dictionary = def.enemy if def.enemy is Dictionary else GameData.ENEMIES[def.enemy]
-	var e := EnemySys.create(self, edef, SimConst.CENTER_X, 92, 0)
+	var at := _boss_spot(edef.radius)
+	if def.has("spawn"):
+		at = {"x": float(def.spawn[0]), "y": float(def.spawn[1])}  # Chi è incastrato nella parete nasce già al suo posto.
+	choir = def.has("heldNote")
+	if def.has("balance"):
+		at = Contrappeso.start(self)
+	if def.has("tune"):
+		at = Carillonista.start(self)
+	if def.has("dial"):
+		at = Orologio.start(self)
+	var e := EnemySys.create(self, edef, at.x, at.y, 0)
 	# Un boss incontrato in un bioma più avanzato del suo è più resistente.
 	var home := -1
 	for i in GameData.BIOMES.size():
@@ -989,7 +1150,7 @@ func _spawn_reward() -> void:
 		_add_pickup("pile", E.rewardNotesBase + E.rewardNotesPerLayer * depth)
 		reward_pos = first
 	match n.reward:
-		"relic":
+		"relic", "ambush":
 			var unique = _pick_unique() if n.kind == "secret" and loot_rng.chance(0.3) else null
 			var force = null
 			if better:
@@ -1015,9 +1176,18 @@ func _spawn_reward() -> void:
 			var v: float = (E.rewardNotesBase + E.rewardNotesPerLayer * depth) * mult
 			_add_pickup("pile", v)
 			offer_log.append("pile:%s" % _js_num(v))
+			# Una segreta senza reliquia lascia anche una chiave.
+			if n.kind == "secret":
+				var at := reward_pos
+				reward_pos = _free_spot(at.x, at.y + 28)
+				_add_pickup("key", 1)
+				reward_pos = at
 		"heal":
 			_add_pickup("heal", E.rewardHeal * mult)
 			offer_log.append("heal")
+		"key":
+			_add_pickup("key", 1)
+			offer_log.append("key_reward")
 		"partitura":
 			var id := RunEvents.pick_partitura(self)
 			_add_pickup("score", 0, id)
@@ -1038,20 +1208,102 @@ func _relic_pedestal(x: float, y: float, exclude: Array, timbro: Variant = null)
 func _setup_shop() -> void:
 	var E := GameData.ECONOMY
 	var y := 112.0 if node.fountain else 130.0
-	var xs := [115.0, 165.0, 215.0, 265.0, 315.0, 365.0]
+	# L'Anticamera vende solo cure e chiavi: niente reliquie prima del boss.
+	if node.fountain:
+		pedestals = [
+			{"kind": "heal", "x": 205.0, "y": y, "relic": null, "timbro": null, "price": _price(E.healPrice), "sold": false},
+			{"kind": "key", "x": 275.0, "y": y, "relic": null, "timbro": null, "price": _price(KEY_PRICE), "sold": false, "stock": KEY_STOCK},
+		]
+		_log_shop()
+		return
+	var xs := [140.0, 190.0, 240.0, 290.0, 340.0]
 	var a := _relic_pedestal(xs[0], y, [])
-	var b := _relic_pedestal(xs[1], y, [a.relic] if a.relic != null else [])
-	var ex := [a.relic, b.relic].filter(func(r): return r != null)
-	var c := _relic_pedestal(xs[2], y, ex, loot_rng.pick(GameData.TIMBRO_IDS))
+	var b := _relic_pedestal(xs[1], y, [a.relic] if a.relic != null else [], loot_rng.pick(GameData.TIMBRO_IDS))
 	pedestals = [
 		a,
 		b,
-		c,
-		{"kind": "heal", "x": xs[3], "y": y, "relic": null, "timbro": null, "price": _price(E.healPrice), "sold": false},
-		{"kind": "key", "x": xs[4], "y": y, "relic": null, "timbro": null, "price": _price(KEY_PRICE), "sold": false, "stock": KEY_STOCK},
-		{"kind": "reroll", "x": xs[5], "y": y, "relic": null, "timbro": null, "price": _price(E.rerollBase), "sold": false},
+		{"kind": "heal", "x": xs[2], "y": y, "relic": null, "timbro": null, "price": _price(E.healPrice), "sold": false},
+		{"kind": "key", "x": xs[3], "y": y, "relic": null, "timbro": null, "price": _price(KEY_PRICE), "sold": false, "stock": KEY_STOCK},
+		{"kind": "reroll", "x": xs[4], "y": y, "relic": null, "timbro": null, "price": _price(E.rerollBase), "sold": false},
 	]
 	_log_shop()
+
+
+## Reliquiario: tre teche, se ne apre una sola. Una è del Timbro di cui hai più oggetti e non ancora la Forma.
+func _setup_reliquary() -> void:
+	var counts := Inventory.timbro_counts(relics)
+	var own = null
+	for t in GameData.TIMBRO_IDS:
+		if counts.has(t) and not forms.has(t) and (own == null or counts[t] > counts[own]):
+			own = t
+	var ids := []
+	for i in 3:
+		var id = Inventory.pick_relic(self, loot_rng, ids, null, own if i == 0 else null)
+		if id != null:
+			ids.append(id)
+	if ids.size() > 1:
+		var j := loot_rng.int_below(ids.size())
+		var first = ids[0]
+		ids[0] = ids[j]
+		ids[j] = first
+	for i in ids.size():
+		var ts := GameData.relic_timbri(ids[i])
+		pedestals.append({"kind": "case", "x": cx + (i - (ids.size() - 1) / 2.0) * 70, "y": 122.0, "relic": ids[i], "timbro": ts[0] if not ts.is_empty() else null, "price": 0, "sold": false})
+	offer_log.append("reliquary:%s" % ",".join(ids))
+
+
+## Offertorio: il prezzo sale a ogni offerta e con il bioma.
+func _offering_price(given: int) -> int:
+	var E := GameData.ECONOMY
+	return _price((E.offeringBase + E.offeringStep * given) * (1 + E.offeringPerBiome * biome_index))
+
+
+## Un'offerta nella cassetta: dà sempre qualcosa. La probabilità di una reliquia sale a ogni offerta e all'ultima è
+## certa; dopo la reliquia la cassetta è piena. L'esito dipende dal seed della stanza e dal numero dell'offerta.
+func _offer_notes(ped: Dictionary) -> void:
+	var E := GameData.ECONOMY
+	ped.given += 1
+	var rng := Rng.new(Rng.hash_string("offering::%d::%d" % [int(node.seed), int(ped.given)]))
+	var last: bool = ped.given >= int(E.offeringMax)
+	var gift := ""
+	if last or rng.chance(E.offeringRelicStep * ped.given):
+		gift = "relic"
+	else:
+		# Niente cure a chi non può riceverne.
+		var can_heal := player.hp < player.max_hp and not flags.has("noHeal")
+		var bag := []
+		for k in ["heal", "key", "partitura"]:
+			if k != "heal" or can_heal:
+				bag.append([k, E.offeringWeights[k]])
+		gift = bag[MapGen._weighted(rng, bag)][0]
+	var id = Inventory.pick_relic(self, rng) if gift == "relic" else null
+	if gift == "relic" and id == null:
+		gift = "key"
+	ped.sold = last or gift == "relic"
+	ped.price = _offering_price(ped.given)
+	offer_log.append("offering:%d:%s" % [int(ped.given), id if id != null else gift])
+	emit({"type": "offering", "x": ped.x, "y": ped.y, "gift": gift, "full": ped.sold})
+	var first := reward_pos
+	reward_pos = _free_spot(ped.x, ped.y + 44)
+	match gift:
+		"relic":
+			_add_pickup("relic", 0, id)
+		"heal":
+			Combat.heal_player(self, E.offeringHeal)
+		"key":
+			keys += 1
+		"partitura":
+			reward_pos = _free_spot(ped.x + (40 if ped.given % 2 == 0 else -40), ped.y + 44)
+			_add_pickup("score", 0, RunEvents.pick_partitura(self))
+	reward_pos = first
+
+
+## Il frammento di storia di una segreta: uno di quelli del bioma, scelto dal seed della stanza.
+func _fragment(n: Dictionary) -> Dictionary:
+	var pool := GameData.FRAGMENTS.filter(func(f): return f.biome == biome.id)
+	if pool.is_empty():
+		pool = GameData.FRAGMENTS
+	return pool[int(n.seed) % pool.size()]
 
 
 ## Prezzo scontato (Moneta forata, Cassa vuota).
@@ -1116,8 +1368,14 @@ func _interact() -> void:
 		var npc = near_npc()
 		if npc != null:
 			emit({"type": "talk", "npc": npc})
-		elif near_portal():
-			emit({"type": "hubPortal"})
+		elif near_portal() and not descending:
+			biome_timer = DESCEND_TICKS
+			emit({"type": "descend", "x": p.x, "y": p.y, "to": GameData.BIOMES[0].id})
+		return
+	if near_passage():
+		biome_timer = DESCEND_TICKS
+		offer_log.append("descend:%s" % passage.to)
+		emit({"type": "descend", "x": passage.x, "y": passage.y, "to": passage.to})
 		return
 	var al = altar
 	if al != null and not al.used and event != null and MathX.hypot(p.x - al.x, p.y - al.y) < 22:
@@ -1134,10 +1392,22 @@ func _interact() -> void:
 	for ped in pedestals:
 		if ped.sold or MathX.hypot(p.x - ped.x, p.y - ped.y) > 16:
 			continue
+		if ped.kind == "case":
+			# Aperta una teca, le altre si chiudono: le loro reliquie tornano nel pool.
+			for other in pedestals:
+				other.sold = true
+			ped.taken = true
+			offer_log.append("case:%s" % ped.relic)
+			emit({"type": "caseOpen", "x": ped.x, "y": ped.y})
+			add_relic(ped.relic, ped.x, ped.y)
+			return
 		if notes < ped.price:
 			emit({"type": "denied", "x": ped.x, "y": ped.y})
 			return
 		notes -= ped.price
+		if ped.kind == "box":
+			_offer_notes(ped)
+			return
 		emit({"type": "buy", "x": ped.x, "y": ped.y, "kind": ped.kind})
 		if ped.kind == "reroll":
 			_reroll()
@@ -1242,12 +1512,17 @@ func _update_pickups() -> void:
 				emit({"type": "pickup", "x": pk.x, "y": pk.y, "kind": "pile", "relic": null, "value": pk.value})
 
 
+## Battuto il Silenzio (o la Prima Voce) si resta nella stanza: la porta non si riapre, qualunque cosa debba arrivare arriva lì.
+func ending() -> bool:
+	return _final_timer > 0 or victory_timer > 0
+
+
 func _check_doors() -> void:
 	locked_t = maxi(0, locked_t - 1)
 	for d in doors:
 		if d.opening > 0:
 			d.opening -= 1
-	if not cleared or phase != "room":
+	if not cleared or phase != "room" or ending():
 		return
 	var p := player
 	var c = crack
@@ -1374,7 +1649,17 @@ func _save_room_state() -> void:
 	node.state = {
 		"pickups": left, "pedestals": pedestals.duplicate(true), "fountain": fountain.duplicate() if fountain != null else null,
 		"altar": altar.duplicate() if altar != null else null, "crack": crack.duplicate() if crack != null else null, "rerolls": rerolls,
+		"passage": passage.duplicate() if passage != null else null,
 	}
+
+
+## La crepa non sta mai su una porta.
+func _clear_crack() -> void:
+	if crack == null:
+		return
+	for d in doors:
+		if (d.side == "w" and crack.side < 0 or d.side == "e" and crack.side > 0) and absf(d.y - crack.y) < 60:
+			crack.y = 72.0 if crack.y < d.y else 204.0
 
 
 func _restore_room_state(n: Dictionary) -> void:
@@ -1385,12 +1670,20 @@ func _restore_room_state(n: Dictionary) -> void:
 		ped.price = int(ped.price)
 		if ped.has("stock"):
 			ped.stock = int(ped.stock)
+		if ped.has("given"):
+			ped.given = int(ped.given)
 	fountain = st.fountain.duplicate() if st.fountain != null else null
 	altar = st.altar.duplicate() if st.altar != null else null
 	crack = st.crack.duplicate() if st.crack != null else null
+	# Una stanza vicina aperta dopo può aver aggiunto una porta su quel muro.
+	_clear_crack()
 	rerolls = int(st.rerolls)
+	if st.get("passage") != null:
+		passage = {"x": float(st.passage.x), "y": float(st.passage.y), "to": st.passage.to, "t": PASSAGE_OPEN}
 	if n.kind == "event":
 		event = GameData.EVENT_BY_ID.get(n.event if n.event != null else "")
+	elif n.kind == "secret" and n.reward == "lore":
+		event = _fragment(n)
 	cleared = true
 	countdown = 0
 	countdown_max = 0
@@ -1398,7 +1691,7 @@ func _restore_room_state(n: Dictionary) -> void:
 	room_wave_idx = 0
 
 
-## Chiamata alla morte del boss: si chiude la stanza e, dopo un istante, si passa al bioma successivo o la run è vinta.
+## Chiamata alla morte del boss: si chiude la stanza e, dopo un istante, si apre il passaggio verso il bioma successivo o la run è vinta.
 func on_boss_death(b: Enemy) -> void:
 	for e in enemies:
 		if e != b:
@@ -1412,6 +1705,20 @@ func on_boss_death(b: Enemy) -> void:
 	# Mini-boss: la stanza si chiude come le altre (ricompensa compresa) al prossimo aggiornamento.
 	var mini := false
 	if b.boss != null:
+		if b.boss.def().has("yoke"):
+			Campanone.farewell(self, b.boss)
+		if b.boss.def().has("balance"):
+			Contrappeso.fall(self, b, b.boss)
+		if b.boss.def().has("tune"):
+			Carillonista.fall(self, b.boss)
+		if b.boss.def().has("dial"):
+			Orologio.fall(self, b.boss)
+		if b.boss.def().has("bells"):
+			Scampanio.farewell(self, b, b.boss)
+		if b.boss.def().has("heldNote"):
+			Silenzio.fall(self, b.boss)
+		if b.boss.def().has("firstVoice"):
+			PrimaVoce.fall(self, b.boss)
 		mini = bool(GameData.BOSSES[b.boss.id].get("mini", false))
 		(minibosses_killed if mini else bosses_killed).append(b.boss.id)
 	if mini:
@@ -1428,13 +1735,18 @@ func on_boss_death(b: Enemy) -> void:
 	if biome.get("final"):
 		var bid = b.boss.id if b.boss != null else null
 		if bid == "silenzio" and true_final and loop == 0:
-			_final_timer = 170
+			_final_timer = int(b.boss.def().farewell)
 		else:
 			if bid == "prima_voce":
 				true_ending = true
-			victory_timer = 110
+			victory_timer = int(b.boss.def().get("farewell", 110)) if b.boss != null else 110
 	else:
-		biome_timer = 150
+		var at := _free_spot(cx, cy, 34.0)
+		if boss != null and boss.boss != null and boss.boss.def().has("passageAt"):
+			# Al centro resta lui.
+			var q: Array = boss.boss.def().passageAt
+			at = {"x": float(q[0]), "y": float(q[1])}
+		passage = {"x": at.x, "y": at.y, "to": GameData.BIOMES[biome_index + 1].id, "t": -int(boss.boss.def().get("passageWait", PASSAGE_WAIT)) if boss != null and boss.boss != null else -PASSAGE_WAIT}
 
 
 ## Una reliquia unica non ancora posseduta (dallo stream del bottino).
@@ -1446,6 +1758,13 @@ func _pick_unique() -> Variant:
 
 func _in_pool(x: float, y: float) -> bool:
 	for pool in pools:
+		if pool.has("cut"):
+			# Vasca con gli angoli tagliati (stanze dei boss).
+			var dx: float = pool.rx - absf(x - pool.x)
+			var dy: float = pool.ry - absf(y - pool.y)
+			if dx >= 0 and dy >= 0 and dx + dy >= pool.cut:
+				return true
+			continue
 		var nx: float = (x - pool.x) / pool.rx
 		var ny: float = (y - pool.y) / pool.ry
 		if nx * nx + ny * ny <= 1:
@@ -1465,7 +1784,7 @@ func _update_zones() -> void:
 			for e in enemies:
 				if e.dead or e.under:
 					continue
-				if MathX.hypot(e.x - z.x, e.y - z.y) > z.r + e.def.radius:
+				if HurtBox.dist(e, z.x, z.y) > z.r + e.def.radius:
 					continue
 				Combat.hit_enemy(self, e, {"amount": z.damage, "src": z.src, "dx": 0.0, "dy": 0.0, "knock": 0.0, "hitstop": 0, "heavy": false, "combo": 0, "kind": "effect", "depth": z.depth})
 				if z.get("status") and not e.dead:
@@ -1479,17 +1798,14 @@ func _soak_in_pools() -> void:
 	if pools.is_empty():
 		return
 	for e in enemies:
-		if e.dead or e.under:
+		# I boss che volano passano sopra l'acqua all'asciutto.
+		if e.dead or e.under or (e.boss != null and e.boss.def().get("flies", false)):
 			continue
-		for pool in pools:
-			var nx: float = (e.x - pool.x) / pool.rx
-			var ny: float = (e.y - pool.y) / pool.ry
-			if nx * nx + ny * ny <= 1:
-				if e.status.wet.stacks > 0:
-					e.status.wet.t = maxi(e.status.wet.t, 120)
-				else:
-					StatusSys.apply(self, e, "wet", 1, -1, 1)
-				break
+		if _in_pool(e.x, e.y):
+			if e.status.wet.stacks > 0:
+				e.status.wet.t = maxi(e.status.wet.t, 120)
+			else:
+				StatusSys.apply(self, e, "wet", 1, -1, 1)
 
 
 # ─── Proiettili e comparse ──────────────────────────────────────────────
@@ -1539,7 +1855,7 @@ func _update_projectiles() -> void:
 			for e in enemies:
 				if e.dead or e.under or (pr.hit_ids != null and pr.hit_ids.has(e.id)):
 					continue
-				if MathX.hypot(pr.x - e.x, pr.y - e.y) >= pr.r + e.def.radius:
+				if HurtBox.dist(e, pr.x, pr.y) >= pr.r + e.def.radius:
 					continue
 				var m := MathX.hypot(pr.vx, pr.vy)
 				if m == 0:
@@ -1567,7 +1883,7 @@ func _update_projectiles() -> void:
 		if pr.kind == "wave":
 			var struck := false
 			for e in enemies:
-				if e.dead or e.under or MathX.hypot(pr.x - e.x, pr.y - e.y) >= pr.r + e.def.radius:
+				if e.dead or e.under or HurtBox.dist(e, pr.x, pr.y) >= pr.r + e.def.radius:
 					continue
 				var m := MathX.hypot(pr.vx, pr.vy)
 				if m == 0:
@@ -1597,8 +1913,10 @@ func _update_projectiles() -> void:
 
 
 func _hits_obstacle(pr: Projectile) -> bool:
+	if pr.high or (pr.friendly and Bibliotecario.over_desk(self, pr)):
+		return false
 	for ob in obstacles:
-		if MathX.hypot(pr.x - ob.x, pr.y - ob.y) < ob.r + pr.r:
+		if MathX.hypot(pr.x - ob.x, pr.y - ob.y) < ob.r + pr.r and not ob.has("low"):
 			return true
 	return false
 
@@ -1706,6 +2024,10 @@ func debug_room(kind: String) -> Dictionary:
 			d.offer = MapGen._make_offer(map, want, Rng.new(Rng.hash_string("%s::debug::%s" % [map.key, want])), [])
 			found = true
 		var id := MapGen.open_door(map, pick[0], pick[1])
+		# Una segreta non sta mai dietro una porta vera: qui le si dà il suo modello.
+		if want == "secret" and found and id >= 0:
+			map.nodes[id].template = "segreta"
+			map.nodes[id].reward = "relic"
 		if found and id >= 0 and is_kind.call(map.nodes[id]):
 			return map.nodes[id]
 	return {}

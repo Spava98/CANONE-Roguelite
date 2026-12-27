@@ -9,7 +9,7 @@ const TP := "user://test_profile.json"
 
 
 func _clean() -> void:
-	for f in [TP, TP + ".tmp"]:
+	for f in [TP, TP + ".tmp", TP + ".bak", TP + ".rovinato"]:
 		if FileAccess.file_exists(f):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 
@@ -44,6 +44,43 @@ func test_file_mancante_o_rovinato() -> void:
 	f.store_string("{non è json")
 	f.close()
 	check_eq(int(Profile.load_profile(TP, 7).created), 7, "file rovinato: profilo nuovo")
+	check_eq(Profile.load_status, "lost", "e chi gioca viene avvisato")
+	check_eq(FileAccess.get_file_as_string(TP + ".rovinato"), "{non è json", "il file rovinato si conserva")
+	_clean()
+
+
+func _write(text: String) -> void:
+	var f := FileAccess.open(TP, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+func test_riprende_dalla_copia() -> void:
+	_clean()
+	var p := Profile.new_profile(1)
+	p.echi = 10
+	Profile.save_profile(p, TP)
+	p.echi = 20
+	Profile.save_profile(p, TP)
+	_write(FileAccess.get_file_as_string(TP).left(40))
+	var q := Profile.load_profile(TP)
+	check_eq(int(q.echi), 10, "file troncato: vale la copia")
+	check_eq(Profile.load_status, "backup", "avviso")
+	Profile.save_profile(q, TP)
+	check_eq(int(Profile.read_dict(TP + ".bak").echi), 10, "il file rovinato non sostituisce la copia buona")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TP))
+	check_eq(int(Profile.load_profile(TP).echi), 10, "interruzione fra i due cambi di nome: vale la copia")
+	_clean()
+
+
+func test_versione_futura_dal_disco() -> void:
+	_clean()
+	var p := Profile.new_profile(1)
+	Profile.save_profile(p, TP)
+	p.version = Profile.PROFILE_VERSION + 1
+	Profile.save_profile(p, TP)
+	Profile.load_profile(TP)
+	check_eq(Profile.load_status, "future", "non si ripiega sulla copia vecchia")
 	_clean()
 
 
@@ -129,7 +166,7 @@ func test_echi_premiano_il_progresso() -> void:
 func test_sagrato_parlare_e_portale() -> void:
 	var w := World.new("SAGRATO", {"mode": "hub"})
 	check_eq(w.mode, "hub", "Sagrato")
-	check_eq(w.enemies.size(), 0, "niente nemici")
+	check(w.enemies.all(func(e): return e.def.ai == "dummy"), "niente nemici, solo i manichini")
 	var n: Dictionary = GameData.HUB.HUB_NPCS.filter(func(x): return x.id == "liutaio")[0]
 	w.player.x = n.x + 14
 	w.player.px = w.player.x
@@ -144,7 +181,9 @@ func test_sagrato_parlare_e_portale() -> void:
 	w.player.y = pt.y + 8
 	w.player.py = w.player.y
 	w.step(frame({"interactPressed": true}))
-	check(w.events.any(func(e): return e.type == "hubPortal"), "E sul Portale fa partire la run")
+	check(w.descending, "E sul Portale: l'eroe si immerge")
+	idle(w, World.DESCEND_TICKS)
+	check(w.events.any(func(e): return e.type == "hubPortal"), "e la run parte")
 
 
 func test_personaggi_solidi() -> void:
@@ -405,7 +444,7 @@ func test_voci_della_muta_mirano() -> void:
 func test_arrangiamenti_cambiano_l_arma() -> void:
 	check_eq(World.new("A", {"weapon": "diapason", "arrangement": "diapason_doppio"}).weapon.combo.size(), 4, "Diapason doppio: quattro colpi")
 	check_eq(int(World.new("A", {"weapon": "campane", "arrangement": "campane_campanone"}).weapon.maxBells), 1, "Campanone: una campana")
-	check(World.new("A", {"weapon": "arco", "arrangement": "arco_arpa"}).flags.has("arrowSplit"), "Arpa: frecce che si dividono")
+	check(World.new("A", {"weapon": "arco", "arrangement": "arco_arpa"}).flags.has("arrowSplit"), "Arpa da concerto: la nota forte si apre in tre")
 	check_eq(World.new("A", {"weapon": "arco", "arrangement": "campane_carillon"}).arrangement, "arco_base", "Arrangiamento di un altro Strumento ignorato")
 
 
@@ -419,3 +458,82 @@ func test_ogni_arrangiamento_col_bot() -> void:
 			w.step(bot.input(w))
 			w.events.clear()
 		check(w.kills > 0, "%s: il bot uccide qualcosa in un minuto" % a.id)
+
+
+## I boss rifatti (bosses_gd.json): la Custode parla di quelli del Canneto e l'Archivista di quelli della Biblioteca,
+## dopo una sconfitta e dopo una vittoria, mini-boss compresi.
+func test_battute_sui_boss_rifatti() -> void:
+	var told := {
+		"custode": ["trombettiere", "timpanista", "fanfara", "ottonaio", "ventilabro"],
+		"archivista": ["rilegatore", "amanuense", "bibliotecario", "palinsesto", "indice"],
+		"campanara": ["contrappeso", "carillonista", "campanone", "orologio", "scampanio"],
+	}
+	for npc: String in told:
+		for id: String in told[npc]:
+			var mini: bool = GameData.BOSSES[id].get("mini", false)
+			var w := World.new("CUSTODE", {"unlocks": []})
+			w.last_damage_by = id
+			var lost: Dictionary = Profile.apply_run(_heard(npc), w.run_result("dead")).profile
+			check_eq(Dialogue.pick_conversation(npc, lost).id, "%s_killed_%s" % [npc, id], "consiglio dopo la sconfitta")
+			w = World.new("CUSTODE", {"unlocks": []})
+			(w.minibosses_killed if mini else w.bosses_killed).append(id)
+			var won: Dictionary = Profile.apply_run(_heard(npc), w.run_result("abandon")).profile
+			check_eq(int(won.bossKills.get(id, 0)), 1, "%s contato nel codex" % id)
+			check_eq(Dialogue.pick_conversation(npc, won).id, "%s_beat_%s" % [npc, id], "dopo la vittoria")
+
+
+## Un profilo che ha già sentito tutto, tranne le battute di un personaggio sui boss.
+func _heard(npc: String) -> Dictionary:
+	var p := Profile.new_profile()
+	for c in GameData.CONVERSATIONS:
+		if c.get("once", false) and not (c.id.begins_with("%s_killed_" % npc) or c.id.begins_with("%s_beat_" % npc)):
+			p.dialogue.seen.append(c.id)
+	return p
+
+
+## Lo Schedario non ha più il nome del personaggio del Sagrato, e gli originali sono cancellati, non bruciati.
+func test_nomi_e_storia_della_biblioteca() -> void:
+	for lang in _langs():
+		check(lang["enemy.archivista"] != "" and not String(lang["npc.archivista"]).contains(lang["enemy.archivista"]), "nome diverso dall'Archivista")
+		check(not String(lang["dlg.maestro_biblioteca.2"]).contains("bruciat") and not String(lang["dlg.maestro_biblioteca.2"]).contains("burn"), "originali cancellati")
+		for id in ["rilegatore", "amanuense", "palinsesto", "indice"]:
+			check(lang.get("boss.%s.codex" % id, "") != "", "%s: pagina del codex" % id)
+
+
+## Il nemico non si chiama più come il Campanaro, il personaggio giocabile. Il Campanone ha già il suo frammento.
+func test_nomi_e_storia_del_campanile() -> void:
+	for lang in _langs():
+		for key in ["unlock.char_campanaro.name", "npc.campanara"]:
+			check(not String(lang[key]).to_lower().contains(String(lang["enemy.campanaro"]).to_lower()), "nome diverso da %s" % key)
+		for id in ["contrappeso", "carillonista", "orologio", "scampanio"]:
+			check(lang.get("boss.%s.codex" % id, "") != "", "%s: pagina del codex" % id)
+
+
+## L'Eco spiega le regole del Silenzio e della Prima Voce dopo una sconfitta, e sono boss che non si «sconfiggono».
+func test_battute_e_codex_del_silenzio() -> void:
+	var p := _heard("eco")
+	var said := []
+	for id in ["silenzio", "silenzio", "prima_voce"]:
+		var w := World.new("ECO", {"unlocks": []})
+		w.last_damage_by = id
+		p = Profile.apply_run(p, w.run_result("dead")).profile
+		var c: Dictionary = Dialogue.pick_conversation("eco", p)
+		said.append(c.id)
+		p = Dialogue.mark_heard(p, c.id)
+	check_eq(said, ["eco_killed_silenzio", "eco_killed_silenzio_ancora", "eco_killed_prima_voce"], "una regola per ogni sconfitta")
+	check_eq(Dialogue.pick_conversation("eco", p).id, "eco_idle", "poi basta")
+	var ids: Array = GameData.CONVERSATIONS.map(func(c): return c.id)
+	for id in ids:
+		check_eq(ids.count(id), 1, "%s: una sola volta" % id)
+	for lang in _langs():
+		for id in ["silenzio", "prima_voce"]:
+			check(lang.get("boss.%s.codex" % id, "") != "", "%s: pagina del codex" % id)
+			check(String(lang.get("boss.%s.count" % id, "")).contains("{n}"), "%s: il suo conto" % id)
+
+
+func test_battute_nel_riquadro() -> void:
+	for lang in _langs():
+		for c in GameData.CONVERSATIONS:
+			for i in range(1, int(c.lines) + 1):
+				var n: int = PixelArt.wrap(lang["dlg.%s.%d" % [c.id, i]], 328).size()
+				check(n <= 6, "%s.%d: %d righe" % [c.id, i, n])

@@ -156,7 +156,7 @@ static func _run_effect(w: World, e: Dictionary, cx: Dictionary, power: float) -
 					var dx: float = en.x - c[0]
 					var dy: float = en.y - c[1]
 					var d := MathX.hypot(dx, dy)
-					if d > e.radius + en.def.radius:
+					if HurtBox.dist(en, c[0], c[1]) > e.radius + en.def.radius:
 						continue
 					var nx := dx / d if d > 0.5 else 0.0
 					var ny := dy / d if d > 0.5 else 0.0
@@ -169,7 +169,7 @@ static func _run_effect(w: World, e: Dictionary, cx: Dictionary, power: float) -
 				for en in w.enemies:
 					if en.dead or en.under:
 						continue
-					if MathX.hypot(en.x - c[0], en.y - c[1]) <= r + en.def.radius:
+					if HurtBox.dist(en, c[0], c[1]) <= r + en.def.radius:
 						StatusSys.apply(w, en, e.status, stacks, cx.src, depth)
 			elif e.get("target") == "nearest":
 				var ex := {}
@@ -226,7 +226,7 @@ static func _run_effect(w: World, e: Dictionary, cx: Dictionary, power: float) -
 			for en in w.enemies:
 				if en == t or en.dead or en.under:
 					continue
-				if MathX.hypot(en.x - t.x, en.y - t.y) <= e.radius + en.def.radius:
+				if HurtBox.dist(en, t.x, t.y) <= e.radius + en.def.radius:
 					StatusSys.apply(w, en, e.status, n, cx.src, depth)
 		"heal":
 			Combat.heal_player(w, e.amount * power)

@@ -1,6 +1,7 @@
 class_name Metronomo
 extends WeaponImpl
 ## Metronomo: raggio tenuto che a ogni battito emette un impulso, più forte per ogni battito consecutivo.
+## La serie non si perde subito: a raggio spento (rilascio o scatto) resiste `streakGrace` tick. Schivare non la spezza.
 
 
 ## Colpisce tutti i nemici lungo il raggio. Ritorna quanti ne ha colpiti.
@@ -11,13 +12,7 @@ func _ray_hits(w: World, a: Actor, range_: float, amount: float, knock: float, h
 	for e in w.enemies:
 		if e.dead or e.under:
 			continue
-		var ex: float = e.x - a.x
-		var ey: float = e.y - (a.y - 3)
-		var along := ex * dx + ey * dy
-		if along < 0 or along > range_ + e.def.radius:
-			continue
-		var perp := absf(ex * dy - ey * dx)
-		if perp > e.def.radius + 4:
+		if not HurtBox.on_ray(e, a.x, a.y - 3, dx, dy, range_, 4):
 			continue
 		hits += 1
 		Combat.hit_enemy(w, e, {"amount": amount, "src": a.src, "dx": dx, "dy": dy, "knock": knock, "hitstop": hitstop, "heavy": heavy, "combo": 1, "kind": "weapon", "depth": 0, "noChord": no_chord})
@@ -51,8 +46,7 @@ func start(w: World, a: Actor, s: Dictionary) -> void:
 	elif s.kind == "beamOff":
 		ws.beam = false
 		ws.phase = 0
-		if not w.flags.has("streakKeep"):
-			ws.streak = 0
+		ws.streak_t = int(d.streakGrace)
 		w.emit({"type": "beam", "x": a.x, "y": a.y, "voice": a.src, "on": false})
 	elif s.kind == "battuta":
 		var r: float = d.battutaRadius * w.stats.weaponRange
@@ -63,12 +57,14 @@ func start(w: World, a: Actor, s: Dictionary) -> void:
 			var dx: float = e.x - a.x
 			var dy: float = e.y - a.y
 			var dd := MathX.hypot(dx, dy)
-			if dd > r + e.def.radius:
+			if HurtBox.dist(e, a.x, a.y) > r + e.def.radius:
 				continue
 			Combat.hit_enemy(w, e, {"amount": d.battutaDamage, "src": a.src, "dx": dx / dd if dd > 0.5 else 0.0, "dy": dy / dd if dd > 0.5 else 0.0, "knock": 260.0, "hitstop": 3, "heavy": true, "combo": 2, "kind": "weapon", "depth": 0})
 			if not e.def.poise and e.boss == null:
 				e.state = "recover"
 				e.t = 0
+		ws.act = "battuta"
+		ws.t = 0
 		if a.src < 0:
 			ws.cd = int(d.battutaCooldown)
 
@@ -78,7 +74,15 @@ func tick(w: World, a: Actor) -> void:
 	var ws := a.ws
 	if ws.cd > 0:
 		ws.cd -= 1
+	if ws.act == "battuta":
+		ws.t += 1
+		if ws.t >= int(d.battutaTotal):
+			ws.act = ""
 	if not ws.beam:
+		if ws.streak > 0 and not w.flags.has("streakKeep"):
+			ws.streak_t -= 1
+			if ws.streak_t <= 0:
+				ws.streak = 0
 		return
 	if a.aim_x != 0 or a.aim_y != 0:
 		ws.dx = a.aim_x
@@ -106,8 +110,8 @@ func move_mult(w: World, a: Actor) -> float:
 
 func cancel(w: World, a: Actor) -> void:
 	if a.ws.beam:
+		a.ws.streak_t = int(w.weapon.streakGrace)
 		w.emit({"type": "beam", "x": a.x, "y": a.y, "voice": a.src, "on": false})
 	a.ws.beam = false
+	a.ws.act = ""
 	a.ws.phase = 0
-	if not w.flags.has("streakKeep"):
-		a.ws.streak = 0

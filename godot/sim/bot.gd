@@ -4,7 +4,7 @@ extends RefCounted
 ## quindi è deterministico. Serve ai test di confronto con TS, alle simulazioni (tools/sim.gd) e al gioco (`bot`).
 ## Un'istanza per run: tiene la memoria anti-blocco che in TS sta in una WeakMap.
 
-const REWARD_SCORE := {"relic": 4.0, "timbro": 3.8, "notes": 2.0, "heal": 1.0, "none": 0.0}
+const REWARD_SCORE := {"relic": 4.0, "timbro": 3.8, "notes": 2.0, "partitura": 1.5, "key": 1.5, "heal": 1.0, "none": 0.0}
 
 ## Politiche come in TS: prudenza (più alta = scansa prima e da più lontano) e frazione della portata.
 const AGGRESSIVE := {"buy": true, "caution": 1.0, "reach": 1.0}
@@ -36,6 +36,10 @@ static func option_score(w: World, o: Dictionary) -> float:
 	match o.kind:
 		"shop":
 			s = 4.5 if w.notes >= 80 else 1.5
+		"reliquary":
+			s = 5.5
+		"offering":
+			s = 4.6 if w.notes >= 150 else 1.0
 		"fountain":
 			s = 5.0 if hp_frac < 0.65 else 0.5
 		"event":
@@ -155,6 +159,9 @@ static func _steer_obstacles(w: World) -> Array:
 	var out := []
 	var groups := {}
 	for ob in w.obstacles:
+		# I mobili contro la parete alta: ci pensa il muro, come cerchio unico coprirebbero mezza stanza.
+		if ob.has("low"):
+			continue
 		if not ob.has("group"):
 			out.append(ob)
 			continue
@@ -220,6 +227,8 @@ static func _clear_shot(w: World, target: Enemy) -> bool:
 	if len2 == 0.0:
 		len2 = 1.0
 	for ob in w.obstacles:
+		if ob.has("low"):
+			continue
 		var t := maxf(0.0, minf(1.0, ((ob.x - p.x) * dx + (ob.y - p.y) * dy) / len2))
 		if MathX.hypot(p.x + dx * t - ob.x, p.y + dy * t - ob.y) < ob.r + 3:
 			return false
@@ -240,19 +249,20 @@ func _weapon_tactics(w: World, target: Enemy, out: InputFrame) -> Array:
 	match w.weapon.id:
 		"arco":
 			var ws := p.ws
-			var ready: bool = ws.charging and ws.charge >= w.weapon.chargeTicks - 2
-			out.attack_held = not ready
+			out.attack_held = true
 			if target.stuck >= 4 and ws.cd <= 0:
 				out.special_pressed = true
 			if not _clear_shot(w, target):
 				return _steer(w, target.x, target.y)
+			# Il Copista rispecchia i passi: girandosi intorno le note arrivano sempre tardi. In stallo ci si ferma a mirare.
+			if w.room_tired and d < 125 * caution and (w.tick / 60) % 4 < 2:
+				return [0.0, 0.0]
 			return _keep_range(w, target, 70 * caution, 125 * caution)
 		"campane":
-			var R: float = w.weapon.bellRadius * st.bellRadius * st.weaponRange
-			var near := w.bells.any(func(b): return MathX.hypot(b.x - target.x, b.y - target.y) < R * 0.8)
-			if not near and p.ws.cd <= 0 and d < 95:
+			out.attack_held = true
+			# Tutte posate e nessuna sul bersaglio: se ne sposta una.
+			if d < w.weapon.placeMax and p.ws.cd <= 0 and Campane.in_hand(w) == 0 and Campane.covering(w, Vector2(target.x, target.y)) < 0:
 				out.special_pressed = true
-			out.attack_held = w.enemies.any(func(e): return not e.dead and not e.under and (w.bells.any(func(b): return MathX.hypot(b.x - e.x, b.y - e.y) < R + e.def.radius) or MathX.hypot(e.x - p.x, e.y - p.y) < 24 + e.def.radius))
 			return _keep_range(w, target, 40 * caution, 85)
 		"metronomo":
 			var range_: float = w.weapon.range * st.beamRange * st.weaponRange
@@ -294,6 +304,53 @@ func _combat(w: World, out: InputFrame) -> void:
 			if e.state == "act" or e.t > e.def.windup - 4:
 				dodge_now = true
 	for h in w.hazards:
+		if h.kind == "vietato":
+			# Riquadri dell'Indice: si esce verso il mezzo della sala, dal lato più corto.
+			if h.t < h.warn - 60 * caution or absf(p.x - h.x) >= h.hw + 10 or absf(p.y - h.y) >= h.hh + 10:
+				continue
+			danger = true
+			var sx := 1.0 if h.x < w.cx else -1.0
+			var sy := 1.0 if h.y < w.cy else -1.0
+			if h.hw + 8 - (p.x - h.x) * sx < h.hh + 8 - (p.y - h.y) * sy:
+				away_x += sx
+			else:
+				away_y += sy
+			continue
+		if h.kind == "dito":
+			# Mano dell'Indice: ci si sposta di lato rispetto alla sua corsa.
+			var m := MathX.hypot(h.vx, h.vy)
+			var side: float = ((p.y - h.y0) * h.vx - (p.x - h.x0) * h.vy) / m
+			var along: float = ((p.x - h.x) * h.vx + (p.y - h.y) * h.vy) / m
+			if h.t < h.warn - 30 * caution or absf(side) >= h.r + SimConst.PLAYER_R + 4 * caution or along < -h.r or along > h.reach + h.r:
+				continue
+			danger = true
+			var turn := 1.0 if side >= 0 else -1.0
+			away_x += -h.vy / m * turn
+			away_y += h.vx / m * turn
+			if h.t > h.warn - 6 and along < 40:
+				dodge_now = true
+			continue
+		if h.has("plate"):
+			continue  # Le lastre del Carillonista: ci pensa Carillonista.away.
+		if h.has("ink") and h.has("hh"):
+			# Inchiostro del Palinsesto: rettangoli veri, anche in corsa. Si esce dal lato più corto.
+			if h.t < h.warn - 30 * caution or (h.has("clip") and (p.y < h.clip[0] or p.y > h.clip[1])):
+				continue
+			var ox: float = p.x - h.x
+			var oy: float = p.y - h.y
+			var room: float = SimConst.PLAYER_R + 4 * caution
+			if h.has("vx") and ox * h.vx > 0:
+				ox = 0.0  # Sta arrivando: conta solo la riga.
+			if absf(ox) >= h.hw + room or absf(oy) >= h.hh + room:
+				continue
+			danger = true
+			if h.has("vx") or h.hh + room - absf(oy) < h.hw + room - absf(ox):
+				away_y += 1.0 if (oy >= 0 and p.y < w.ay1 - 24) or p.y < w.ay0 + 24 else -1.0
+			else:
+				away_x += 1.0 if ox >= 0 else -1.0
+			if h.t > h.warn - 6 and absf(p.x - h.x) < h.hw + 30:
+				dodge_now = true
+			continue
 		if h.has("hh"):
 			# Striscia (Tastiera): esci di lato.
 			var gx: float = absf(p.x - h.x) - h.hw
@@ -303,12 +360,19 @@ func _combat(w: World, out: InputFrame) -> void:
 				if h.t > h.warn - 6:
 					dodge_now = true
 			continue
-		var d := MathX.hypot(p.x - h.x, p.y - h.y)
+		# Numeri a doppia precisione: un Vector2 li arrotonderebbe e cambierebbe ogni run registrata.
+		var hx: float = h.x
+		var hy: float = h.y
+		if h.has("x2"):
+			var at := EnvSys.seg_near(h, p.x, p.y)
+			hx = at.x
+			hy = at.y
+		var d := MathX.hypot(p.x - hx, p.y - hy)
 		if d < h.r + SimConst.PLAYER_R + 6 * caution and h.t > h.warn - 30 * caution:
 			danger = true
 			var dd := d if d != 0.0 else 1.0
-			away_x += (p.x - h.x) / dd
-			away_y += (p.y - h.y) / dd
+			away_x += (p.x - hx) / dd
+			away_y += (p.y - hy) / dd
 			if h.t > h.warn - 6:
 				dodge_now = true
 	for wv in w.waves:
@@ -321,9 +385,20 @@ func _combat(w: World, out: InputFrame) -> void:
 	for r in w.tolls:
 		if r.hitPlayer or r.r >= r.max:
 			continue
+		if r.get("wait", 0) > 0 or EnvSys.in_gap(r, p.x, p.y):
+			continue
 		var gap: float = MathX.hypot(p.x - r.x, p.y - r.y) - r.r
+		if r.get("rev", false):
+			gap = -gap
 		if gap > -2 and gap < 9 + 4 * caution:
 			dodge_now = true
+	var flee := Campanone.away(w) + Contrappeso.away(w) + Carillonista.away(w) + Orologio.away(w) + Scampanio.away(w) + Silenzio.away(w) + PrimaVoce.away(w)
+	if Carillonista.hurry(w) or Orologio.hurry(w) or Scampanio.hurry(w) or Silenzio.hurry(w) or PrimaVoce.hurry(w):
+		dodge_now = true
+	if flee != Vector2.ZERO:
+		danger = true
+		away_x += flee.x
+		away_y += flee.y
 	# Buche che stanno per aprirsi: allontanati.
 	for pt in w.pits:
 		var left: int = pt.opensAt - w.tick
@@ -404,6 +479,31 @@ func _navigate(w: World, out: InputFrame) -> void:
 				ty = ped.y
 				interact = MathX.hypot(p.x - ped.x, p.y - ped.y) < 12
 				break
+		# Reliquiario: la teca del Timbro di cui ha già più oggetti.
+		if tx < 0:
+			var counts := Inventory.timbro_counts(w.relics)
+			var best_case = null
+			var best_n := -1
+			for q in w.pedestals:
+				if q.kind != "case" or q.sold:
+					continue
+				var cn := 0
+				for t in GameData.relic_timbri(q.relic):
+					if not w.forms.has(t):
+						cn = maxi(cn, 1 + int(counts.get(t, 0)))
+				if cn > best_n:
+					best_n = cn
+					best_case = q
+			if best_case != null:
+				tx = best_case.x
+				ty = best_case.y
+				interact = MathX.hypot(p.x - tx, p.y - ty) < 12
+		# Offertorio: offre finché può, tenendo da parte le Note per una cura e una chiave.
+		for q in w.pedestals:
+			if tx < 0 and q.kind == "box" and not q.sold and q.price + 65 <= w.notes:
+				tx = q.x
+				ty = q.y
+				interact = MathX.hypot(p.x - tx, p.y - ty) < 12
 		var f = w.fountain
 		if tx < 0 and f != null and not f.used and hp_frac < 0.9:
 			tx = f.x
@@ -421,7 +521,13 @@ func _navigate(w: World, out: InputFrame) -> void:
 		tx = c.x - c.side * (-6 if c.open else 12)
 		ty = c.y
 		interact = not c.open and absf(p.x - c.x) < 20 and absf(p.y - c.y) < 14
-	if tx < 0 and not w.doors.is_empty():
+	# Boss sconfitto e niente da raccogliere: giù dal passaggio (o fermo ad aspettare che si apra).
+	if tx < 0 and w.passage != null:
+		if w.passage_ready():
+			tx = w.passage.x
+			ty = w.passage.y
+			interact = w.near_passage()
+	elif tx < 0 and not w.doors.is_empty():
 		var di := pick_door(w)
 		for d in w.doors:
 			if int(d.index) == di:

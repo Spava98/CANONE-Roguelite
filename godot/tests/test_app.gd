@@ -8,7 +8,7 @@ const TR := "user://test_app_run.json"
 
 
 func _app(profile := {}) -> App:
-	for f in [TP, TR, TP + ".tmp", TR + ".tmp"]:
+	for f in [TP, TR, TP + ".tmp", TR + ".tmp", TP + ".bak", TR + ".bak", TP + ".rovinato"]:
 		if FileAccess.file_exists(f):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 	if not profile.is_empty():
@@ -23,7 +23,7 @@ func _app(profile := {}) -> App:
 func _done(app: App) -> void:
 	app.get_parent().remove_child(app)
 	app.free()
-	for f in [TP, TR]:
+	for f in [TP, TR, TP + ".bak", TR + ".bak", TP + ".rovinato"]:
 		if FileAccess.file_exists(f):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 
@@ -56,7 +56,13 @@ func test_splash_inno_e_tasto() -> void:
 	app.show_title()
 	app.on_menu("sagrato")
 	app._process(0.0)
-	check_eq(app._hymn, 0.0, "entrando nel Sagrato l'inno sfuma")
+	check_eq(app._hymn, app.HYMN_MENU, "mentre si sceglie resta l'inno del menu")
+	app._setup_start()
+	app._process(0.0)
+	check_eq(app._hymn, app.HYMN_HUB, "nel Sagrato l'inno resta, lontano")
+	app.launch({"seed": "INNO", "character": "corifea", "weapon": "arco", "arrangement": "arco_base", "heat": {}, "pool": []}, true)
+	app._process(0.0)
+	check_eq(app._hymn, 0.0, "in run l'inno sfuma")
 	_done(app)
 
 
@@ -67,7 +73,9 @@ func test_menu_sagrato_e_stazioni() -> void:
 	check_eq(app.mode, "title", "menu")
 	check(not app._main_ids().has("continue"), "niente Continua senza run salvata")
 	app.on_menu("sagrato")
-	check_eq(app.mode, "hub", "Gioca porta al Sagrato")
+	check_eq(app.mode, "setup", "prima del Sagrato si scelgono personaggio e Strumento")
+	app._setup_start()
+	check_eq(app.mode, "hub", "poi si entra")
 	check_eq(app.game.w.mode, "hub", "il mondo è il Sagrato")
 	# Il Maestro parla e poi si torna a girare per il Sagrato.
 	app.start_talk("maestro")
@@ -132,6 +140,20 @@ func test_run_salvata_continua_e_abbandono() -> void:
 	app.on_pause("saveexit")
 	app.start_run("", "diapason")
 	check_eq(int(app.profile.runs), 2, "la run lasciata a metà è contata")
+	_done(app)
+
+
+## Salva ed esci nella prima stanza, senza aver mai cambiato stanza: la run dev'esserci in Continua.
+func test_salva_ed_esci_nella_prima_stanza() -> void:
+	var app := _app()
+	app.start_run("PRIMA", "diapason")
+	check(RunSave.read(TR) != null, "run salvata appena parte")
+	app._on_pause_requested()
+	app.on_pause("saveexit")
+	check(app._main_ids().has("continue"), "Continua compare")
+	app.on_menu("continue")
+	check_eq(app.mode, "play", "Continua riparte")
+	check_eq(app.game.w.seed_text, "PRIMA", "è la stessa run")
 	_done(app)
 
 
@@ -256,14 +278,20 @@ func test_conferma_col_pad_non_fa_lo_scatto() -> void:
 	app.enter_hub()
 	var g := app.game
 	check(Input.is_action_pressed(&"dash"), "A è premuta")
+	g.sampler.poll()
 	check(not g.sampler.sample(g.w, Vector2.ZERO).dash_pressed, "la conferma non fa lo scatto")
 	_hold_pad(JOY_BUTTON_A, false)
+	g.sampler.poll()
 	g.sampler.sample(g.w, Vector2.ZERO)
 	_hold_pad(JOY_BUTTON_A, true)
+	g.sampler.poll()
 	check(g.sampler.sample(g.w, Vector2.ZERO).dash_pressed, "ripremuta, A fa lo scatto")
+	check(not g.sampler.sample(g.w, Vector2.ZERO).dash_pressed, "un secondo tick nello stesso fotogramma non la ripete")
+	g.sampler.poll()
 	# Anche chiudere la pausa con A.
 	g.paused = true
 	g.paused = false
+	g.sampler.poll()
 	check(not g.sampler.sample(g.w, Vector2.ZERO).dash_pressed, "chiudere la pausa non fa lo scatto")
 	_hold_pad(JOY_BUTTON_A, false)
 	_done(app)
@@ -309,12 +337,6 @@ func test_navigazione_nativa() -> void:
 	check_eq(app.screen.focused_id(), "speed", "il focus resta sulla voce cambiata")
 	_key(app, KEY_RIGHT)
 	check(is_equal_approx(app.profile.settings.speed, 1.0), "→ la rialza")
-	# Leggio: destra sulla riga degli Strumenti sceglie quello accanto.
-	app.open_setup("menu", null)
-	check_eq(app.screen.focused_id(), app.weapon_id, "focus sullo Strumento")
-	var before := app.weapon_id
-	_key(app, KEY_RIGHT)
-	check(app.weapon_id != before, "→ cambia Strumento (%s → %s, focus %s)" % [before, app.weapon_id, app.screen.focused_id()])
 	# Seed da scrivere: le lettere vanno nel seed, anche quelle del movimento.
 	app.open_setup("menu", "")
 	for k in [KEY_W, KEY_A, KEY_1]:
@@ -323,6 +345,247 @@ func test_navigazione_nativa() -> void:
 	_key(app, KEY_BACKSPACE)
 	check_eq(app.typed_seed, "WA", "Backspace cancella")
 	_done(app)
+
+
+## Leggio: si sceglie riga per riga e la run parte solo da "Inizia la run" (o da Start sul gamepad).
+func test_leggio_scelta_guidata() -> void:
+	var p := Profile.new_profile(0)
+	p.unlocks = GameData.UNLOCKS.map(func(u): return u.id)
+	var app := _app(p)
+	app.weapon_id = "diapason"
+	app.open_setup("menu", null)
+	check_eq(app.screen.focused_id(), "corifea", "si parte dal personaggio")
+	# Tutto a destra, poi giù: cambiare riga non tocca le scelte.
+	_key(app, KEY_LEFT)
+	check_eq(app.setup_char, GameData.CHARACTERS[-1].id, "← dalla prima carta: giro da capo nella riga")
+	_key(app, KEY_DOWN)
+	check_eq(app.screen.focused_id(), "diapason", "giù va sullo Strumento già scelto")
+	check_eq(app.weapon_id, "diapason", "e non lo cambia")
+	_key(app, KEY_RIGHT)
+	check_eq(app.weapon_id, "arco", "→ sceglie lo Strumento accanto")
+	check_eq(app.setup_arr, "arco_base", "con il suo Arrangiamento originale")
+	# Invio conferma e avanza, senza partire.
+	_key(app, KEY_ENTER)
+	check_eq(app.mode, "setup", "Invio su uno Strumento non avvia la run")
+	check_eq(app.screen.focused_id(), "arco_base", "passa all'Arrangiamento")
+	_key(app, KEY_RIGHT)
+	var arr := app.setup_arr
+	check(arr != "arco_base", "→ sceglie l'Arrangiamento")
+	_key(app, KEY_ENTER)
+	check_eq(app.screen.focused_id(), "start", "poi a Inizia la run")
+	_key(app, KEY_UP)
+	_key(app, KEY_UP)
+	check_eq(app.screen.focused_id(), arr, "su torna sull'Arrangiamento scelto")
+	_key(app, KEY_ENTER)
+	_key(app, KEY_ENTER)
+	check_eq(app.mode, "play", "Inizia la run parte")
+	check_eq([app.run_cfg.character, app.run_cfg.weapon, app.run_cfg.arrangement], [GameData.CHARACTERS[-1].id, "arco", arr], "con le scelte fatte")
+	_done(app)
+
+
+func test_leggio_mouse_e_bloccati() -> void:
+	var app := _app()
+	app.weapon_id = "diapason"
+	app.open_setup("menu", null)
+	# Passare sopra non sceglie; il clic sì, e non avvia la run.
+	_mouse(app, "campane", false)
+	check_eq(app.screen.focused_id(), "campane", "il mouse punta la carta")
+	check_eq(app.weapon_id, "diapason", "passare sopra non la sceglie")
+	_mouse(app, "campane", true)
+	check_eq(app.weapon_id, "campane", "il clic la sceglie")
+	check_eq(app.mode, "setup", "e la run non parte")
+	check_eq(app.screen.focused_id(), "campane", "il focus resta lì")
+	# Una carta bloccata si può guardare, non scegliere.
+	_mouse(app, "solista", true)
+	check_eq(app.setup_char, "corifea", "personaggio bloccato: resta quello di prima")
+	_key(app, KEY_ENTER)
+	check_eq(app.screen.focused_id(), "solista", "Invio su un bloccato non avanza")
+	_mouse(app, "start", true)
+	check_eq(app.mode, "play", "il clic su Inizia la run parte")
+	_done(app)
+
+
+func test_leggio_controller() -> void:
+	var app := _app()
+	app.weapon_id = "diapason"
+	app.open_setup("menu", null)
+	_pad(app, JOY_BUTTON_DPAD_DOWN)
+	check(app.game.sampler.using_pad, "gli aiuti passano al gamepad")
+	check_eq(app.screen.hint, app._t("setup.hint.pad"), "anche nella schermata aperta")
+	# Una spinta della levetta manda molti eventi: vale un passo solo.
+	for v in [0.3, 0.6, 0.8, 0.95, 1.0, 0.97, 1.0]:
+		_stick(app, v)
+	check_eq(app.weapon_id, "arco", "una spinta, un passo")
+	for v in [0.5, 0.1, 0.0]:
+		_stick(app, v)
+	check_eq(app.weapon_id, "arco", "il rilascio non muove")
+	_stick(app, 1.0)
+	check_eq(app.weapon_id, "campane", "seconda spinta, secondo passo")
+	# Tenuta premuta, ripete dopo l'attesa.
+	MenuScreen._nav._next = 0
+	app.screen._process(0.0)
+	check_eq(app.weapon_id, "metronomo", "tenendo premuto continua")
+	app.screen._process(0.0)
+	check_eq(app.weapon_id, "metronomo", "ma non a ogni fotogramma")
+	_stick(app, 0.0)
+	_pad(app, JOY_BUTTON_A)
+	check_eq(app.mode, "setup", "A non avvia la run")
+	check_eq(app.screen.focused_id(), "metronomo_base", "A passa alla riga dopo")
+	_pad(app, JOY_BUTTON_START)
+	check_eq(app.mode, "play", "Start avvia la run da qualsiasi riga")
+	check_eq(app.run_cfg.weapon, "metronomo", "con lo Strumento scelto")
+	_done(app)
+
+
+## Si sceglie prima di entrare, si cambia al Leggio e il Portale fa partire la run con quelle scelte.
+func test_scelta_prima_del_sagrato_e_portale() -> void:
+	var p := Profile.new_profile(0)
+	p.unlocks = GameData.UNLOCKS.map(func(u): return u.id)
+	var app := _app(p)
+	app.show_title()
+	app.on_menu("sagrato")
+	app._process(0.0)
+	check(app.splash_scene.visible, "si sceglie davanti alla cattedrale")
+	_key(app, KEY_ESCAPE)
+	check_eq(app.screen.focused_id(), "sagrato", "Esc torna alla voce del menu")
+	app.on_menu("sagrato")
+	_key(app, KEY_RIGHT)
+	_key(app, KEY_DOWN)
+	_key(app, KEY_RIGHT)
+	_pad(app, JOY_BUTTON_START)
+	var w := app.game.w
+	check_eq([app.mode, w.mode, w.character, w.weapon.id], ["hub", "hub", "solista", "arco"], "nel Sagrato si gira con le scelte fatte")
+	# Il Liutaio, col tasto vero della simulazione: una battuta nuova per visita, poi subito la scelta.
+	app.go_to_station("liutaio")
+	w._interact()
+	app.game._handle_events()
+	check_eq(app.mode, "talk", "la prima volta si presenta")
+	_key(app, KEY_ESCAPE)
+	check_eq(app.mode, "hub", "Esc chiude il dialogo")
+	w._interact()
+	app.game._handle_events()
+	check_eq(app.mode, "setup", "poi apre subito la scelta, senza dialoghi")
+	_key(app, KEY_DOWN)
+	_key(app, KEY_RIGHT)
+	_key(app, KEY_ESCAPE)
+	check_eq([app.mode, app.weapon_id, app.game.w.weapon.id], ["hub", "arco", "arco"], "Esc annulla il cambio")
+	app.open_setup("hub", null)
+	_key(app, KEY_DOWN)
+	_key(app, KEY_RIGHT)
+	app._setup_start()
+	check_eq([app.mode, app.game.w.weapon.id], ["hub", "campane"], "Conferma cambia Strumento")
+	check_eq(app.game.w.near_npc(), "liutaio", "l'eroe resta davanti al Liutaio")
+	app.start_talk("liutaio")
+	check_eq(app.mode, "setup", "e anche dopo il cambio non ripete dialoghi")
+	_key(app, KEY_ESCAPE)
+	check_eq(app.profile.last.weapon, "campane", "scelta ricordata")
+	# Una sfida con un altro Strumento non cambia le scelte del Sagrato.
+	app.launch({"seed": "SFIDA", "character": "corifea", "weapon": "metronomo", "arrangement": "metronomo_base", "heat": {}, "pool": []}, true)
+	app.enter_hub()
+	check_eq([app.game.w.character, app.game.w.weapon.id], ["solista", "campane"], "dopo una sfida restano le tue")
+	app.go_to_station("portal")
+	app.game.w._interact()
+	check_eq(app.mode, "hub", "prima ci si immerge nella pozza")
+	for i in World.DESCEND_TICKS:
+		app.game.w.step(InputFrame.new())
+		app.game._handle_events()
+	check_eq(app.mode, "descent", "varcato il Portale si scende")
+	check_eq([app.descent.from, app.descent.to, app.game.paused], ["sagrato", "navata", true], "verso la Navata, col gioco fermo")
+	app._end_descent()
+	check_eq([app.mode, app.game.paused], ["play", false], "finita la discesa si gioca")
+	check_eq([app.run_cfg.character, app.run_cfg.weapon], ["solista", "campane"], "con personaggio e Strumento scelti")
+	_done(app)
+
+
+## Dopo un boss: il passaggio aperto salva la run col boss già battuto; scesi, la discesa mostra il bioma nuovo
+## e un tasto la salta.
+func test_passaggio_salva_e_scende() -> void:
+	var app := _app()
+	app.start_run("PASSO", "diapason")
+	var w := app.game.w
+	w.enter_node(w.debug_boss_room())
+	w.boss.dead = true
+	w.on_boss_death(w.boss)
+	for i in World.PASSAGE_WAIT + World.PASSAGE_OPEN + 2:
+		w.step(InputFrame.new())
+		app.game._handle_events()
+	var back := RunSave.resume(RunSave.read(app.run_path))
+	check(back != null and back.passage_ready() and back.boss == null, "chi riprende ritrova il passaggio, non il boss")
+	w.player.x = w.passage.x
+	w.player.y = w.passage.y + 10
+	w._interact()
+	for i in World.DESCEND_TICKS:
+		w.step(InputFrame.new())
+		app.game._handle_events()
+	check_eq([app.mode, w.biome.id], ["descent", "canneto"], "si scende nel Canneto")
+	var d := app.descent
+	d._process(0.1)
+	d.skip()
+	check(d.t < 0.2, "il tasto che ha fatto scendere non la salta")
+	for i in 3:
+		d._process(0.1)
+	d.skip()
+	for i in 4:
+		d._process(0.1)
+	check_eq(app.mode, "play", "un altro tasto sì")
+	_done(app)
+
+
+## Scelte delle stanze evento: anche qui una spinta della levetta è un passo solo.
+func test_pannello_evento_con_la_levetta() -> void:
+	var app := _app()
+	app.start_run("EVENTO", "diapason")
+	var hud := app.game.hud
+	_stick(app, 1.0)
+	hud._panel = "event"
+	hud._hits.assign([Rect2(0, 0, 9, 9), Rect2(0, 10, 9, 9), Rect2(0, 20, 9, 9), Rect2(0, 30, 9, 9)])
+	hud._sel = 0
+	hud._nav.hold()
+	for v in [0.9, 1.0]:
+		_stick(app, v)
+	hud._move(hud._nav.tick())
+	check_eq(hud._sel, 0, "la levetta già inclinata camminando non sceglie")
+	_stick(app, 0.0)
+	for v in [0.3, 0.6, 0.8, 0.95, 1.0]:
+		_stick(app, v)
+	check_eq(hud._sel, 1, "una spinta, un passo")
+	hud._move(hud._nav.tick())
+	check_eq(hud._sel, 1, "non ripete subito")
+	hud._nav._next = 0
+	hud._move(hud._nav.tick())
+	check_eq(hud._sel, 2, "tenendo premuto continua")
+	_stick(app, 0.0)
+	_pad(app, JOY_BUTTON_DPAD_UP)
+	check_eq(hud._sel, 1, "la croce torna indietro di uno")
+	_key(app, KEY_DOWN)
+	check_eq(hud._sel, 2, "le frecce funzionano come prima")
+	_done(app)
+
+
+func _stick(_app_: App, x: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.axis = JOY_AXIS_LEFT_X
+	e.axis_value = x
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+func _mouse(app: App, id: String, click: bool) -> void:
+	var b: PixelButton = app.screen.buttons().filter(func(x): return x.id == id)[0]
+	var at := b.get_global_rect().get_center()
+	var m := InputEventMouseMotion.new()
+	m.position = at
+	m.global_position = at
+	m.relative = Vector2(3, 0)
+	app.get_viewport().push_input(m, true)
+	if click:
+		for pressed in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.position = at
+			e.global_position = at
+			e.pressed = pressed
+			app.get_viewport().push_input(e, true)
 
 
 func test_pausa_oggetti() -> void:
@@ -369,6 +632,7 @@ func test_pausa_oggetti() -> void:
 	var m := InputEventMouseMotion.new()
 	m.position = s.buttons()[3].get_global_rect().get_center()
 	m.global_position = m.position
+	m.relative = Vector2(3, 0)
 	app.get_viewport().push_input(m, true)
 	check_eq(s.focused_id(), "i:3", "il mouse sceglie l'oggetto")
 	_pad(app, JOY_BUTTON_B)
@@ -400,4 +664,85 @@ func test_schede_degli_oggetti_nel_pannello() -> void:
 				check(PixelArt.big_width(line[0]) <= 158, "%s (%s): riga troppo larga" % [e.name, l])
 			check(h <= 202, "%s (%s): scheda troppo alta (%d)" % [e.name, l, h])
 	GameData.lang = was
+	_done(app)
+
+
+## Tab o Select nel Sagrato: elenco delle stazioni, scelta con tastiera o pad, eroe davanti alla stazione.
+func test_scorciatoia_stazioni() -> void:
+	var app := _app()
+	app.enter_hub()
+	_key(app, KEY_TAB)
+	check_eq(app.mode, "stations", "Tab apre l'elenco")
+	check(app.game.paused, "il Sagrato aspetta")
+	check_eq(app.screen.focused_id(), "portal", "si parte dal Portale")
+	_key(app, KEY_TAB)
+	check_eq(app.mode, "hub", "Tab lo richiude")
+	_pad(app, JOY_BUTTON_BACK)
+	check_eq(app.mode, "stations", "Select apre l'elenco")
+	_pad(app, JOY_BUTTON_DPAD_DOWN)
+	_pad(app, JOY_BUTTON_A)
+	check_eq(app.mode, "hub", "A sceglie e si torna nel Sagrato")
+	check_eq(app.game.w.near_npc(), "liutaio", "l'eroe è davanti al Liutaio")
+	_pad(app, JOY_BUTTON_BACK)
+	_pad(app, JOY_BUTTON_B)
+	check_eq(app.mode, "hub", "B torna indietro")
+	for id in GameData.HUB.HUB_NPCS.map(func(n): return n.id):
+		app.go_to_station(id)
+		check_eq(app.game.w.near_npc(), id, "%s: davanti" % id)
+	app.go_to_station("portal")
+	check(app.game.w.near_portal(), "davanti al Portale")
+	app.start_talk("campanara")
+	check_eq(app.game.view.sagrato.talking, "campanara", "la Campanara sa che le si parla")
+	app.close_talk()
+	check_eq(app.game.view.sagrato.talking, "", "finito il dialogo torna alla corda")
+	_done(app)
+
+
+## Start o Esc nel Sagrato tornano al menu: il mondo sparisce durante l'evento e non va più letto.
+func test_pausa_nel_sagrato_torna_al_menu() -> void:
+	var app := _app()
+	app.enter_hub()
+	_pad(app, JOY_BUTTON_START)
+	check_eq(app.mode, "title", "Start torna al menu")
+	check(app.game.w == null, "il Sagrato è chiuso")
+	app.enter_hub()
+	_key(app, KEY_ESCAPE)
+	check_eq(app.mode, "title", "Esc torna al menu")
+	_done(app)
+
+
+## Sopra i 60 Hz e al rallentatore ci sono fotogrammi senza tick: la pressione aspetta il prossimo.
+func test_pressione_in_un_fotogramma_senza_tick() -> void:
+	var app := _app()
+	app.launch({"seed": "SCATTO", "character": "corifea", "weapon": "diapason", "arrangement": "diapason_base", "heat": {}, "pool": []}, true)
+	var g := app.game
+	g._acc = 0.0
+	var t := g.w.tick
+	_hold_pad(JOY_BUTTON_A, true)
+	g._process(1.0 / 240.0)
+	check_eq(g.w.tick, t, "nessun tick in questo fotogramma")
+	check(g.sampler._pressed.has(&"dash"), "la pressione resta in attesa")
+	_hold_pad(JOY_BUTTON_A, false)
+	g._acc = 0.02
+	g._process(0.0)
+	check(g.w.tick > t, "poi un tick gira")
+	check_eq(g.w.player.state, "dash", "e lo scatto parte")
+	_done(app)
+
+
+func test_profilo_di_una_versione_futura_non_si_tocca() -> void:
+	var future := Profile.new_profile(1)
+	future.version = Profile.PROFILE_VERSION + 1
+	future.echi = 777
+	var app := _app(future)
+	check_eq(app.menu_message, app._t("save.load.future"), "avviso nel menu")
+	app.persist_settings()
+	app.launch({"seed": "FUTURO", "character": "corifea", "weapon": "arco", "arrangement": "arco_base", "heat": {}, "pool": []}, true)
+	check_eq(int(Profile.read_dict(TP).echi), 777, "il file resta com'era")
+	check(RunSave.read(TR) == null, "nemmeno la run si salva")
+	app.show_title()
+	app.menu_screen = "save"
+	app.reset_armed = true
+	app.on_menu("reset")
+	check_eq(int(Profile.read_dict(TP).version), Profile.PROFILE_VERSION, "cancellando di proposito si riparte")
 	_done(app)

@@ -1,5 +1,5 @@
 extends TestCase
-## Chiavi di violino (docs/plan/mappa-esplorabile.md): Bottega ed eventi stanno dietro porte chiuse a chiave.
+## Chiavi di violino (docs/plan/mappa-esplorabile.md): la Bottega sta dietro una porta chiusa a chiave.
 
 
 func _offers(m: Dictionary) -> Array:
@@ -67,7 +67,9 @@ func test_sempre_una_porta_libera() -> void:
 			var offers := _offers(m)
 			var free := range(offers.size()).filter(func(k): return not offers[k].get("locked", false))
 			for o in offers:
-				check_eq(o.get("locked", false), o.kind in ["shop", "event"], "serratura su %s" % o.kind)
+				# Il Reliquiario è chiuso solo dal secondo bioma (test_stanze.gd).
+				if o.kind != "reliquary":
+					check_eq(o.get("locked", false), o.kind == "shop", "serratura su %s" % o.kind)
 			locks += offers.size() - free.size()
 			if free.is_empty():
 				check(false, "CHIAVI%d: solo porte chiuse a chiave" % i)

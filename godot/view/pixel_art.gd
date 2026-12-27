@@ -19,6 +19,8 @@ const ICONS := {
 	"notes": ["...##..", "...#.#.", "...#...", "...#...", ".###...", "####...", ".##...."],
 	"heal": [".##.##.", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
 	"shop": [".#####.", "#.....#", "#.###.#", "#.#...#", "#.###.#", "#...#.#", ".#####."],
+	"offering": ["..###..", "..#....", ".##....", ".......", "###.###", "#.....#", "#######"],
+	"reliquary": ["..###..", ".#.#.#.", "#.###.#", ".#.#.#.", "..###..", "...#...", ".#####."],
 	"fountain": ["...#...", "..###..", "..###..", ".#####.", ".#####.", "#######", ".#####."],
 	"boss": [".#####.", "#######", "##.#.##", "#######", ".#####.", ".#.#.#.", "......."],
 	"reroll": ["..###..", ".#...#.", "#.....#", "#..#..#", "....###", ".#...#.", "..###.."],
@@ -36,6 +38,26 @@ const ICONS := {
 	"partitura": ["######.", "#.....#", "######.", "#.....#", "######.", "#.....#", "######."],
 	"fight": ["......#", ".....#.", "#...#..", ".#.#...", "..#....", ".#.#...", "#......"],
 	"gamble": ["#######", "#.....#", "#.#.#.#", "#.....#", "#.#.#.#", "#.....#", "#######"],
+}
+
+## Icone degli Strumenti (Leggio): # colore dello Strumento, + luce, - ombra, w legno, s corda o metallo.
+const WEAPON_ICONS := {
+	"diapason": ["+#-...+#-", "+#-...+#-", "+#-...+#-", "+#-...+#-", "+#-...+#-", "+#-...+#-", "+##-.+##-", ".+#####-.", "..+###-..", "...+#-...", "...+#-...", "...+#-...", "...+#-...", "...###..."],
+	# Varianti del Diapason (Arrangiamenti): i = ferro, I = ferro in luce, o = brace, r = rame, R = rame in luce.
+	"diapason_martello": ["Iii..Iii", "Iii..Iii", "##+..##+", "Iii..Iii", "Iii..Iii", "IiiooIii", ".Iiiiii.", "..iiii..", "...ww...", "...ww...", "...ww...", "...ww...", "...ii..."],
+	"diapason_doppio": ["+#.+#...Rr.Rr", "+#.+#...Rr.Rr", "+#.+#...Rr.Rr", "+#.+#...Rr.Rr", "+#.+#...Rr.Rr", "+####...Rrrrr", ".+##.....Rrr.", "..t.......v..", "..t.......v..", "..t.......v.."],
+	"arco": ["........++.", ".....+++##.", "+++++##.##-", "ws##.s.s##-", "wws.s.s.##-", ".ww.s.s.##-", ".wws..s.##-", "..ww..s.##-", "..wws.s.##-", "...ww.s.##-", "....wws.##-", ".....ww.##-", "......wwww-"],
+	# Varianti dell'Arpa: t = giada, m = mogano.
+	"arco_balestra": ["##.....##", "ttttttttt", "w.s.s.s.w", "w.s.s.s.w", "w.s.s.s.w", "w.s.s.s.w", "ww.s.s.ww", ".wwwwwww.", "..wwtww..", "...www..."],
+	"arco_arpa": ["........+#+", "........+#-", ".....++++#-", "t++++##..#-", "m###s.s.s#-", "mm.s.s.s.#-", ".mm.s.s.s#-", ".mm.s.s.s#-", "..mm..s.s#-", "...mm.s.s#-", "...mmm..s#-", "....mm..s#-", ".....mmm.#-", "......mmmmm"],
+	"campane": [".....s.....", "....s.s....", "....+#-....", "...+###-...", "..+####--..", "..+####--..", "..+####--..", "..+####--..", ".+#####--..", ".+######--.", "+########--", "-----------", "....sss....", ".....s....."],
+	# Varianti delle Campane: t = giada, s = argento, i/I = ferro.
+	"campane_carillon": ["tttttttttttt", ".s...s...s..", ".s...s...s..", "sss..s...s..", "sIs.sss..s..", "sIs.sIs.sss.", "###.sIs.sIs.", ".-..###.sIs.", ".....-..###.", ".........-.."],
+	"campane_campanone": ["wwwwwwwwwwwww", "i...+#-.....i", "I..+###-....i", "I..+###-....i", "I.+####--...i", "I.+####--...i", "I.+##o#--...i", "I.+##o#--...i", "I+######--..i", "I+######---.i", "I++++++++++.i", "I....ss.....i", "II.........ii"],
+	"metronomo": [".....#...s.", "....+#-.s..", "...+###s...", "...+##sss..", "..+##-sss..", "..+###s#-..", "..+##s##-..", ".+###s###-.", ".+##s####-.", ".+##s####-.", "+###s#####-", "wwwwwwwwwww", "wwwwwwwwwww"],
+	# Varianti del Metronomo: g = ottone, G = ottone in ombra, r/m = rosso.
+	"metronomo_pendolo": ["....wwww....", "...wssssw...", "..wsssIssw..", "..wssIsssw..", "..wssssssw..", "...wssssw...", "....wwww....", "....wggw....", "....w.gw....", "....w.g.w...", "....w.ggw...", "....wgggGw..", "....wggGGw..", "....wwwwww.."],
+	"metronomo_sirena": ["..........oo", ".......oorro", ".....oorrrmo", "gg.oorrrrmmo", "gGorrrrrmmmo", "gGorrrrmmmmo", "gg.oorrrmmmo", ".....oormmmo", "...w...oommo", "...w.....ooo", "..www.......", "..www......."],
 }
 
 ## Font 3x5 dell'HUD (font.ts): 15 bit per glifo, riga per riga.
@@ -157,12 +179,36 @@ static func _anim_frame(ix: Dictionary, tag: String, ms: float) -> int:
 	return int(t.from) + i
 
 
+## Striscia intera, tenuta viva: chi ne disegna un ritaglio direttamente non ne conserva il riferimento.
+static var _strips := {}
+
+
+static func strip(file: String) -> Texture2D:
+	if not _strips.has(file):
+		_strips[file] = load(ANIM_DIR + file + ".png")
+	return _strips[file]
+
+
+## Le strisce di eroi, costumi, nemici, boss e Strumenti sono grandi e si ritagliano durante il combattimento: l'immagine resta in
+## memoria, perché rileggerla dalla scheda video a ogni fotogramma nuovo farebbe scattare il gioco.
+## Prefissi dei fogli che restano in memoria (coi boss il picco passa da 11,6 a 7,4 ms).
+const STRIP_KEPT: Array[String] = ["hero_", "costumes_", "enemy2_", "boss2_", "mini_", "event2_"]
+static var _strip_images := {}
+
+
+static func _strip_image(file: String) -> Image:
+	if not (file in ["diapason", "arpa", "campane", "mazzuolo", "metronomo"] or STRIP_KEPT.any(func(p: String) -> bool: return file.begins_with(p))):
+		return strip(file).get_image()
+	if not _strip_images.has(file):
+		_strip_images[file] = strip(file).get_image()
+	return _strip_images[file]
+
+
 ## Ritaglio di una striscia (con la sagoma tinta su richiesta, come `_region`); `row` per i fogli a più righe.
 static func _strip_region(file: String, frame: int, w: int, h: int, tint: Variant, row := 0) -> Texture2D:
 	var key := "%s|%d|%d|%s" % [file, row, frame, tint]
 	if not _anim_frames.has(key):
-		var strip: Texture2D = load(ANIM_DIR + file + ".png")
-		var img := strip.get_image().get_region(Rect2i(frame * w, row * h, w, h))
+		var img := _strip_image(file).get_region(Rect2i(frame * w, row * h, w, h))
 		if tint != null:
 			var c: Color = col(tint)
 			for y in img.get_height():
@@ -205,6 +251,12 @@ static func has_hero_anim(hero: String) -> bool:
 	return not _anim_index("heroes").is_empty() and ResourceLoader.exists(ANIM_DIR + "hero_%s.png" % hero)
 
 
+## Di quanto le spalle dell'eroe stanno sopra quelle dello sprite alto 19 per cui sono scritte le armi: chi disegna
+## armi e braccia alza tutto di tanto (heroes.lua).
+static func hero_lift() -> float:
+	return float(_anim_index("heroes").get("lift", 0))
+
+
 static func hero_frame(hero: String, tag: String, ms: float) -> Texture2D:
 	return hero_frame_at(hero, hero_frame_index(tag, ms))
 
@@ -215,13 +267,17 @@ static func hero_frame_index(tag: String, ms: float) -> int:
 
 
 ## Con `tint` la sagoma tinta (le Voci): stesso fotogramma, così camminano e scattano come l'eroe.
-static func hero_frame_at(hero: String, frame: int, tint: Variant = null) -> Texture2D:
+## `dir` è la vista (Facing.row); con `face` -1 chi è asimmetrico (la Gemella) usa le righe coi colori scambiati,
+## così specchiato resta giusto.
+static func hero_frame_at(hero: String, frame: int, tint: Variant = null, dir := 0, face := 1) -> Texture2D:
 	var ix := _anim_index("heroes")
-	return _strip_region("hero_" + hero, frame, int(ix.w), int(ix.h), tint)
+	if face < 0 and tint == null and (ix.twins as Array).has(hero):
+		dir += int(ix.dirs)
+	return _strip_region("hero_" + hero, frame, int(ix.w), int(ix.h), tint, dir)
 
 
-## Costumi delle reliquie (art/aseprite/costumes.lua): una striscia per eroe, una riga per costume, una colonna
-## per fotogramma dell'eroe. Il fotogramma è più grande di quello dell'eroe ma ha i piedi alla stessa riga.
+## Costumi delle reliquie (art/aseprite/costumes.lua): un foglio per eroe, una riga per costume, due colonne
+## (fotogrammi pari e dispari) per vista; il disegno segue testa o busto con costume_offset. Il fotogramma è più grande di quello dell'eroe ma ha i piedi alla stessa riga.
 static func costume_index() -> Dictionary:
 	return _anim_index("costumes")
 
@@ -231,9 +287,14 @@ static func has_costume(hero: String, id: String) -> bool:
 	return not ix.is_empty() and ix.slot.has(id) and ResourceLoader.exists(ANIM_DIR + "costumes_%s.png" % hero)
 
 
-static func costume_frame(hero: String, id: String, frame: int) -> Texture2D:
+static func costume_offset(id: String, frame: int) -> Vector2:
+	var o: Array = _anim_index("heroes")[costume_index().follow[costume_index().slot[id]]][frame]
+	return Vector2(o[0], o[1])
+
+
+static func costume_frame(hero: String, id: String, frame: int, dir := 0) -> Texture2D:
 	var ix := costume_index()
-	return _strip_region("costumes_" + hero, frame, int(ix.w), int(ix.h), null, (ix.ids as Array).find(id))
+	return _strip_region("costumes_" + hero, dir * 2 + frame % 2, int(ix.w), int(ix.h), null, (ix.ids as Array).find(id))
 
 
 static func has_enemy_anim(sprite_id: String) -> bool:
@@ -300,9 +361,15 @@ static func event2_frame(id: String, anim: String, ms: float, once := false) -> 
 	return _strip_region("event2_" + id, k, int(ix.w), int(ix.h), null, int(a.row))
 
 
+## `sprite_id` può finire in `_off`: il foglio spento del Silenzio, stesse misure.
 static func enemy2_frame(sprite_id: String, frame: int, tint: Variant = null) -> Texture2D:
-	var sz: Array = _anim_index("enemies2").size[sprite_id]
+	var sz: Array = _anim_index("enemies2").size[sprite_id.trim_suffix("_off")]
 	return _strip_region("enemy2_" + sprite_id, frame, int(sz[0]), int(sz[1]), tint)
+
+
+## Legge subito il foglio di un nemico, prima che serva in combattimento.
+static func warm_enemy2(sprite_id: String) -> void:
+	_strip_image("enemy2_" + sprite_id)
 
 
 ## Fotogramma del nemico (tag idle / move / windup / act); `tint` = sagoma tinta (lampo, élite, carica).
@@ -312,6 +379,85 @@ static func enemy_frame(sprite_id: String, tag: String, ms: float, tint: Variant
 	var ix := _anim_index("enemies")
 	var sz: Array = ix.size[sprite_id]
 	return _strip_region("enemy_" + sprite_id, _anim_frame(ix, tag, ms), int(sz[0]), int(sz[1]), tint)
+
+
+## Il boss (o mini-boss) a riposo, ritagliato, per il Codex: dal foglio rifatto se c'è, altrimenti lo sprite.
+static func boss_still(id: String, sprite_id: String) -> Texture2D:
+	var key := "boss_still|" + id
+	if _anim_frames.has(key):
+		return _anim_frames[key]
+	for kind: String in ["boss2_", "mini_"]:
+		var ix := _anim_index(kind + id)
+		if not ix.is_empty():
+			var img := _still_image(kind, id, ix)
+			if ix.has("still"):
+				# Più largo di una casella del Codex: il pezzo che conta, rimpicciolito.
+				var r: Array = ix.still
+				img = img.get_region(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
+				img.resize(int(r[4]), roundi(r[3] * r[4] / r[2]), Image.INTERPOLATE_LANCZOS)
+			img = img.get_region(img.get_used_rect())
+			if id in ["campanone", "orologio", "scampanio", "silenzio"]:
+				# Più grandi di una casella: interi, rimpiccioliti.
+				var k := minf(1.0, STILL_BOX / maxf(img.get_width(), img.get_height()))
+				img.resize(roundi(img.get_width() * k), roundi(img.get_height() * k), Image.INTERPOLATE_LANCZOS)
+			_anim_frames[key] = ImageTexture.create_from_image(img)
+			return _anim_frames[key]
+	return sprite(sprite_id)
+
+
+## Boss che in gioco si montano a pezzi (battaglio, lancette, campane): per il Codex si montano qui.
+## Ogni pezzo: foglio, colonna, riga, lato della cella, angolo in alto a sinistra nel fotogramma.
+const STILL_FRAME := {"campanone": 6}
+const STILL_BOX := 66.0
+
+
+static func _still_parts(id: String, ix: Dictionary) -> Array:
+	match id:
+		"orologio":
+			var eye: Array = ix.anims.f1_idle.eye[0]
+			var at := Vector2i(int(eye[0]) - 48, int(eye[1]) - 48)
+			return [["orologio_lancette", 4, 3, 96, at], ["orologio_lancette", 16, 1, 96, at]]
+		"scampanio":
+			var hooks: Array = ix.anims.f1_idle.hooks[0]
+			return range(5).map(func(i): return ["scampanio_campane", 4, i, 40, Vector2i(int(hooks[i][0]) - 20, int(hooks[i][1]) - 6)])
+	return []
+
+
+## Il nemico a riposo per il Codex: chi non sta nella casella si rimpicciolisce; al Tiracorde si accorcia la corda.
+static func enemy_still(sprite_id: String) -> Texture2D:
+	var tex := sprite(sprite_id)
+	if tex == null or not has_enemy2(sprite_id):
+		return tex
+	var key := "enemy_still|" + sprite_id
+	if not _anim_frames.has(key):
+		var img := tex.get_image()
+		img = img.get_region(img.get_used_rect())
+		if sprite_id == "campanaro":
+			img = img.get_region(Rect2i(0, img.get_height() - 43, img.get_width(), 43))
+		var k := minf(1.0, minf(50.0 / img.get_width(), 43.0 / img.get_height()))
+		if k < 1.0:
+			img.convert(Image.FORMAT_RGBA8)
+			img.resize(roundi(img.get_width() * k), roundi(img.get_height() * k), Image.INTERPOLATE_LANCZOS)
+		_anim_frames[key] = ImageTexture.create_from_image(img)
+	return _anim_frames[key]
+
+
+static func _still_image(kind: String, id: String, ix: Dictionary) -> Image:
+	var img := _strip_region(kind + id, STILL_FRAME.get(id, 0), int(ix.w), int(ix.h), null).get_image()
+	img.convert(Image.FORMAT_RGBA8)
+	for q in _still_parts(id, ix):
+		var part := _strip_region(q[0], q[1], q[3], q[3], null, q[2]).get_image()
+		part.convert(Image.FORMAT_RGBA8)
+		img.blend_rect(part, Rect2i(0, 0, q[3], q[3]), q[4])
+	if id == "orologio":
+		# L'occhio nel perno, come in OrologioView._dress.
+		var eye := Vector2(ix.anims.f1_idle.eye[0][0], ix.anims.f1_idle.eye[0][1])
+		for y in range(-8, 9):
+			for x in range(-8, 9):
+				var d := Vector2(x, y).length()
+				if d < 7.5:
+					img.set_pixelv(Vector2i(eye) + Vector2i(x, y), col("#080a14") if d > 6.5 or d < 2.4 else col("#dcae50") if d > 5 else col("#f4eed8"))
+	return img
 
 
 static func has_boss_anim(id: String) -> bool:
@@ -497,6 +643,28 @@ static func icon(name: String, color: Variant) -> Texture2D:
 			for x in w:
 				if rows[y][x] == "#":
 					img.set_pixel(x + pass_[1], y + pass_[1], pass_[0])
+	var t := ImageTexture.create_from_image(img)
+	_cache[key] = t
+	return t
+
+
+static func weapon_icon(id: String, color: Variant) -> Texture2D:
+	var key := "weapon|%s|%s" % [id, color]
+	if _cache.has(key):
+		return _cache[key]
+	var rows: Array = WEAPON_ICONS[id]
+	var c := col(color)
+	var inks := {"#": c, "+": c.lightened(0.5), "-": c.darkened(0.4), "w": Color("#9a6234"), "s": Color("#e6ecff"),
+		"i": Color("#6a7288"), "I": Color("#aeb6cc"), "o": Color("#ff8a3d"), "r": Color("#e8834a"), "R": Color("#ffd0a8"), "t": Color("#2f8f92"), "v": Color("#7a4fc0"), "m": Color("#8a3a58"), "g": Color("#ffcf5c"), "G": Color("#b87a24")}
+	var img := Image.create_empty(rows[0].length() + 1, rows.size() + 1, false, Image.FORMAT_RGBA8)
+	for y in rows.size():
+		for x in rows[y].length():
+			if inks.has(rows[y][x]):
+				img.set_pixel(x + 1, y + 1, SHADOW)
+	for y in rows.size():
+		for x in rows[y].length():
+			if inks.has(rows[y][x]):
+				img.set_pixel(x, y, inks[rows[y][x]])
 	var t := ImageTexture.create_from_image(img)
 	_cache[key] = t
 	return t

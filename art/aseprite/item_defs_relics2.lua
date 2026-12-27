@@ -327,19 +327,21 @@ def("diapason_gemello", { A = "gold", B = "silver" }, {
   "..baab...feef.",
 })
 
--- Arco composito: l'arco ricurvo di legno con la corda tesa e le tre frecce a ventaglio.
-def("arco_composito", { A = "wood", B = "horsehair", C = "silver" }, {
-  ".bc.......l...",
-  "..bc.....l..k.",
-  "..bdf...l..k..",
-  "...bdf.l..k...",
-  "...bd.fkkkkkkl",
-  "...bd.f.......",
-  "...bd.fkkkkkkl",
-  "...bdf.l..k...",
-  "..bdf...l..k..",
-  "..bc.....l..k.",
-  ".bc.......l...",
+-- Arpa a pedali: l'arpetta d'oro coi tre pedali d'argento alla base (l'id viene da quando era l'Arco composito).
+def("arco_composito", { A = "gold", B = "wood", C = "silver" }, {
+  "..........cd..",
+  ".......cddcb..",
+  ".ddcccccb.cb..",
+  ".gb..l.l..cb..",
+  ".hg.l.l.l.cb..",
+  "..hgl.l.l.cb..",
+  "...hg.l.l.cb..",
+  "....hgl.l.cb..",
+  ".....hg.l.cb..",
+  "......hgl.cb..",
+  ".......hggcb..",
+  "...ggggggggg..",
+  "..kl.kl.kl....",
 })
 
 -- Campana maggiore: la grande campana di bronzo con la fascia d'oro e il battaglio.
@@ -648,6 +650,40 @@ def("gesto_muto", { A = "silk", B = "shadow", C = "red" }, {
   "..bdcccccb....",
   "...bfffffb....",
   "...efffffe....",
+})
+
+-- Dita svelte: la mano che scivola su tutte le corde, con la scia di luce.
+def("dita_svelte", { A = "gold", B = "silk", C = "green" }, {
+  "cdcdcdcdcdcdc.",
+  "abababababab..",
+  "h.h.h.h.h.h...",
+  "h.h.h.h.h.h...",
+  "h.k.k.k.h.h...",
+  "l.k.k.k.k.gh..",
+  "h.l.l.l.kghhg.",
+  "h.h.h.lghghg..",
+  "h.h.h.ghghgg..",
+  "h.h.h.gggggf..",
+  "h.h.h.h.fff...",
+  "h.h.h.h.h.h...",
+  "abababababab..",
+})
+
+-- Ostinato: la chiave a molla d'oro che gira attorno a una nota.
+def("ostinato", { A = "gold", B = "ink", C = "green" }, {
+  "....cddc......",
+  "..cdd..ddc.k..",
+  ".cd......dkl..",
+  ".d....ff.jkll.",
+  "cd....fgf.....",
+  "d.....f.f...b.",
+  "d.....f.....c.",
+  "c.....f....bc.",
+  "b...fff....cb.",
+  "....fgf...bc..",
+  ".kkj.f...bc...",
+  "..lk...bcb....",
+  "..k.bccb......",
 })
 
 return D

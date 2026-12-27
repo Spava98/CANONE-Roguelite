@@ -68,5 +68,8 @@ static func tick_all(w: World) -> void:
 				break
 
 
+## Il coro del Silenzio non ha un corpo da stordire: lo stato resta (per chi ne fa di più agli storditi), ma non lo ferma. Lo stesso la Prima Voce.
 static func is_stunned(e: Enemy) -> bool:
+	if e.boss != null and (e.boss.def().has("heldNote") or e.boss.def().has("firstVoice")):
+		return false
 	return e.status.stun.stacks > 0

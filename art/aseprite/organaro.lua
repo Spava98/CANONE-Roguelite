@@ -1,6 +1,7 @@
 -- L'Organaro Annegato rifatto (docs/plan/boss-redesign.md), generato in Aseprite headless:
---   aseprite-live → run_lua: return dofile("C:/Users/loren/Desktop/RogueLite/art/aseprite/organaro.lua")
--- Disegno a 64×64 in celle 80×72 (margini per schizzi, pomelli e scintille), stesso stile ombreggiato di boss_art.lua.
+--   aseprite.exe -b --script art/aseprite/organaro.lua
+-- Disegno a 64×64 in celle 80×72 (margini per schizzi, pomelli e scintille), con la resa della schermata iniziale
+-- (lume_kit.lua) e i pezzi comuni (lume_figures.lua).
 -- Tre forme: 1 seduto alla consolle, 2 galleggia con le canne accese, 3 riemerso rotto.
 -- Per forma: idle, cast_/act_ per gesto (registro, mani, pedale, dirige), spent. Poi trans1, trans2, death.
 -- Esce: art/aseprite/bosses/organaro_gd.aseprite (tag per animazione),
@@ -11,112 +12,18 @@
 local ROOT = "C:/Users/loren/Desktop/RogueLite/"
 local FW, FH = 80, 72
 local OX, OY = 8, 8                       -- origine del disegno 64×64 nella cella
-local OUTLINE = Color { r = 8, g = 10, b = 20, a = 255 }
+local K = dofile(ROOT .. "art/aseprite/lume_kit.lua")
+local F = dofile(ROOT .. "art/aseprite/lume_figures.lua")(K)
+local sin, cos, abs, floor, max, min = math.sin, math.cos, math.abs, math.floor, math.max, math.min
+local hash, curve = K.hash, K.curve
 
--- ─── Colori ─────────────────────────────────────────────────────────────
-
-local function hex(s)
-  if type(s) ~= "string" then return s end
-  local n = tonumber(s:sub(2, 7), 16)
-  return Color { r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255, a = 255 }
-end
-local function mix(a, b, k)
-  return Color { r = a.red + (b.red - a.red) * k, g = a.green + (b.green - a.green) * k, b = a.blue + (b.blue - a.blue) * k, a = 255 }
-end
-local DEEP, WARM = hex("#1a1030"), hex("#fff4d0")
-local function tone(col, k)
-  local c = hex(col)
-  if k < 0 then return mix(c, DEEP, math.min(0.85, -k * 0.27)) end
-  if k > 0 then return mix(c, WARM, math.min(0.9, k * 0.3)) end
-  return c
-end
-
-local SKIN, SKIN3 = "#cfe8e0", "#a9c6c4"
-local HAIR, ALGAE = "#16222a", "#4aa86a"
-local COAT, COLLAR = "#26344a", "#d8e8e0"
-local HAND = "#a8d8c0"
-local BRASS, BRASS3 = "#8a7444", "#5e6e72"
+-- Colore di Aseprite, per gli effetti fatti sull'immagine finita.
+local function hex(s) local c = K.col(s) return Color { r = c[1], g = c[2], b = c[3], a = c[4] } end
 local LIT, GLOW = "#ffcf5c", "#fff0b0"
-local WOOD, KEYW, KEYB = "#5a3a22", "#e8e4d4", "#1a1a24"
-local WATER, FOAM = "#3f9fc0", "#bff4ff"
+local WATER, FOAM = "#4aa3b4", "#c9f0dc"
 local INK = "#080a14"
 
--- Rumore deterministico (gocce, pomelli, crepe).
-local function hash(a, b) local h = math.sin(a * 127.1 + b * 311.7) * 43758.5453 return h - math.floor(h) end
-
--- ─── Tela ───────────────────────────────────────────────────────────────
--- Due strati: body (riceve il contorno scuro) e fx (gocce, scintille: senza contorno).
-
-local function canvas(W, H, ox, oy)
-  W, H, ox, oy = W or FW, H or FH, ox or OX, oy or OY
-  local g = { body = {}, fx = {}, W = W, H = H }
-  local function put(t, x, y, col)
-    x, y = math.floor(x + 0.5) + ox, math.floor(y + 0.5) + oy
-    if x >= 0 and y >= 0 and x < W and y < H then t[y * W + x] = hex(col) end
-  end
-  function g.px(x, y, col) put(g.body, x, y, col) end
-  function g.fxp(x, y, col) put(g.fx, x, y, col) end
-  function g.rect(x, y, w, h, col, fx)
-    for yy = math.floor(y + 0.5), math.floor(y + h + 0.5) - 1 do
-      for xx = math.floor(x + 0.5), math.floor(x + w + 0.5) - 1 do put(fx and g.fx or g.body, xx, yy, col) end
-    end
-  end
-  function g.line(x0, y0, x1, y1, col, wdt, fx)
-    wdt = wdt or 1
-    local n = math.max(math.abs(x1 - x0), math.abs(y1 - y0), 1)
-    for i = 0, n do
-      local x, y = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n
-      g.rect(x - math.floor(wdt / 2), y - math.floor(wdt / 2), wdt, wdt, col, fx)
-    end
-  end
-  function g.sphere(cx, cy, r, col, ry)
-    ry = ry or r
-    for y = -ry, ry do for x = -r, r do
-      local nx, ny = x / (r + 0.5), y / (ry + 0.5)
-      local d = nx * nx + ny * ny
-      if d <= 1 then
-        local nz = math.sqrt(1 - d)
-        local l = -0.5 * nx - 0.6 * ny + 0.62 * nz
-        local k = (l > 0.9 and 2) or (l > 0.6 and 1) or (l > 0.22 and 0) or (l > -0.15 and -1) or -2
-        g.px(cx + x, cy + y, tone(col, k))
-      end
-    end end
-  end
-  function g.cylV(x, y, w, h, col)
-    for i = 0, w - 1 do
-      local t = (w == 1) and 0.5 or i / (w - 1)
-      local k = (t < 0.15 and 1) or (t < 0.6 and 0) or (t < 0.85 and -1) or -2
-      if w > 4 and i == 1 then k = 2 end
-      g.rect(x + i, y, 1, h, tone(col, k))
-    end
-  end
-  function g.box(x, y, w, h, col)
-    g.rect(x, y, w, h, col)
-    g.rect(x, y, w, 1, tone(col, 1)); g.rect(x, y, 1, h, tone(col, 1))
-    g.rect(x, y + h - 1, w, 1, tone(col, -1)); g.rect(x + w - 1, y, 1, h, tone(col, -1))
-  end
-  function g.ellipse(cx, cy, rx, ry, col, fx)
-    for y = -ry, ry do for x = -rx, rx do
-      if (x * x) / (rx * rx + 0.3) + (y * y) / (ry * ry + 0.3) <= 1 then
-        if fx then g.fxp(cx + x, cy + y, col) else g.px(cx + x, cy + y, col) end
-      end
-    end end
-  end
-  function g.image()
-    local img = Image(W, H, ColorMode.RGB)
-    local function solid(x, y)
-      if x < 0 or y < 0 or x >= W or y >= H then return false end
-      return g.body[y * W + x] ~= nil
-    end
-    for y = 0, H - 1 do for x = 0, W - 1 do
-      if solid(x, y) then img:drawPixel(x, y, g.body[y * W + x])
-      elseif solid(x - 1, y) or solid(x + 1, y) or solid(x, y - 1) or solid(x, y + 1) then img:drawPixel(x, y, OUTLINE) end
-    end end
-    for i, c in pairs(g.fx) do img:drawPixel(i % W, i // W, c) end
-    return img
-  end
-  return g
-end
+local function canvas(W, H, ox, oy) return F.flat(K.canvas(W or FW, H or FH, { ox = ox or OX, oy = oy or OY, amp = 0.62 })) end
 
 -- ─── Parti dell'Organaro ────────────────────────────────────────────────
 
@@ -124,108 +31,160 @@ end
 -- lit: 0..1 quante canne sono accese (da fuori verso dentro); flash: tutte chiare (colpo).
 local PIPES = { { 1, 16 }, { 8, 23 }, { 15, 30 }, { 22, 35 }, { 37, 35 }, { 44, 30 }, { 51, 23 }, { 58, 16 } }
 local ORDER = { 1, 8, 2, 7, 3, 6, 4, 5 }
+local function pipe(g, cx, top, bot, r, o)
+  local tarn = o.form == 3
+  g.lathe { cx = cx, y0 = top, y1 = bot, w = function(t) return (t > 0.94) and r * 0.6 or r end, k = o.k or 0, mat = function(u, t, x, y)
+    if o.broken and y < top + 5 * hash(floor((u + 4) * 2.2), top) then return nil end
+    if o.flash then return K.GOLD, 0.4 end
+    if y <= top + 1 and not o.broken then return K.GOLD, 0.34 end
+    -- Anelli saldati e verderame colato dall'alto.
+    if (y - top) % 11 == 6 then return tarn and K.STONE or K.BRASS, 0.24 end
+    if hash(floor(u * 4), o.seed or 1) > 0.62 and (y - top) < 5 + 12 * hash(floor(u * 4), o.seed or 1, 2) then return K.VERD, -0.02 end
+    if o.on then return K.GOLD, -0.02 + t * 0.1 end
+    return tarn and K.STONE or K.BRASS, -0.04
+  end }
+  -- Bocca della canna: labbro a ogiva e fessura.
+  local my = bot - 7
+  local c = floor(cx - 0.5 + 0.5)
+  g.px(c, my - 3, "#f8e8b0") g.px(c - 1, my - 2, "#dabe74") g.px(c + 1, my - 2, "#58432c") g.px(c, my - 2, "#b4924c")
+  for d = -1, 1 do g.px(c + d, my, o.on and "#fffbe0" or "#05060e") g.px(c + d, my + 1, o.on and "#ffcf5c" or "#14121e") g.px(c + d, my - 1, "#dabe74") end
+  if o.on then g.haze(cx, my, 5, 4, "#ffcf5c70", 0.9) end
+end
 local function pipes(g, form, f, lit, flash, dy)
   for oi, i in ipairs(ORDER) do
     local x, h = PIPES[i][1], PIPES[i][2]
     local broken = form == 3 and (i == 1 or i == 3 or i == 4 or i == 6 or i == 8)
-    if broken then h = math.floor(h * (0.35 + 0.2 * (i % 2))) end
+    if broken then h = floor(h * (0.45 + 0.2 * (i % 2))) end
     local top = 31 - h + dy
     local on = (oi / 8) <= lit + 0.001
-    local col = flash and GLOW or (form == 3 and BRASS3 or BRASS)
-    g.cylV(x, top, 5, h, col)
-    if broken then
-      g.px(x + 1, top, INK); g.px(x + 3, top + 1, INK)
-    else
-      g.rect(x, top, 5, 1, tone(col, -2))
-    end
-    local my = top + h - 7
-    g.rect(x + 1, my, 3, 2, on and LIT or "#14100a")
-    g.rect(x + 1, my - 1, 3, 1, tone(col, 2))
-    if i % 2 == 0 then g.rect(x, top + 3 + i % 3, 1, 4, "#5a8a6a") end
+    pipe(g, x + 2.5, top, 32 + dy, 3.1, { form = form, on = on, flash = flash, broken = broken, seed = i, k = (i > 4) and -0.03 or 0.05 })
     if on and not flash then
-      g.rect(x + 1, top - 1, 3, 1, GLOW, true)
-      if (f + i) % 3 == 0 then g.fxp(x + 2, top - 3 - (f % 2), LIT) end
+      g.fxrect(x + 1, top - 1, 3, 1, GLOW)
+      if (f + i) % 3 == 0 then g.fxp(x + 2, top - 3 - (f % 2), LIT) g.fxp(x + 3, top - 5 - (f % 2), "#ffe9a080") end
     end
     local d = (f * 2 + i * 5) % 12
-    if d < 8 and i % 3 ~= 1 then g.fxp(x + 2, my + 2 + d, FOAM) end
+    if d < 8 and i % 3 ~= 1 then F.drip(g, x + 2, top + h - 4 + d) end
   end
+  -- Somiere: la trave intagliata che regge le canne come due ali.
+  for s = -1, 1, 2 do
+    g.limb { x0 = 32 + s * 8, y0 = 35 + dy, x1 = 32 + s * 31, y1 = 32 + dy, r0 = 3.4, r1 = 2, mat = function(q, v)
+      if v > 0.5 or v < -0.6 then return K.GOLD, form == 3 and -0.2 or 0 end
+      return K.WOOD, floor(q * 14) % 3 == 0 and -0.16 or 0.08
+    end, k = s < 0 and 0.06 or -0.04 }
+    g.ball { cx = 32 + s * 31, cy = 32.4 + dy, rx = 2.4, ramp = K.GOLD, k = form == 3 and -0.16 or 0.04 }
+  end
+  if form == 3 then F.weed(g, 6, 34 + dy, 9, f * 0.6) F.weed(g, 57, 34 + dy, 12, f * 0.6 + 2) end
 end
 
 local function head(g, cx, cy, form, pose)
-  local skin = form == 3 and SKIN3 or SKIN
-  g.sphere(cx, cy, 8, skin, 8)
-  g.rect(cx - 8, cy - 9, 17, 4, HAIR); g.rect(cx - 6, cy - 10, 13, 1, HAIR)
-  g.rect(cx - 9, cy - 6, 3, 13, HAIR); g.rect(cx + 7, cy - 6, 3, 13, HAIR)
-  g.rect(cx - 9, cy - 6, 1, 10, tone(HAIR, 1))
-  for _, dx in ipairs({ -5, -2, 3, 5 }) do g.rect(cx + dx, cy - 5, 1, 3 + (dx + 9) % 3, HAIR) end
-  g.line(cx - 8, cy - 8, cx - 10, cy + 8, ALGAE); g.line(cx + 8, cy - 8, cx + 10, cy + 6, ALGAE)
-  g.px(cx + 1, cy - 9, ALGAE); g.px(cx + 2, cy - 8, "#7fd0a0")
-  local ey = cy + (pose == "spent" and 1 or 0)
-  for _, ex in ipairs({ cx - 4, cx + 3 }) do
-    g.rect(ex, ey, 2, 2, "#0b1420")
-    if form == 3 then g.rect(ex, ey, 2, 1, "#7ff0ff"); g.fxp(ex + 1, ey, "#ffffff")
-    else g.px(ex, ey, "#2f6a80") end
+  local skin = K.PALE
+  -- Capelli dietro, lunghi e fradici, che scendono sulle spalle.
+  g.lathe { cx = cx + 0.5, y0 = cy - 4, y1 = cy + 15, w = curve { { 0, 8 }, { 0.4, 9.6 }, { 1, 8 } }, mat = function(u, t)
+    if t > 0.7 and hash(floor((u + 4) * 4), 3) < (t - 0.7) * 3 then return nil end
+    return K.BLACK, 0.02 - 0.26 * max(0, sin(u * 9 + t * 3)) ^ 2
+  end }
+  F.head(g, { x = cx + 0.5, y = cy, r = 7.2, ry = 8.6, yaw = 0.12, ramp = skin, k = form == 3 and 0.04 or 0.22, eyes = "none", sunk = 0.2 })
+  local ey = floor(cy) + (pose == "spent" and 1 or 0)
+  for _, e in ipairs { { cx - 4, 1 }, { cx + 3, -1 } } do
+    local ex = e[1]
+    -- Orbite: ombra, sopracciglio, lume d'acqua.
+    for a = -1, 2 do g.px(ex + a, ey - 1, "#2c4660", true) g.px(ex + a, ey + 2, "#7ea6a6", true) end
+    g.line(ex - 1, ey - 2 - (e[2] > 0 and 1 or 0), ex + 2, ey - 2 - (e[2] > 0 and 0 or 1), "#171c32")
+    if pose == "spent" then g.line(ex, ey, ex + 1, ey, "#14203a") g.px(ex, ey + 1, "#7ea6a6")
+    else
+      for a = -1, 2 do g.px(ex + a, ey, "#0a1e34") g.px(ex + a, ey + 1, "#0a1e34") end
+      local c = form == 1 and "#86cfcf" or (form == 2 and "#ffcf5c" or "#c9f0dc")
+      g.px(ex, ey, c) g.px(ex + 1, ey, c) g.px(ex, ey + 1, "#2b7590") g.px(ex + 1, ey + 1, "#2b7590")
+      if form >= 2 then g.px(ex, ey, c) g.px(ex + 1, ey, form == 2 and "#fffbe0" or "#ffffff") g.haze(ex + 0.5, ey, 4, 3, form == 2 and "#ffcf5c60" or "#86cfcf70", 0.8) end
+    end
   end
-  if pose == "act" then g.rect(cx - 1, cy + 4, 3, 2, "#0b1420") else g.rect(cx - 1, cy + 5, 3, 1, tone(skin, -2)) end
-  if form >= 2 then g.px(cx - 6, cy + 3, "#7fd0a0") end
-end
-
-local function hand(g, x, y)
-  g.rect(x - 1, y - 1, 3, 3, HAND); g.px(x - 1, y - 1, tone(HAND, 1)); g.px(x + 1, y + 1, tone(HAND, -1))
+  g.line(cx, cy + 1, cx, cy + 3, "#fbfde8") g.px(cx + 1, cy + 3, "#7ea6a6") g.px(cx - 1, cy + 4, "#4e7484") g.px(cx + 1, cy + 4, "#4e7484")
+  if pose == "act" then g.ball { cx = cx + 0.5, cy = cy + 6.2, rx = 2.6, ry = 2, ramp = K.WINE, k = -0.4 }
+  else g.line(cx - 2, cy + 6, cx + 2, cy + 6, "#2c4660") g.px(cx - 3, cy + 7, "#4e7484") g.px(cx + 3, cy + 7, "#4e7484") g.px(cx, cy + 7, "#aeccc0") end
+  if form >= 2 then g.px(cx - 6, cy + 3, "#569c7e") g.px(cx - 5, cy + 4, "#90cca6") g.px(cx + 5, cy + 5, "#569c7e") end
+  if form == 3 then g.line(cx + 2, cy - 7, cx + 4, cy - 1, "#14203a") g.px(cx + 5, cy, "#14203a") end
+  -- Ciocche davanti, riga in mezzo.
+  g.lathe { cx = cx + 0.5, y0 = cy - 10, y1 = cy + 11, w = curve { { 0, 3 }, { 0.14, 7.4 }, { 0.4, 9 }, { 1, 9 } }, mat = function(u, t)
+    local a = abs(u)
+    if t > 0.22 and a < 0.1 + (t - 0.2) * 3.2 then return nil end
+    if t > 0.7 and floor((u + 4) * 5) % 2 == 0 then return nil end
+    return K.BLACK, -0.12 - 0.24 * max(0, sin(u * 10 + t * 2)) ^ 2
+  end }
+  F.weed(g, cx - 9, cy - 6, 13, 0) F.weed(g, cx + 9, cy - 5, 11, 1.5) g.px(cx + 2, cy - 9, "#569c7e") g.px(cx + 3, cy - 8, "#90cca6")
 end
 
 local function arm(g, sx, sy, hx, hy)
-  g.line(sx, sy, hx, hy, COAT, 3)
-  g.line(sx, sy - 1, hx, hy - 1, tone(COAT, 1), 1)
-  hand(g, hx, hy)
+  local s = sx < 32 and -1 or 1
+  F.arm(g, { x0 = sx, y0 = sy + 1, x1 = hx, y1 = hy - 1, r = 3, r1 = 2.6, ramp = K.NAVY, cuff = K.GOLD, bend = s * 2.6, bendy = 1, k = s < 0 and 0.04 or -0.06 })
+  -- Polsino di pizzo e dita lunghe.
+  g.ball { cx = hx, cy = hy, rx = 2.6, ry = 1.8, ramp = K.IVORY, k = 0.1 }
+  g.ball { cx = hx + 0.3, cy = hy + 1.6, rx = 2.1, ry = 1.8, ramp = K.PALE, k = 0.16 }
+  for d = -1, 1 do g.limb { x0 = hx + d * 1.3 + 0.4, y0 = hy + 2, x1 = hx + d * 1.9 + 0.4, y1 = hy + 4.4, r = 0.7, ramp = K.PALE, k = 0.2, same = true } end
 end
 
 local function torso(g, cx, top, form)
-  g.cylV(cx - 11, top, 22, 15, COAT)
-  g.rect(cx - 2, top, 5, 6, COLLAR); g.px(cx, top + 6, "#7a2030")
-  g.line(cx - 3, top, cx - 7, top + 10, tone(COAT, 1)); g.line(cx + 3, top, cx + 7, top + 10, tone(COAT, -1))
-  if form == 3 then g.px(cx - 6, top + 8, "#0b1420"); g.px(cx + 5, top + 11, "#0b1420"); g.px(cx - 8, top + 4, ALGAE) end
+  g.lathe { cx = cx + 0.5, y0 = top - 1, y1 = top + 17, w = curve { { 0, 7 }, { 0.14, 11.4 }, { 0.6, 10 }, { 1, 9.4 } }, yaw = 0.05, k = 0.03, mat = function(u, t)
+    local a = abs(u)
+    if a < 0.34 - t * 0.12 then return K.IVORY, 0.02 - (floor(t * 16) % 3 == 0 and 0.24 or 0) end
+    if a < 0.62 - t * 0.2 then
+      if a > 0.54 - t * 0.2 then return K.GOLD, -0.06 end
+      return K.WINE, -0.08
+    end
+    if a < 0.8 - t * 0.1 and floor(t * 15) % 4 == 1 and a > 0.68 - t * 0.1 then return K.GOLD, 0.2 end
+    if form == 3 and hash(floor(u * 5), floor(t * 8)) > 0.84 then return K.VERD, 0 end
+    return K.NAVY, F.folds(u, t, 7, 0.1)
+  end }
+  -- Jabot con la spilla rossa.
+  g.lathe { cx = cx + 0.5, y0 = top - 1, y1 = top + 8, w = curve { { 0, 3 }, { 0.3, 2.4 }, { 1, 4.4 } }, mat = function(u, t) return K.IVORY, 0.1 - 0.4 * max(0, sin(u * 8 + t * 4)) ^ 2 end }
+  g.px(cx, top + 1, "#f0926c") g.px(cx + 1, top + 1, "#a02c3c") g.px(cx, top + 2, "#a02c3c") g.px(cx + 1, top + 2, "#6c1a34")
 end
 
 -- Tastiera davanti a lui (in fase 3 spezzata). glow: tasti accesi.
 local function manual(g, cx, y, form, glow, f)
-  local w = form == 3 and 26 or 38
-  local x0 = cx - 19
-  g.box(x0, y, w, 7, WOOD)
-  for k = 0, w - 3 do
-    local col = KEYW
-    if glow and (k + f) % 3 == 0 then col = LIT end
-    g.px(x0 + 1 + k, y + 2, col); g.px(x0 + 1 + k, y + 3, col)
-    if k % 7 ~= 2 and k % 7 ~= 6 and k % 2 == 0 then g.px(x0 + 1 + k, y + 2, KEYB) end
-  end
-  if form == 3 then g.line(x0 + w - 1, y, x0 + w - 3, y + 6, INK) end
+  local w = form == 3 and 28 or 42
+  local x0 = cx - 21
+  g.plate(x0, y - 1, w, 9, K.WOOD, 0.5, function(_, _, a, b)
+    if form == 3 and a > w - 4 and hash(b, 3) > (w - a) / 4 then return false end
+    if a < 2 or a > w - 3 then return K.GOLD, b % 3 == 0 and 0.2 or -0.06 end
+    if b >= 1 and b <= 4 then
+      if b == 1 then return K.WINE, 0 end
+      if glow and floor(a / 3 + f) % 3 == 0 then return K.GOLD, 0.4 end
+      if b < 4 and a % 3 == 0 and floor(a / 3) % 7 ~= 2 and floor(a / 3) % 7 ~= 6 then return K.BLACK, -0.2 end
+      return K.IVORY, (a % 3 == 2) and 0.02 or 0.32
+    end
+    if b == 6 and (a % 6 == 3 or a % 6 == 4) then return K.GOLD, 0 end
+  end)
+  if glow then g.haze(cx, y, 20, 5, "#ffcf5c50", 0.8) end
 end
 
 -- Parte bassa: seduto (panca, gambe, pedaliera) oppure la colonna d'acqua che lo tiene su.
 local function lower(g, cx, form, legUp, stomp, f)
   if form == 1 then
-    g.box(cx - 15, 49, 30, 5, "#3a2616")
+    g.plate(cx - 17, 49, 35, 6, K.WOOD, 0.42, function(_, _, a, b) if b == 1 then return K.GOLD, 0 end if b > 1 and b < 5 and a % 6 < 4 then return (a % 6 == 1 or a % 6 == 2) and -0.2 or -0.08 end end)
+    for _, s in ipairs { -1, 1 } do g.lathe { cx = cx + s * 15 + 0.5, y0 = 55, y1 = 62, w = curve { { 0, 2.4 }, { 0.4, 1.4 }, { 0.7, 2.2 }, { 1, 1.4 } }, ramp = K.WOOD } end
     local lx = cx - 7
-    g.cylV(lx - 2, 52 - legUp, 5, 8, "#1c2434"); g.rect(lx - 3, 59 - legUp, 6, 2, "#0b0f18")
-    g.cylV(cx + 4, 52, 5, 8, "#1c2434"); g.rect(cx + 3, 59, 6, 2, "#0b0f18")
-    for k = 0, 8 do
-      local px = cx - 26 + k * 6
-      local down = stomp and math.abs(px + 2 - lx) < 6
-      g.box(px, 60 + (down and 1 or 0), 5, 3, k % 2 == 0 and "#6a4a2a" or "#4a301c")
+    for k = 0, 9 do
+      local px = cx - 27 + k * 5.6
+      local down = stomp and abs(px + 2 - lx) < 6
+      g.plate(px, 60 + (down and 1 or 0), 5, 3, k % 2 == 0 and K.WOOD or K.BLACK, k % 2 == 0 and 0.66 or 0.4)
+    end
+    for _, l in ipairs { { lx, legUp }, { cx + 7, 0 } } do
+      g.limb { x0 = l[1] + 0.5, y0 = 51 - l[2] * 0.5, x1 = l[1] + 0.5, y1 = 58 - l[2], r0 = 3.2, r1 = 2.4, ramp = K.BLACK, k = 0.12 }
+      g.limb { x0 = l[1] - 1, y0 = 59.4 - l[2], x1 = l[1] + 2, y1 = 59.6 - l[2], r = 2.1, ramp = K.BLACK, k = 0.16 }
+      g.px(l[1], 59 - l[2], "#ffcf5c") g.px(l[1] + 1, 59 - l[2], "#ac7c30")
     end
   else
-    for k = 0, 9 do
-      local x = cx - 10 + k * 2
-      local h = 6 + (k * 7 + f) % 4 + (form == 3 and (k % 3) or 0)
-      g.rect(x, 48, 2, h, tone(COAT, (k % 3) - 1))
-    end
-    g.ellipse(cx, 60, 15, 3, WATER, true)
-    g.ellipse(cx, 60, 11, 2, tone(WATER, 1), true)
-    for k = 0, 5 do
-      local a = f * 0.5 + k * 1.05
-      g.fxp(cx + math.cos(a) * 14, 60 + math.sin(a) * 3, FOAM)
-    end
-    for k = 0, 2 do g.fxp(cx - 6 + k * 6, 57 - ((f + k * 3) % 5), FOAM) end
+    -- Le code della marsina si sfanno in acqua, su un vortice.
+    g.lathe { cx = function(t) return cx + 0.5 + sin(f * 0.7 + t * 5) * 2 * t end, y0 = 47, y1 = 60, w = curve { { 0, 10 }, { 0.5, 8 }, { 1, 12 } }, mat = function(u, t)
+      if t > 0.3 + 0.7 * hash(floor((u + 4) * 3), 2) then
+        if t > 0.5 and (floor(u * 6 + t * 9 + f)) % 3 ~= 0 then return K.COLD, 0.06 + 0.2 * sin(u * 5 + t * 8 + f) end
+        return nil
+      end
+      return K.NAVY, F.folds(u, t, 8, 0.2) - 0.06
+    end }
+    g.pool(cx + 0.5, 60, 17, 3.4, f, 235)
+    for k = 0, 7 do local a = f * 0.5 + k * 0.785 g.fxp(cx + cos(a) * 16, 60 + sin(a) * 3.2, FOAM) end
+    for k = 0, 3 do F.drip(g, cx - 9 + k * 6, 57 - ((f + k * 3) % 6)) end
   end
 end
 
@@ -283,7 +242,7 @@ local function organaro(g, form, pose, gesture, f, k, opt)
     for s = 0, 2 do g.fxp(CX - 4 + s * 4, 12 + dy - ((f * 2 + s * 3) % 8), FOAM) end
   elseif gesture == "registro" and pose ~= "idle" then
     local kx, ky = lh[1] - 3, lh[2] - 3
-    g.rect(kx, ky, 3, 3, LIT); g.px(kx, ky, GLOW)
+    g.ball { cx = kx + 1.5, cy = ky + 1.5, rx = 2.5, ramp = K.GOLD, k = 0.24 } g.px(kx + 1, ky + 1, "#a02c3c") g.fxp(kx, ky, "#fffbe0")
     if pose == "act" then
       for s = 0, 5 do
         local a = s * 1.05 + f
@@ -374,7 +333,7 @@ do
       for s = 0, i do
         local a = -math.pi / 2 + (hash(s, 3) - 0.5) * 2.4
         local d = (i - s) * 4 + 4
-        g.rect(CX + math.cos(a) * d, 18 + math.sin(a) * d * 0.7 + (i - s), 2, 2, LIT, true)
+        g.fxrect(CX + math.cos(a) * d, 18 + math.sin(a) * d * 0.7 + (i - s), 2, 2, LIT)
       end
     else
       organaro(g, 2, "cast", "dirige", i, (i - 8) / 7, { lit = 1, dy = -math.floor((15 - i) * 0.6) })
@@ -445,47 +404,52 @@ end
 local CW, CH = 96, 48
 local function consoleImage(state, lit)
   local g = canvas(CW, CH, 0, 0)
-  g.rect(4, 24, 88, 22, "#3a2616")
-  g.rect(4, 24, 88, 1, tone("#3a2616", 1)); g.rect(4, 45, 88, 1, tone("#3a2616", -2))
-  for x = 8, 88, 10 do g.rect(x, 27, 1, 16, "#2a1a0e") end
-  local n = 15
-  for i = 0, n - 1 do
-    local x = 6 + i * 6
-    local c = math.abs(i - (n - 1) / 2)
-    local h = 24 - math.floor(c * 1.9)
-    local broken = state == 3 and (i % 3 == 1)
-    if broken then h = math.floor(h * 0.4) end
-    local top = 25 - h
-    -- Più scura delle canne del boss, che così si stacca dalla consolle alle sue spalle.
-    local col = tone(state == 3 and BRASS3 or BRASS, -1)
-    g.cylV(x, top, 5, h, col)
-    g.rect(x + 1, top + h - 6, 3, 2, lit and LIT or "#14100a")
-    if lit and not broken then g.rect(x + 1, top, 3, 1, GLOW) end
-    if broken then g.px(x + 1, top, INK) end
-    if (i + state) % 4 == 0 then g.rect(x, top + 4, 1, 3, "#5a8a6a") end
+  local dead = state == 3
+  -- Canne di mostra, in due castelli e una conca.
+  for i = 0, 14 do
+    local cx = 6.5 + i * 5.93
+    local c = abs(i - 7)
+    local h = 25 - floor(c * 1.3 + (c > 4 and (c - 4) * -3 or 0))
+    local broken = dead and (i % 3 == 1)
+    if broken then h = floor(h * 0.5) end
+    -- Più scure delle canne del boss, che così si stacca dalla consolle alle sue spalle.
+    pipe(g, cx, 26 - h, 27, 2.8, { form = state, on = lit and not broken, broken = broken, seed = i + state, k = -0.16 - (i > 7 and 0.03 or 0) })
   end
-  g.box(20, 33, 56, 5, WOOD); g.rect(22, 35, 52, 2, KEYW)
-  for x = 23, 73, 3 do g.px(x, 35, KEYB) end
-  g.box(18, 38, 60, 5, WOOD); g.rect(20, 40, 56, 2, KEYW)
-  for x = 21, 75, 3 do g.px(x, 40, KEYB) end
-  for s = 0, 3 do
-    for side = 0, 1 do
-      local x = side == 0 and 8 + s % 2 * 5 or 80 + s % 2 * 5
-      local y = 27 + math.floor(s / 2) * 6
-      local pulled = state >= 2 and (s + side) % 2 == 0
-      if not pulled then g.rect(x, y, 3, 3, lit and LIT or "#a08a50"); g.px(x, y, GLOW) else g.px(x + 1, y + 1, "#0b0a08") end
-    end
+  g.plate(3, 24, 90, 3, K.GOLD, dead and 0.34 or 0.44, function(_, _, a, b) if b == 1 and a % 3 == 0 then return -0.24 end end)
+  g.plate(3, 27, 90, 19, K.WOOD, 0.3, function(_, _, a, b)
+    if a < 2 or a > 87 or b == 18 then return K.GOLD, -0.08 end
+    local q = a % 15
+    if (a < 16 or a > 73) then return hash(a, floor(b / 3)) * 0.1 - 0.05 end
+    local dx = abs(q - 7)
+    if b > 2 + dx * dx * 0.16 and b < 17 and dx < 6 then return dx == 5 and K.GOLD or K.WOOD, dx == 5 and -0.14 or -0.2 end
+  end)
+  -- Due manuali a gradino.
+  for m = 0, 1 do
+    local x0, y0, w = 20 - m * 2, 31 + m * 6, 56 + m * 4
+    g.plate(x0, y0, w, 6, K.WOOD, 0.5, function(_, _, a, b)
+      if a < 2 or a > w - 3 then return K.GOLD, 0 end
+      if b == 2 or b == 3 then
+        if state == 3 and hash(floor(a / 3), m) > 0.8 then return K.BLACK, -0.3 end
+        if b == 2 and a % 3 == 0 and floor(a / 3) % 7 ~= 2 and floor(a / 3) % 7 ~= 6 then return K.BLACK, -0.3 end
+        return K.IVORY, (a % 3 == 2) and -0.1 or (lit and 0.36 or 0.16)
+      end
+    end)
   end
-  if state >= 2 then
-    for y = 24, 45 do g.px(40 + math.floor(math.sin(y * 0.9) * 2) + (y - 24) // 3, y, "#0b0a08") end
+  -- Registri: pomelli d'avorio ai lati, tirati quando è crepata.
+  for s2 = 0, 5 do for side = 0, 1 do
+    local x, y = (side == 0 and 8 or 82) + s2 % 2 * 5, 30 + floor(s2 / 2) * 5
+    local pulled = state >= 2 and (s2 + side) % 2 == 0
+    if pulled then g.px(x + 1, y + 1, "#05060e") g.px(x + 1, y + 2, "#05060e")
+    else g.ball { cx = x + 1.5, cy = y + 1.5, rx = 2, ramp = lit and K.GOLD or K.IVORY, k = lit and 0.24 or -0.06 } end
+  end end
+  if state >= 2 then for y = 24, 45 do local x = 40 + floor(sin(y * 0.9) * 2) + (y - 24) // 3 g.px(x, y, "#05060e") g.px(x + 1, y, "#925e38") end end
+  if dead then
+    for y = 28, 45 do local x = 66 - (y - 30) // 2 g.px(x, y, "#05060e") g.px(x - 1, y, "#05060e") g.px(x + 1, y, "#925e38") end
+    F.weed(g, 26, 26, 12, 0) F.weed(g, 71, 26, 16, 1.4) F.weed(g, 86, 25, 9, 0.7)
   end
-  if state == 3 then
-    for y = 30, 45 do g.px(66 - (y - 30) // 2, y, "#0b0a08") end
-    g.rect(70, 41, 6, 4, "#0b0a08")
-  end
-  for x = 4, 91 do
-    if (x + state) % 4 ~= 0 then g.fxp(x, 46, WATER) end
-    if x % 5 == 0 then g.fxp(x, 47, FOAM) end
+  for x = 3, 92 do
+    local k = (x * 3 + state * 2) % 11
+    g.fxp(x, 46, k < 3 and "#c9f0dc" or "#4aa3b4") if k > 1 then g.fxp(x, 47, k % 4 == 0 and "#86cfcf" or "#1c4f6c") end
   end
   return g.image()
 end
@@ -510,22 +474,16 @@ shape(0, { "...###..", "...#c##.", "...#c#c#", "...#c##.", ".###c#..", "#cWc##..
 shape(8, { "...#....", "..#c#...", "..#c#...", ".#ccc#..", "#cWccc#.", "#cccbc#.", ".#cbb#..", "..###..." }, { ["#"] = INK, c = "#8fd0ff", W = "#ffffff", b = "#3f8fc0" })
 shape(16, { "....##..", "....#c#.", "....#c#.", "....#c#.", ".####c#.", "#cWcc#..", "#cccc#..", ".####..." }, { ["#"] = INK, c = LIT, W = "#ffffff" })
 for i = 0, 5 do
-  local ox = i * 16
   local h = ({ 6, 18, 30, 26, 18, 8 })[i + 1]
-  for y = 0, h - 1 do
-    for x = 3, 12 do
-      local edge = x == 3 or x == 12
-      P(ox + x, 39 - y, (edge or (x + y + i) % 5 == 0) and FOAM or WATER)
-    end
-  end
-  if h > 10 then
-    for y = 0, h - 8 do for x = 6, 9 do P(ox + x, 39 - y, x == 6 and tone(BRASS, 2) or (x == 9 and tone(BRASS, -1) or BRASS)) end end
-    for x = 6, 9 do P(ox + x, 39 - (h - 8), INK) end
-  end
-  for s = 0, 3 do
-    local yy = 39 - h - (s + i) % 3
-    if yy >= 8 then P(ox + 2 + s * 4, yy, FOAM) end
-  end
+  local g = F.flat(K.canvas(16, 32, { outline = false, amp = 0.62 }))
+  if h > 10 then g.limb { x0 = 8, y0 = 39 - h, x1 = 8, y1 = 32, r = 2.6, ramp = K.GOLD, butt = true, k = 0.06 } end
+  g.lathe { cx = 8, y0 = 32 - h, y1 = 31, w = curve { { 0, 3 }, { 0.2, 4.6 }, { 0.8, 5 }, { 1, 7.4 } }, mat = function(u, t, x, y)
+    local v = sin(x * 1.2 + (y + i * 5) * 0.55)
+    if h > 10 and t > 0.3 and abs(u) < 0.5 and v < 0.3 then return nil end
+    return K.COLD, 0.12 + (v > 0.5 and 0.3 or 0) + (t < 0.12 and 0.4 or 0)
+  end }
+  for s2 = 0, 4 do g.fxp(1 + s2 * 3.4, 31 - h - (s2 * 2 + i) % 4 + 2, s2 % 2 == 0 and "#f6fbe6" or "#86cfcf") end
+  fxImg:drawImage(g.image(), Point(i * 16, 8))
 end
 fxImg:saveAs(ROOT .. "godot/assets/anim/organaro_fx.png")
 
@@ -557,4 +515,4 @@ sheet:saveAs(ROOT .. "godot/assets/anim/boss2_organaro.png")
 local out = io.open(ROOT .. "godot/assets/anim/boss2_organaro.json", "w")
 out:write(string.format('{"w":%d,"h":%d,"foot":%d,"console":{"w":%d,"h":%d},"anims":{%s}}\n', FW, FH, OY + 63, CW, CH, table.concat(parts, ",")))
 out:close()
-return #ANIMS .. " animazioni dell'Organaro"
+print(#ANIMS .. " animazioni dell'Organaro")

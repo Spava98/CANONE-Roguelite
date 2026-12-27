@@ -61,9 +61,14 @@ func test_organaro_ciclo_e_sfinimento() -> void:
 	var e: Enemy = r[1]
 	var order := []
 	var spent := 0
+	var min_x := INF
+	var max_x := -INF
 	for i in 2400:
 		w.player.invuln = 999
 		w.step(InputFrame.new())
+		if i > 120:
+			min_x = minf(min_x, e.x)
+			max_x = maxf(max_x, e.x)
 		if e.boss.attack != "" and (order.is_empty() or order[-1] != e.boss.attack):
 			order.append(e.boss.attack)
 		if e.boss.spent > 0:
@@ -73,7 +78,8 @@ func test_organaro_ciclo_e_sfinimento() -> void:
 	for i in range(2, order.size(), 3):
 		check_eq(order[i], "pedale", "attacco %d del ciclo" % i)
 	check(spent >= 60, "sfinito dopo il Pedale")
-	check(absf(e.x - 240.0) < 5 and absf(e.y - 86.0) < 5, "resta alla consolle (%.1f, %.1f)" % [e.x, e.y])
+	check(max_x - min_x > 40 and min_x > 200 and max_x < 280, "scorre sulla panca lungo la tastiera (%.1f–%.1f)" % [min_x, max_x])
+	check(absf(e.y - 86.0) < 5, "resta alla consolle (y %.1f)" % e.y)
 
 
 func test_organaro_transizioni_e_terza_fase() -> void:
@@ -359,6 +365,58 @@ func test_cantoria_tre_voci_e_lamento() -> void:
 	check(duet, "duetto")
 
 
+## Quanto si muove ogni boss della Navata, fase per fase: lo decide ciò che è. Fermi l'angelo nel fonte (e in fase 2, se
+## non si tuffa) e il libro sul leggio; gli altri girano per la stanza e non restano incastrati negli arredi.
+func test_movimento_secondo_il_boss() -> void:
+	var bound := {"acquasantiera": [1, 2], "corale": [1], "organaro": [1]}
+	for id in ["organaro", "acquasantiera", "corale", "sagrestano", "cantoria"]:
+		var def: Dictionary = GameData.BOSSES[id]
+		for ph in range(1, def.phases.size() + 1):
+			var r := _boss_world(id, 0)
+			var w: World = r[0]
+			var e: Enemy = r[1]
+			w._apply_layout(def.room, false, true)
+			if ph > 1:
+				e.hp = e.max_hp * (float(def.phases[ph - 1].at) - 0.02)
+			var lo := Vector2(INF, INF)
+			var hi := -lo
+			var walked := 0.0
+			for i in 1500:
+				w.player.invuln = 999
+				w.player.hp = w.player.max_hp
+				var a := i * 0.01
+				w.player.x = 240 + cos(a) * 140
+				w.player.y = 160 + sin(a) * 60
+				var before := Vector2(e.x, e.y)
+				var verb: String = def.attacks[e.boss.attack].verb if e.boss.attack != "" else ""
+				w.step(InputFrame.new())
+				if i < 500:
+					continue
+				lo = lo.min(Vector2(e.x, e.y))
+				hi = hi.max(Vector2(e.x, e.y))
+				if verb != "leap":
+					walked += before.distance_to(Vector2(e.x, e.y))
+			var span := hi - lo
+			var tag := "%s fase %d: area %.0fx%.0f, passo %.0f" % [id, ph, span.x, span.y, walked]
+			print("    ", tag)
+			check_eq(e.boss.phase, ph, tag)
+			if not bound.get(id, []).has(ph):
+				check(span.x > 100 and walked > 250, "%s — gira per la stanza" % tag)
+			elif id != "organaro":
+				check(walked < 12, "%s — legato al suo posto" % tag)
+
+
+## Ogni boss della Navata ha la sua stanza, diversa dalle altre, e nel suo bioma la usa davvero.
+func test_stanza_dedicata() -> void:
+	var seen := {}
+	for id in GameData.BIOMES[0].bosses + GameData.BIOMES[0].minibosses:
+		var room := MapGen.boss_room(GameData.BIOMES[0], id)
+		check_eq(room, "boss_" + String(id), "stanza di %s" % id)
+		check(not seen.has(room), "stanza unica: %s" % room)
+		seen[room] = true
+		check(ResourceLoader.exists("res://assets/env/%s.png" % room), "fondale di %s" % room)
+
+
 func test_bioma_successivo_con_la_stessa_build() -> void:
 	var r := _boss_world("organaro", 0)
 	var w: World = r[0]
@@ -366,6 +424,11 @@ func test_bioma_successivo_con_la_stessa_build() -> void:
 	w.notes = 77
 	_strike(w, e, e.max_hp * 2)
 	idle(w, 400, NO_INVULN)
+	check_eq(w.biome.id, "navata", "si resta finché non si sceglie di scendere")
+	w.player.x = w.passage.x
+	w.player.y = w.passage.y + 10
+	w.step(frame({"interactPressed": true}))
+	idle(w, World.DESCEND_TICKS, NO_INVULN)
 	check_eq(w.phase, "room", "fase")
 	check_eq(w.biome.id, "canneto", "bioma")
 	check_eq(int(w.node.layer), 0, "strato")
@@ -447,6 +510,44 @@ func test_mini_boss_a_meta_bioma() -> void:
 	check(w.pickups.any(func(p): return p.kind == "relic"), "reliquia lasciata")
 
 
+## Da qualunque porta si entri si compare lì, col boss lontano; e rientrando a stanza pulita vale lo stesso.
+func test_mini_boss_dalla_porta_giusta() -> void:
+	for bi in 4:
+		for id in GameData.BIOMES[bi].minibosses:
+			for side in ["n", "s", "e", "w"]:
+				var tag := "%s da %s" % [id, side]
+				var w := World.new("PORTA", {"biome": bi})
+				var node := w.debug_room("miniboss")
+				node.boss = id
+				node.template = MapGen.boss_room(w.biome, id)
+				var door: Dictionary = node.doors[0]
+				door.side = side
+				w.enter_node(node, door)
+				var want := MapGen.entry_pos(node, door)
+				check(Vector2(w.player.x, w.player.y).distance_to(want) < 1, "%s: alla porta" % tag)
+				check(MathX.hypot(w.boss.x - w.player.x, w.boss.y - w.player.y) > 120, "%s: boss lontano" % tag)
+				check(not w.obstacles.any(func(o): return MathX.hypot(w.boss.x - o.x, w.boss.y - o.y) < o.r + w.boss.def.radius), "%s: boss non incastrato" % tag)
+				_strike(w, w.boss, w.boss.max_hp * 2)
+				idle(w, 60, NO_INVULN)
+				check(w.cleared, "%s: pulita" % tag)
+				w.enter_node(w.map.nodes[int(door.to)])
+				w.enter_node(node, door)
+				check(Vector2(w.player.x, w.player.y).distance_to(want) < 1, "%s: al ritorno, alla porta" % tag)
+
+
+## La porta del boss di fine bioma non è mai in alto: lì sta lui.
+func test_boss_mai_dall_alto() -> void:
+	var off := 0
+	for i in 60:
+		var w := World.new("ALTO%d" % i, {"biome": i % 4})
+		var n := w.debug_boss_room()
+		check(n.doors[0].side != "n", "seme %d: porta non in alto" % i)
+		off += int(n.offgrid)
+		w.enter_node(n, n.doors[0])
+		check(MathX.hypot(w.boss.x - w.player.x, w.boss.y - w.player.y) > 120, "seme %d: boss lontano" % i)
+	print("    boss fuori griglia: %d su 60" % off)
+
+
 func _at_silence(true_final: bool) -> World:
 	var w := World.new("FINALE", {"biome": 4, "trueFinal": true_final})
 	w.enter_node(w.debug_boss_room())
@@ -457,7 +558,7 @@ func _at_silence(true_final: bool) -> World:
 func test_silenzio_chiude_la_run() -> void:
 	var w := _at_silence(false)
 	w.on_boss_death(w.boss)
-	idle(w, 130, 99)
+	idle(w, 320, 99)
 	check_eq(w.phase, "victory", "esito")
 	check(not w.true_ending, "niente finale vero")
 
@@ -466,13 +567,13 @@ func test_finale_vero_prima_voce() -> void:
 	var w := _at_silence(true)
 	w.boss.dead = true
 	w.on_boss_death(w.boss)
-	idle(w, 180, 99)
+	idle(w, 320, 99)
 	check_eq(w.phase, "room", "fase dopo il Silenzio")
 	check(w.boss != null and w.boss.def.id == "prima_voce", "arriva la Prima Voce")
 	check(not w.cleared, "stanza chiusa")
 	w.boss.dead = true
 	w.on_boss_death(w.boss)
-	idle(w, 130, 99)
+	idle(w, 320, 99)
 	check_eq(w.phase, "victory", "esito")
 	check(w.true_ending, "finale vero")
 	check(w.run_result("victory").trueEnding == true, "risultato della run")

@@ -26,6 +26,9 @@ var bare := false
 ## Colore dell'aura attorno all'icona (rarità dell'oggetto); null: nessuna.
 var aura: Variant = null
 var align := 0
+## Voce di una riga di scelte (Leggio): quella scelta è accesa e ha la spunta, le altre sono spente; il focus è
+## una cornice bianca a parte, così "dove sono" e "cosa ho scelto" non si confondono.
+var choice := false
 
 
 func _init() -> void:
@@ -34,10 +37,13 @@ func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
-	mouse_entered.connect(func(): if focus_mode != Control.FOCUS_NONE: grab_focus())
 
 
 func _gui_input(e: InputEvent) -> void:
+	# Il mouse punta solo se si muove davvero: fermo sopra una voce non ruba il focus a tastiera e gamepad
+	# quando la schermata si ricostruisce o la lista scorre.
+	if e is InputEventMouseMotion and e.relative != Vector2.ZERO and focus_mode != Control.FOCUS_NONE and not has_focus():
+		grab_focus()
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		grab_focus()
 		pressed.emit()
@@ -52,6 +58,9 @@ func _draw() -> void:
 		col = Color(col.r * 0.5 + 0.2, col.g * 0.5 + 0.2, col.b * 0.5 + 0.25, 0.7)
 	if bare:
 		_draw_bare(focus)
+		return
+	if choice:
+		_draw_choice(r, focus)
 		return
 	if card:
 		draw_rect(r, Color(0.04, 0.05, 0.1, 0.92))
@@ -98,6 +107,44 @@ func _draw() -> void:
 		var my := size.y - 4
 		draw_rect(Rect2(mx, my, mw, 2), Color(0.1, 0.14, 0.25))
 		draw_rect(Rect2(mx, my, roundf(mw * clampf(meter, 0, 1)), 2), PixelArt.col("#9be7ff"))
+
+
+func _draw_choice(r: Rect2, focus: bool) -> void:
+	var own := PixelArt.col(color)
+	draw_rect(r, Color(0.04, 0.05, 0.1, 0.92))
+	if selected:
+		draw_rect(r, Color(own, 0.2))
+	draw_rect(r.grow(-0.5), own if selected else Color(0.2, 0.23, 0.34), false, 1.0)
+	var ink := own if selected else (Color("#4c5374") if locked else Color("#9aa2c4"))
+	var tone := Color.WHITE if selected or focus else Color(0.62, 0.62, 0.7)
+	if locked:
+		tone = Color(0.2, 0.21, 0.28)
+	var room := int(size.x) - 6
+	if card:
+		if icon != null:
+			draw_texture(icon, Vector2(roundi((size.x - icon.get_width()) / 2), roundi((size.y - 12 - icon.get_height()) / 2) + 1), tone)
+		PixelArt.big_text(self, label if PixelArt.big_width(label) <= size.x - 2 else _fit(label, int(size.x) - 4), size.x / 2, size.y - 12, ink, 1, 1)
+	else:
+		var iw := icon.get_width() + 5 if icon != null else 0
+		var text := label if PixelArt.big_width(label) <= room - iw else _fit(label, room - iw)
+		var x := roundi((size.x - iw - PixelArt.big_width(text)) / 2)
+		if icon != null:
+			draw_texture(icon, Vector2(x, roundi((size.y - icon.get_height()) / 2)), tone)
+		PixelArt.big_text(self, text, x + iw, roundi((size.y - 10) / 2.0), ink)
+	if selected:
+		# Spunta nell'angolo.
+		draw_rect(Rect2(size.x - 10, 1, 9, 8), own)
+		for p in [[2, 4], [3, 5], [4, 4], [5, 3], [6, 2]]:
+			draw_rect(Rect2(size.x - 10 + p[0], p[1], 1, 2), Color("#05060c"))
+	elif locked:
+		# Lucchetto nell'angolo.
+		var lock := Color("#8c95bd")
+		draw_rect(Rect2(size.x - 9, 5, 6, 4), lock)
+		draw_rect(Rect2(size.x - 8, 2, 4, 1), lock)
+		draw_rect(Rect2(size.x - 8, 3, 1, 2), lock)
+		draw_rect(Rect2(size.x - 5, 3, 1, 2), lock)
+	if focus:
+		draw_rect(r.grow(1.5), Color.WHITE, false, 1.0)
 
 
 ## Oggetto dell'inventario: l'icona con la sua aura, senza riquadro; col focus, quattro angoli bianchi.

@@ -48,6 +48,24 @@ static func add_hazard_rect(w: World, kind: String, x: float, y: float, hw: floa
 	w.emit({"type": "hazardWarn", "x": x, "y": y, "kind": kind})
 
 
+## Striscia (Colata): segmento da (x, y) verso `ang`, lungo `len` ma mai oltre il muro, largo ±`r`.
+static func add_hazard_seg(w: World, kind: String, x: float, y: float, ang: float, len: float, r: float, warn: int, act: int, damage: float) -> void:
+	var dx := cos(ang)
+	var dy := sin(ang)
+	if absf(dx) > 0.001:
+		len = minf(len, ((w.ax1 if dx > 0 else w.ax0) - x) / dx)
+	if absf(dy) > 0.001:
+		len = minf(len, ((w.ay1 if dy > 0 else w.ay0) - y) / dy)
+	len = maxf(len, 1.0)
+	w.hazards.append({"kind": kind, "x": x, "y": y, "x2": x + dx * len, "y2": y + dy * len, "r": r, "warn": warn, "act": act, "t": 0, "damage": damage, "hit": false})
+	w.emit({"type": "hazardWarn", "x": x, "y": y, "kind": kind})
+
+
+## Il punto della striscia `h` più vicino a (x, y).
+static func seg_near(h: Dictionary, x: float, y: float) -> Vector2:
+	return Geometry2D.get_closest_point_to_segment(Vector2(x, y), Vector2(h.x, h.y), Vector2(h.x2, h.y2))
+
+
 ## Onda che attraversa la stanza da un lato all'altro dopo 50 tick di avviso.
 static func spawn_wave(w: World, dir: int, damage := 8.0) -> void:
 	w.waves.append({
@@ -111,15 +129,22 @@ static func update_hazards(w: World) -> void:
 		h.t += 1
 		if h.t == h.warn:
 			w.emit({"type": "hazardHit", "x": h.x, "y": h.y, "r": h.r, "kind": h.kind})
+		if h.has("vx") and h.t > h.warn:
+			h.x += h.vx / 60.0  # Parole e lama del Palinsesto, mano dell'Indice: corrono dopo il telegrafo.
+			h.y += h.get("vy", 0.0) / 60.0
 		# Le zone a danno zero sono solo indicazioni (dove potrebbe ricomparire un boss).
-		if h.t >= h.warn and not h.hit and h.damage > 0:
+		if h.t >= h.warn and not h.hit and h.damage > 0 and not (h.has("clip") and (p.y < h.clip[0] or p.y > h.clip[1])):
 			var dx: float = p.x - h.x
 			var dy: float = p.y - h.y
+			if h.has("x2"):
+				var q := seg_near(h, p.x, p.y)
+				dx = p.x - q.x
+				dy = p.y - q.y
 			var d := MathX.hypot(dx, dy)
 			if h.has("hh"):
 				if absf(dx) < h.hw + SimConst.PLAYER_R * 0.5 and absf(dy) < h.hh + SimConst.PLAYER_R * 0.5 and Combat.hurt_player(w, h.damage, signf(dx), 0.0) != 0:
 					h.hit = true
-			elif d < h.r + SimConst.PLAYER_R * 0.5 and Combat.hurt_player(w, h.damage, dx / d if d > 0.5 else 0.0, dy / d if d > 0.5 else 1.0) != 0:
+			elif d < h.r + SimConst.PLAYER_R * 0.5 and (not h.has("sketch") or Amanuense.touches(h.sketch, p.x, p.y, SimConst.PLAYER_R * 0.5)) and Combat.hurt_player(w, h.damage, dx / d if d > 0.5 else 0.0, dy / d if d > 0.5 else 1.0) != 0:
 				h.hit = true
 		if h.has("rearm") and h.hit and h.t > h.warn and (h.t - h.warn) % int(h.rearm) == 0:
 			# Zone che restano (Serrata): feriscono di nuovo ogni `rearm` tick.
@@ -169,6 +194,14 @@ static func _nearest_enemy(w: World, x: float, y: float) -> Enemy:
 
 
 static func _fire_organ(w: World, o: Dictionary) -> void:
+	if o.has("sown"):
+		Ottonaio.fire(w, o)
+		return
+	if o.has("called"):
+		Trombettiere.fire(w, o)
+		return
+	if Fanfara.call_back(w, o):
+		return
 	var tuned: bool = o.tuned
 	var target: Variant = _nearest_enemy(w, o.x, o.y) if tuned else w.player
 	var aim: float = atan2(target.y - o.y, target.x - o.x) if target != null else -PI / 2
@@ -204,7 +237,7 @@ static func organ_enemy_damage(w: World, base: float) -> float:
 ## Carica della canna nel battito prima della salva (0..1, per il telegrafo).
 static func organ_warn(w: World, o: Dictionary) -> float:
 	var left: int = o.nextFire - w.tick
-	var win: int = ORGAN.warnBeats * T.beat_ticks
+	var win: int = o.get("win", ORGAN.warnBeats * T.beat_ticks)
 	return 1.0 - float(left) / win if left > 0 and left <= win else 0.0
 
 
@@ -218,6 +251,8 @@ static func update_organs(w: World) -> void:
 			w.emit({"type": "tune", "x": o.x, "y": o.y})
 		if w.tick >= o.nextFire:
 			_fire_organ(w, o)
+			if o.has("sown") or o.has("called"):
+				continue  # Il suo turno lo decide il canone (Ottonaio) o la nota (Trombettiere).
 			o.nextFire += int(o.every) * T.beat_ticks
 			o.salvo += 1
 			o.tuned = false
@@ -234,6 +269,14 @@ static func prime_chimes(w: World) -> void:
 static func add_toll(w: World, x: float, y: float, damage: float, speed: float = TOLL.speed, friendly := false) -> void:
 	w.tolls.append({"x": x, "y": y, "r": 6.0, "max": TOLL.max, "speed": speed, "width": TOLL.width, "damage": damage, "hitPlayer": friendly, "hitIds": {}})
 	w.emit({"type": "toll", "x": x, "y": y})
+
+
+## Campanone: il punto sta nell'apertura dell'anello, dove il bronzo è crepato.
+static func in_gap(r: Dictionary, x: float, y: float) -> bool:
+	var gw: float = r.get("gw", 0.0)
+	if gw <= 0:
+		return false
+	return absf(angle_difference(r.gap, atan2(y - r.y, x - r.x))) < gw - 2.0 / maxf(8.0, MathX.hypot(x - r.x, y - r.y))
 
 
 static func toll_damage(w: World) -> float:
@@ -256,10 +299,22 @@ static func update_chimes(w: World) -> void:
 	for r in w.tolls:
 		if r.r >= r.max:
 			continue
-		r.r += r.speed / 60
+		if r.get("wait", 0) > 0:
+			r.wait -= 1
+			if r.wait > 0:
+				continue
+			w.emit({"type": "tollBack" if r.rev else "tollDust", "x": r.x, "y": r.y, "dust": r.dust})
+		if r.get("rev", false):
+			# Il ritorno: dai muri si richiude dove è nato.
+			r.r -= r.speed / 60
+			if r.r <= 6:
+				r.r = r.max
+				continue
+		else:
+			r.r += r.speed / 60
 		var half: float = r.width / 2
 		var dp := MathX.hypot(p.x - r.x, p.y - r.y)
-		if not r.hitPlayer and absf(dp - r.r) < half + SimConst.PLAYER_R:
+		if not r.hitPlayer and absf(dp - r.r) < half + SimConst.PLAYER_R and not in_gap(r, p.x, p.y):
 			var res := Combat.hurt_player(w, r.damage, (p.x - r.x) / _nz(dp), (p.y - r.y) / _nz(dp))
 			if res > 0:
 				r.hitPlayer = true
@@ -297,6 +352,10 @@ static func schedule_pits(w: World, n: int, start: int, every: int) -> void:
 ## Buche: all'apertura chi ci sta sopra viene ferito e sbalzato fuori.
 static func update_pits(w: World) -> void:
 	var p := w.player
+	for i in range(w.pits.size() - 1, -1, -1):
+		if w.pits[i].has("shutsAt") and w.tick >= w.pits[i].shutsAt:
+			w.emit({"type": "pitShut", "x": w.pits[i].x, "y": w.pits[i].y, "r": w.pits[i].r})
+			w.pits.remove_at(i)
 	for pt in w.pits:
 		if w.tick != pt.opensAt:
 			continue

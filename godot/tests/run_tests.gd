@@ -1,7 +1,8 @@
 extends SceneTree
 ## Runner dei test headless. Avvio dalla cartella godot/:
 ##   Godot_v4.6.2-stable_win64_console.exe --headless --path . -s res://tests/run_tests.gd [-- only=<nome>]
-## Esegue ogni metodo `test_*` dei file res://tests/test_*.gd. Codice d'uscita 0 se tutto passa.
+## Esegue ogni metodo `test_*` dei file res://tests/test_*.gd. Codice d'uscita 0 se tutto passa;
+## 1 se un test fallisce, se un file non si carica o non contiene test, o se `only=` non trova niente.
 
 
 ## Conta gli errori di script: in GDScript un errore a runtime interrompe il test senza eccezioni,
@@ -40,10 +41,19 @@ func _run_all() -> void:
 			only = "test_%s.gd" % a.trim_prefix("only=")
 	var passed := 0
 	var failed := 0
+	var found := 0
 	for file in files:
 		if not (file.begins_with("test_") and file.ends_with(".gd")) or file == "test_case.gd" or (only != "" and file != only):
 			continue
-		var script: GDScript = load("res://tests/%s" % file)
+		found += 1
+		var load_errors := errors.count
+		var script := load("res://tests/%s" % file) as GDScript
+		# Un file che non compila (o che usa codice rotto) non ha metodi: senza questo passerebbe con "0 passati".
+		if script == null or not script.can_instantiate() or errors.count > load_errors:
+			failed += 1
+			print("  FAIL  %s :: non si carica (vedi gli errori sopra)" % file)
+			continue
+		var ran := passed + failed
 		for method in script.get_script_method_list():
 			var name: String = method["name"]
 			if not name.begins_with("test_"):
@@ -63,5 +73,11 @@ func _run_all() -> void:
 					print("        - " + f)
 				if tc.failures.size() > 10:
 					print("        … e altri %d" % (tc.failures.size() - 10))
+		if passed + failed == ran:
+			failed += 1
+			print("  FAIL  %s :: nessun test nel file" % file)
+	if found == 0:
+		failed += 1
+		print("  FAIL  nessun file di test trovato%s" % (" per only=%s" % only if only != "" else ""))
 	print("\n%d passati, %d falliti" % [passed, failed])
 	quit(1 if failed > 0 else 0)

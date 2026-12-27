@@ -1,0 +1,31 @@
+{
+  "_doc": "Testi dei passaggi fra i livelli (docs/plan/passaggi.md): solo Godot, non viene da TS. name: il passaggio che porta a quel bioma; line: la riga sotto il titolo nella discesa.",
+  "I18N": {
+    "it": {
+      "passage.movement": "MOVIMENTO {n}",
+      "passage.navata.name": "LA SOGLIA",
+      "passage.navata.line": "Oltre la vetrata, la cattedrale è sommersa.",
+      "passage.canneto.name": "LA CANNA MAESTRA",
+      "passage.canneto.line": "L'acqua cola nell'ottone, e l'ottone risponde.",
+      "passage.biblioteca.name": "LA SCALA DEI LIBRI",
+      "passage.biblioteca.line": "Più scendi, meno parole restano.",
+      "passage.campanile.name": "LA CAMPANA CAPOVOLTA",
+      "passage.campanile.line": "Qui le torri crescono verso il basso.",
+      "passage.silenzio.name": "LA PAUSA",
+      "passage.silenzio.line": "Nessuna eco, da qui in giù."
+    },
+    "en": {
+      "passage.movement": "MOVEMENT {n}",
+      "passage.navata.name": "THE THRESHOLD",
+      "passage.navata.line": "Beyond the window, the cathedral lies drowned.",
+      "passage.canneto.name": "THE GREAT PIPE",
+      "passage.canneto.line": "Water runs into the brass, and the brass answers.",
+      "passage.biblioteca.name": "THE STAIR OF BOOKS",
+      "passage.biblioteca.line": "The deeper you go, the fewer words remain.",
+      "passage.campanile.name": "THE UPTURNED BELL",
+      "passage.campanile.line": "Here the towers grow downward.",
+      "passage.silenzio.name": "THE REST",
+      "passage.silenzio.line": "No echo, from here on down."
+    }
+  }
+}

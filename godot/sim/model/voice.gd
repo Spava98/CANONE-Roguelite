@@ -11,6 +11,8 @@ var dash_hit := {}
 var stolen_by := 0
 ## In una zona di silenzio: si muove ma non agisce.
 var muted := false
+## Il Palinsesto l'ha raschiata: tace fino a questo tick.
+var faded := 0
 
 
 func _init(index: int) -> void:

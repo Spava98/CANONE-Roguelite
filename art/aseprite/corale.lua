@@ -1,6 +1,7 @@
 -- Il Corale Affogato rifatto (docs/plan/boss-redesign.md, sezione 6), generato in Aseprite headless:
---   aseprite-live → run_lua: return dofile("C:/Users/loren/Desktop/RogueLite/art/aseprite/corale.lua")
--- Il libro corale (antifonario) annegato, 64×64 in celle 80×72, stesso stile di organaro.lua e acquasantiera.lua.
+--   aseprite.exe -b --script art/aseprite/corale.lua
+-- Il libro corale (antifonario) annegato, 64×64 in celle 80×72, resa della schermata iniziale (lume_kit.lua)
+-- come organaro.lua e acquasantiera.lua.
 -- Tre forme: 1 aperto sul leggio a pellicano, 2 in volo con le pagine come ali, 3 rilegatura spezzata e pagine in orbita.
 -- Per forma: idle, cast_/act_ per gesto (canta, batte, chiama, amen), spent. Poi trans1, trans2, death.
 -- Esce: art/aseprite/bosses/corale_gd.aseprite, godot/assets/anim/boss2_corale.png + .json,
@@ -10,182 +11,139 @@
 local ROOT = "C:/Users/loren/Desktop/RogueLite/"
 local FW, FH = 80, 72
 local OX, OY = 8, 8
-local OUTLINE = Color { r = 8, g = 10, b = 20, a = 255 }
+local K = dofile(ROOT .. "art/aseprite/lume_kit.lua")
+local F = dofile(ROOT .. "art/aseprite/lume_figures.lua")(K)
+local sin, cos, abs, floor, max, min = math.sin, math.cos, math.abs, math.floor, math.max, math.min
+local hash, curve = K.hash, K.curve
+-- Colore di Aseprite, per gli effetti fatti sull'immagine finita.
+local function hex(s) local c = K.col(s) return Color { r = c[1], g = c[2], b = c[3], a = c[4] } end
+local OUTLINE = hex(K.INK)
 
--- ─── Colori ─────────────────────────────────────────────────────────────
+local RUBRIC, GLOWR = "#d0504a", "#f0926c"
+local INKC, PAGE = "#1a0818", "#fffbe0"
+local WATER, WATER2, FOAM = "#2b7590", "#86cfcf", "#f6fbe6"
+local MARBLE2, VEIN = "#f1e6c0", "#1a0818"   -- per crumble(): pergamena e inchiostro
+local INK = K.INK
 
-local function hex(s)
-  if type(s) ~= "string" then return s end
-  local n = tonumber(s:sub(2, 7), 16)
-  return Color { r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255, a = 255 }
-end
-local function mix(a, b, k)
-  return Color { r = a.red + (b.red - a.red) * k, g = a.green + (b.green - a.green) * k, b = a.blue + (b.blue - a.blue) * k, a = 255 }
-end
-local DEEP, WARM = hex("#1a1030"), hex("#fff4d0")
-local function tone(col, k)
-  local c = hex(col)
-  if k < 0 then return mix(c, DEEP, math.min(0.85, -k * 0.27)) end
-  if k > 0 then return mix(c, WARM, math.min(0.9, k * 0.3)) end
-  return c
-end
-
-local PAGE, LEATHER = "#e8d8b0", "#6a2a22"
-local RUBRIC, GLOWR = "#c8322e", "#ff6a5a"
-local INKC = "#14101c"
-local BRASS = "#a88a4a"
-local WOOD, SKIN, ROBE = "#4a3020", "#a8c8c0", "#2a3448"
-local WATER, WATER2, FOAM = "#3f9fc0", "#6fd0ee", "#dff8ff"
-local MARBLE2, VEIN = "#e8d8b0", "#14101c"   -- per crumble(): pergamena e inchiostro
-local INK = "#080a14"
-
-local function hash(a, b) local h = math.sin(a * 127.1 + b * 311.7) * 43758.5453 return h - math.floor(h) end
-
--- ─── Tela (come organaro.lua) ───────────────────────────────────────────
-
-local function canvas(W, H, ox, oy)
-  W, H, ox, oy = W or FW, H or FH, ox or OX, oy or OY
-  local g = { body = {}, fx = {}, W = W, H = H }
-  local function put(t, x, y, col)
-    x, y = math.floor(x + 0.5) + ox, math.floor(y + 0.5) + oy
-    if x >= 0 and y >= 0 and x < W and y < H then t[y * W + x] = hex(col) end
-  end
-  function g.px(x, y, col) put(g.body, x, y, col) end
-  function g.fxp(x, y, col) put(g.fx, x, y, col) end
-  function g.rect(x, y, w, h, col, fx)
-    for yy = math.floor(y + 0.5), math.floor(y + h + 0.5) - 1 do
-      for xx = math.floor(x + 0.5), math.floor(x + w + 0.5) - 1 do put(fx and g.fx or g.body, xx, yy, col) end
-    end
-  end
-  function g.line(x0, y0, x1, y1, col, wdt, fx)
-    wdt = wdt or 1
-    local n = math.max(math.abs(x1 - x0), math.abs(y1 - y0), 1)
-    for i = 0, n do
-      local x, y = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n
-      g.rect(x - math.floor(wdt / 2), y - math.floor(wdt / 2), wdt, wdt, col, fx)
-    end
-  end
-  function g.sphere(cx, cy, r, col, ry)
-    ry = ry or r
-    for y = -ry, ry do for x = -r, r do
-      local nx, ny = x / (r + 0.5), y / (ry + 0.5)
-      local d = nx * nx + ny * ny
-      if d <= 1 then
-        local nz = math.sqrt(1 - d)
-        local l = -0.5 * nx - 0.6 * ny + 0.62 * nz
-        local k = (l > 0.9 and 2) or (l > 0.6 and 1) or (l > 0.22 and 0) or (l > -0.15 and -1) or -2
-        g.px(cx + x, cy + y, tone(col, k))
-      end
-    end end
-  end
-  function g.ellipse(cx, cy, rx, ry, col, fx)
-    for y = -ry, ry do for x = -rx, rx do
-      if (x * x) / (rx * rx + 0.3) + (y * y) / (ry * ry + 0.3) <= 1 then
-        if fx then g.fxp(cx + x, cy + y, col) else g.px(cx + x, cy + y, col) end
-      end
-    end end
-  end
-  function g.image()
-    local img = Image(W, H, ColorMode.RGB)
-    local function solid(x, y)
-      if x < 0 or y < 0 or x >= W or y >= H then return false end
-      return g.body[y * W + x] ~= nil
-    end
-    for y = 0, H - 1 do for x = 0, W - 1 do
-      if solid(x, y) then img:drawPixel(x, y, g.body[y * W + x])
-      elseif solid(x - 1, y) or solid(x + 1, y) or solid(x, y - 1) or solid(x, y + 1) then img:drawPixel(x, y, OUTLINE) end
-    end end
-    for i, c in pairs(g.fx) do img:drawPixel(i % W, i // W, c) end
-    return img
-  end
-  return g
-end
-
--- ─── Parti ──────────────────────────────────────────────────────────────
+local function canvas(W, H, ox, oy) return F.flat(K.canvas(W or FW, H or FH, { ox = ox or OX, oy = oy or OY, amp = 0.62 })) end
 
 local CX = 32
 
 -- Una pagina: trapezio di pergamena tra il dorso (sx) e il bordo (ex), con 4 linee rosse e neumi neri.
 -- lift: quanto il bordo esterno si alza (pagina che si gonfia); top/bot: altezza al dorso.
 local function page(g, sx, ex, top, bot, lift, f, seed, wet)
-  local n = math.abs(ex - sx)
+  local n = abs(ex - sx)
   local dir = ex > sx and 1 or -1
+  g.part()
   for i = 0, n do
-    local u = i / math.max(1, n)
-    local x = sx + dir * i
-    local t0 = top - math.floor(lift * u * u + 0.5) + math.floor(u * 2)
-    local b0 = bot - math.floor(lift * u * u * 0.6 + 0.5)
+    local u = i / max(1, n)
+    local x = floor(sx + dir * i + 0.5)
+    local t0 = floor(top - floor(lift * u * u + 0.5) + floor(u * 2) - 1.6 * sin(u * 3.1) + 0.5)
+    local b0 = floor(bot - floor(lift * u * u * 0.6 + 0.5) - 1.6 * sin(u * 3.1) + 0.5)
+    local h = b0 - t0
     for y = t0, b0 do
-      local col = (u > 0.9 and tone(PAGE, -1)) or ((i < 2) and tone(PAGE, -2)) or PAGE
-      if wet and ((x * 3 + y * 5 + seed) % 17 == 0) then col = tone(PAGE, -1) end
-      g.px(x, y, col)
+      local j = y - t0
+      -- La carta si gonfia: chiara al centro, in ombra al dorso; il taglio è dorato.
+      local v = 0.62 + 0.26 * sin(u * 3.1) - (i < 3 and (3 - i) * 0.14 or 0) + (dir < 0 and 0.06 or -0.06)
+      local r2 = K.IVORY
+      if u > 0.95 or j >= h - 1 then r2, v = K.GOLD, 0.5 + ((x + y) % 2) * 0.16 end
+      if wet and hash(floor(x / 3), floor(y / 3), seed) > 0.8 then v = v - 0.2 end
+      g.set(x, y, r2, v)
     end
-    -- Quattro linee rosse del rigo, neumi neri sopra.
-    if i > 2 and u < 0.92 then
-      local h = b0 - t0
-      for l = 1, 4 do
-        local ly = t0 + math.floor(h * l / 5.5)
-        g.px(x, ly, RUBRIC)
-      end
-      if (i + seed) % 4 == 1 then
-        local l = 1 + math.floor(hash(i, seed) * 4)
-        local ny = t0 + math.floor(h * l / 5.5) - 1
-        g.rect(x, ny, 2, 2, INKC)
+    -- Quattro linee rosse del rigo, neumi quadrati, il testo sotto.
+    if i > 3 and u < 0.88 and h > 9 then
+      for l = 1, 4 do g.px(x, t0 + floor(h * l / 6.2), l % 2 == 1 and "#d0504a" or "#e07a68") end
+      if h > 14 and i % 5 ~= 0 then g.px(x, b0 - 3, "#84706c") end
+      if (i + seed) % 4 == 1 and not (dir < 0 and u > 0.6) then
+        local l = 1 + floor(hash(i, seed) * 4)
+        local ny = t0 + floor(h * l / 6.2) - 1
+        g.px(x, ny, INKC) g.px(x + 1, ny, INKC) g.px(x, ny + 1, INKC) g.px(x + 1, ny + 1, INKC) if i % 3 == 0 then g.px(x + 1, ny + 2, INKC) g.px(x + 1, ny + 3, INKC) end
       end
     end
   end
 end
 
--- Il libro aperto: copertina di cuoio, due pagine, dorso al centro. open: 0..1 (0 = mezzo chiuso), flap: pagine come ali.
+-- Capolettera miniato: una «O» d'oro e lapislazzuli che è l'occhio del libro. look: 0 chiuso, 1 socchiuso, 2 aperto.
+local function initial(g, x, y, look)
+  g.plate(x - 3, y - 3, 8, 8, K.NAVY, 0.5, function(_, _, a, b)
+    if a == 0 or b == 0 or a == 7 or b == 7 then return K.GOLD, 0.2 end
+    if (a + b) % 5 == 0 then return K.WINE, 0.1 end
+  end)
+  for _, d in ipairs { { 0, -2 }, { 1, -2 }, { -1, -1 }, { 2, -1 }, { -2, 0 }, { 3, 0 }, { -2, 1 }, { 3, 1 }, { -1, 2 }, { 2, 2 }, { 0, 3 }, { 1, 3 } } do g.px(x + d[1], y + d[2], d[2] < 1 and "#ffe9a0" or "#dba441") end
+  for a = 0, 1 do for b = -1, 2 do g.px(x + a, y + b, INKC) end end
+  if look == 0 then g.line(x - 1, y + 1, x + 2, y + 1, "#7a5228")
+  else for b = 0, 1 do g.px(x - 1, y + b, INKC) g.px(x + 2, y + b, INKC) g.px(x, y + b, look == 2 and "#ffdcae" or "#a02c3c") g.px(x + 1, y + b, look == 2 and "#f0926c" or "#6c1a34") end end
+  if look == 2 then g.haze(x + 1, y + 1, 8, 8, "#d0504a50", 0.7) g.fxp(x, y, "#fffbe0") end
+end
+
+-- Il libro aperto: copertina di cuoio con cantonali e borchie, due pagine, dorso al centro. open: 0..1, fan: pagine sollevate.
 local function book(g, cx, cy, form, f, opt)
   opt = opt or {}
   local open = opt.open or 1
   local lift = opt.lift or 0
-  local w = math.floor(14 + 12 * open)
+  local w = floor(14 + 12 * open)
   local wet = form >= 2
-  -- Copertina.
   for side = -1, 1, 2 do
-    g.line(cx, cy + 12, cx + side * (w + 2), cy + 10 - math.floor(lift * 0.4), LEATHER, 3)
-    g.line(cx + side * (w + 2), cy + 10 - math.floor(lift * 0.4), cx + side * (w + 2), cy - 8 - lift, LEATHER, 2)
+    local x1 = cx + side * (w + 3)
+    g.poly({ { cx, cy - 7 }, { x1, cy - 9 - lift }, { x1, cy + 13 - floor(lift * 0.6) }, { cx, cy + 14 } }, K.WINE, function(x, y) return 0.4 - side * 0.06 + (hash(x, y) - 0.5) * 0.08 end)
+    for _, c in ipairs { { x1 - side * 1.5, cy - 7 - lift }, { x1 - side * 1.5, cy + 11 - floor(lift * 0.6) } } do g.ball { cx = c[1], cy = c[2], rx = 2.6, ry = 2.4, ramp = K.GOLD, k = 0.08 } g.px(c[1] - 0.5, c[2] - 0.5, "#a02c3c") end
   end
-  -- Pagine.
+  -- Tre fogli sotto, per lo spessore.
+  for k = 3, 1, -1 do for side = -1, 1, 2 do page(g, cx + side, cx + side * (w + 0.5 - k * 0.4), cy - 8 + k * 0.4, cy + 10 + k * 0.8, lift, f, 20 + k, false) end end
   page(g, cx - 1, cx - w, cy - 8, cy + 10, lift, f, 3, wet)
   page(g, cx + 1, cx + w, cy - 8, cy + 10, lift, f, 7, wet)
-  -- Pagine in più che si sollevano (cantare): ventaglio dal dorso.
-  for k = 1, (opt.fan or 0) do
+  local look = opt.look or 1
+  if open > 0.7 then initial(g, cx - w + 6, cy - 4 - floor(lift * 0.55), look) end
+  -- Pagine che si sollevano: ventaglio dal dorso.
+  for k = (opt.fan or 0), 1, -1 do
     local side = (k % 2 == 0) and 1 or -1
     local ang = 1.2 + k * 0.25
     local len = w - 4
-    for s = 0, len do
-      local x = cx + side * math.cos(ang) * s
-      local y = cy + 4 - math.sin(ang) * s
-      g.rect(x, y - 3, 1, 6, tone(PAGE, (s % 5 == 0) and -1 or 0))
-    end
+    local dx, dy = side * cos(ang), -sin(ang)
+    g.poly({ { cx + dy * 3, cy + 4 }, { cx + dx * len - 3, cy + 4 + dy * len }, { cx + dx * len + 4, cy + 3 + dy * len + side }, { cx - dy * 3, cy + 5 } }, K.IVORY, function(x, y)
+      local q = floor(((x - cx) * dx + (y - cy - 4) * dy))
+      return 0.78 - k * 0.04 - ((q % 4 == 0 and q > 4) and 0.3 or 0)
+    end)
   end
-  -- Dorso e segnalibri rossi.
-  g.rect(cx - 1, cy - 9, 2, 22, tone(LEATHER, 1))
-  g.line(cx + 2, cy + 10, cx + 4, cy + 18, RUBRIC); g.line(cx - 3, cy + 10, cx - 4, cy + 16, "#d8b450")
+  -- Dorso con le nervature e i segnalibri.
+  g.limb { x0 = cx, y0 = cy - 9, x1 = cx, y1 = cy + 14, r = 1.7, mat = function(s2) return (floor(s2 * 12) % 4 == 0) and K.GOLD or K.WINE, 0.08 end }
+  for j = 0, 9 do g.px(cx + 3 + floor(sin(j * 0.6 + f * 0.7) + 0.5), cy + 13 + j, j == 9 and "#f0926c" or "#a02c3c") g.px(cx + 4 + floor(sin(j * 0.6 + f * 0.7) + 0.5), cy + 13 + j, "#d0504a")
+    if j < 7 then g.px(cx - 4 + floor(sin(j * 0.6 + f * 0.7 + 1) + 0.5), cy + 13 + j, "#dba441") end end
   if form >= 2 then
-    for s = 0, 2 do g.fxp(cx - 8 + s * 8, cy + 14 + (f + s * 3) % 7, INKC) end
+    for s2 = 0, 4 do local y = cy + 14 + (f * 2 + s2 * 3) % 9 g.fxp(cx - 14 + s2 * 7, y, "#6c1a34") g.fxp(cx - 14 + s2 * 7, y + 1, INKC) end
+    F.weed(g, cx - w, cy + 10, 8, f * 0.7) F.weed(g, cx + w - 2, cy + 10, 11, f * 0.7 + 2)
   end
 end
 
--- Leggio d'ottone a pellicano: colonna, base, e il pellicano con le ali aperte che regge il libro.
+-- Leggio d'ottone a pellicano: colonna tornita, base, e il pellicano con le ali aperte che regge il libro.
 local function lectern(g, cx, f, tilt)
   tilt = tilt or 0
-  g.rect(cx - 2 + tilt, 40, 5, 20, BRASS); g.rect(cx - 2 + tilt, 40, 1, 20, tone(BRASS, 2)); g.rect(cx + 2 + tilt, 40, 1, 20, tone(BRASS, -2))
-  g.rect(cx - 9, 59, 19, 3, tone(BRASS, -1)); g.rect(cx - 7, 58, 15, 1, tone(BRASS, 1))
-  for side = -1, 1, 2 do
-    for i = 0, 15 do
-      local x = cx + tilt + side * (3 + i)
-      local y = 40 - math.floor(i * 0.5) + math.floor(tilt * side * i / 12)
-      g.rect(x, y, 1, 3 + (i % 3 == 0 and 1 or 0), tone(BRASS, (i % 3 == 0) and -1 or 0))
-    end
-  end
-  -- Testa del pellicano col becco piegato sul petto.
-  g.sphere(cx + tilt, 42, 3, BRASS)
-  g.line(cx + tilt, 44, cx + tilt + 1, 50, tone(BRASS, 1), 2)
-  g.px(cx + tilt + 1, 51, RUBRIC)
+  for s = -1, 1, 2 do g.ball { cx = cx + 0.5 + s * 10, cy = 60.6, rx = 3, ry = 2.2, ramp = K.GOLD, k = s < 0 and 0 or -0.08 } end
+  g.lathe { cx = function(t) return cx + 0.5 + tilt * (1 - t) end, y0 = 42, y1 = 61, w = curve { { 0, 2.4 }, { 0.2, 2 }, { 0.3, 4 }, { 0.4, 2 }, { 0.62, 2.6 }, { 0.7, 5 }, { 0.8, 4 }, { 0.9, 9 }, { 1, 11 } }, mat = function(u, t) return K.GOLD, -0.06 + ((t < 0.62) and 0.14 * cos(u * 6 + t * 20) or 0) end }
+  -- Ali: penne d'ottone a ventaglio.
+  for s = -1, 1, 2 do for k = 6, 0, -1 do
+    local x = cx + 0.5 + tilt + s * (3 + k * 2.7)
+    local y = 41 - k * 1.1 + tilt * s * k / 6
+    g.limb { x0 = x, y0 = y, x1 = x + s * 2.4, y1 = y + 6 - k * 0.3, r0 = 2, r1 = 1.1, k = s < 0 and 0.02 or -0.08, mat = function(_, q) return K.GOLD, abs(q) < 0.25 and 0.12 or -0.04 end }
+  end end
+  -- Il pellicano piega il becco sul petto e lo ferisce.
+  local x = cx + 0.5 + tilt
+  g.ball { cx = x, cy = 47, rx = 4, ry = 5, k = -0.02, mat = function(u, v) return K.GOLD, (floor(v * 5 + 9) + floor((u + 4) * 3)) % 2 == 0 and 0.06 or -0.12 end }
+  g.ball { cx = x - 0.4, cy = 41.6, rx = 3, ramp = K.GOLD, k = 0.12 }
+  g.limb { x0 = x + 1, y0 = 42.6, x1 = x + 1.4, y1 = 48, r0 = 1.5, r1 = 0.8, ramp = K.BRASS, k = 0.26 }
+  g.px(x - 1.5, 41, "#24161e") g.px(x + 1, 49, "#d0504a") g.px(x + 1, 50, "#a02c3c") g.fxp(x + 1, 51 + f % 4, "#d0504a")
+end
+
+-- Pagina sciolta che gira: di faccia o di taglio secondo l'angolo.
+local function leaf(g, x, y, a, back)
+  local w = 2 + 3 * abs(cos(a * 0.5 + 0.6))
+  local sk = sin(a) * 1.6
+  g.poly({ { x - w, y - 5 + sk }, { x + w, y - 5 - sk }, { x + w, y + 5 - sk }, { x - w, y + 5 + sk } }, K.IVORY, function(px, py)
+    local j = floor(py - y + 5)
+    if j == 3 or j == 5 or j == 7 then return K.WINE, back and 0.44 or 0.64 end
+    return K.IVORY, (back and 0.42 or 0.8) - (px - x) * 0.02
+  end)
+  if w > 3 then g.px(x - 1, y - 1, INKC) g.px(x, y - 1, INKC) g.px(x + 1, y + 1, INKC) end
 end
 
 -- ─── Pose ───────────────────────────────────────────────────────────────
@@ -196,7 +154,7 @@ local function corale(g, form, pose, gesture, f, k, opt)
   local dy = opt.dy or 0
   local cy = 28
   if form >= 2 then dy = dy + math.floor(math.sin(f * 0.9) * 2 + 0.5) - 6 end
-  local o = { open = 1, lift = (pose == "idle") and ((f % 4 < 2) and 2 or 0) or 0, fan = 0 }
+  local o = { look = pose == "spent" and 0 or ((pose == "act" or (pose == "cast" and k > 0.4)) and 2 or 1), open = 1, lift = (pose == "idle") and ((f % 4 < 2) and 2 or 0) or 0, fan = 0 }
   if form == 2 then o.lift = o.lift + ((f % 2 == 0) and 10 or 1) end      -- le pagine battono come ali
   if pose == "spent" then o.open = 0.4; o.lift = -4; dy = dy + 3
   elseif gesture == "canta" then
@@ -213,30 +171,29 @@ local function corale(g, form, pose, gesture, f, k, opt)
     lectern(g, CX, f, opt.tilt or 0)
   else
     -- Ombra sul pavimento sotto il libro in volo.
-    g.ellipse(CX, 61, 12, 2, "#0b1420", true)
+    g.haze(CX, 61, 16, 3, "#05060ec0", 1.6)
   end
   if form == 3 then
     -- Rilegatura spezzata: il dorso e le pagine sciolte che girano attorno.
-    local n = 8
+    local n = 9
     local rad = opt.ring or 22
-    for i = 0, n - 1 do
+    local function orbit(front) for i = 0, n - 1 do
       local a = f * 0.35 + i / n * math.pi * 2
-      local px, py = CX + math.cos(a) * rad, cy + dy + math.sin(a) * rad * 0.45
-      if math.sin(a) < 0 then
-        g.rect(px - 3, py - 4, 7, 8, tone(PAGE, -1)); g.rect(px - 2, py - 2, 5, 1, RUBRIC); g.rect(px - 1, py + 1, 2, 2, INKC)
-      end
-    end
-    g.rect(CX - 3, cy + dy - 12, 6, 26, LEATHER); g.rect(CX - 3, cy + dy - 12, 1, 26, tone(LEATHER, 1))
-    for s = 0, 4 do g.px(CX - 3 + s % 2 * 6, cy + dy - 10 + s * 5, PAGE) end
-    page(g, CX + 3, CX + 14, cy + dy - 9, cy + dy + 8, (f % 2) * 3, f, 5, true)
-    for i = 0, n - 1 do
-      local a = f * 0.35 + i / n * math.pi * 2
-      local px, py = CX + math.cos(a) * rad, cy + dy + math.sin(a) * rad * 0.45
-      if math.sin(a) >= 0 then
-        g.rect(px - 3, py - 4, 7, 8, PAGE); g.rect(px - 2, py - 2, 5, 1, RUBRIC); g.rect(px - 1, py + 1, 2, 2, INKC)
-      end
-    end
-    for s = 0, 5 do g.fxp(CX - 18 + s * 7, cy + dy - 18 - (f * 2 + s * 3) % 6, RUBRIC) end
+      if (sin(a) >= 0) == front then leaf(g, CX + cos(a) * rad, cy + dy + sin(a) * rad * 0.45, a, not front) end
+    end end
+    orbit(false)
+    local y = cy + dy
+    g.haze(CX, y, 18, 16, "#a02c3c50", 0.8)
+    -- Mezza copertina e il dorso strappato, coi fili della cucitura.
+    g.poly({ { CX - 2, y - 13 }, { CX - 15, y - 10 }, { CX - 13, y - 3 }, { CX - 16, y + 3 }, { CX - 12, y + 12 }, { CX - 2, y + 14 } }, K.WINE, function(px, py) return 0.42 + (hash(px, py) - 0.5) * 0.12 end)
+    g.ball { cx = CX - 12, cy = y - 8, rx = 2.4, ramp = K.GOLD, k = 0.06 }
+    page(g, CX + 3, CX + 17, y - 10, y + 9, 2 + (f % 2) * 3, f, 5, true)
+    page(g, CX + 2, CX + 13, y - 9, y + 10, (f % 2) * 3, f, 9, true)
+    g.limb { x0 = CX, y0 = y - 14, x1 = CX, y1 = y + 14, r = 3, mat = function(q) return (floor(q * 16) % 4 == 0) and K.GOLD or K.WINE, 0.04 end }
+    for q = 0, 5 do g.fxline(CX + 2, y - 11 + q * 4, CX + 5 + (q + f) % 3, y - 10 + q * 4 + (q % 2) * 2, "#f1e6c0c0") end
+    initial(g, CX - 7, y, o.look)
+    orbit(true)
+    for s = 0, 5 do F.note(g, CX - 20 + s * 7, cy + dy - 16 - (f * 2 + s * 3) % 7, "#d0504a", "#6c1a34") end
   else
     book(g, CX, cy + dy, form, f, o)
   end
@@ -247,7 +204,7 @@ local function corale(g, form, pose, gesture, f, k, opt)
     for s = 0, nn - 1 do
       local x = CX - 14 + s * 4
       local y = cy + dy - 12 - ((f * 3 + s * 5) % (pose == "act" and 18 or 8))
-      g.rect(x, y, 2, 2, INKC); g.fxp(x, y - 1, tone(PAGE, 1))
+      F.note(g, x, y, s % 2 == 0 and "#fffbe0" or "#f0926c", s % 2 == 0 and "#dba441" or "#a02c3c")
     end
   elseif gesture == "batte" and pose == "act" then
     local r = 10 + f * 6
@@ -381,8 +338,8 @@ do
       corale(g, 2, "spent", nil, i, 1, { dy = (i - 5) * 2 })
       local img = cut(g.image(), FH - 4 - (i - 5) * 5, false, i)
       local w = canvas()
-      w.ellipse(CX, 61, 14 + (i - 5), 3, INKC, true)
-      w.ellipse(CX, 61, 9, 1, "#2a1830", true)
+      w.fxdisc(CX, 61, 14 + (i - 5), 3, INKC)
+      w.fxdisc(CX, 61, 9, 1, "#2a1830")
       list[#list + 1] = over(img, w.image())
     end
   end
@@ -394,27 +351,39 @@ local SW, SH = 32, 96
 local function stallImage(side, on)
   local g = canvas(SW, SH, 0, 0)
   local x0 = side == 0 and 2 or 6
+  local cx = x0 + 12
   for seat = 0, 2 do
-    local y = 6 + seat * 30
-    -- Schienale intagliato con la cuspide, i braccioli, il sedile.
-    g.rect(x0, y, 24, 26, WOOD)
-    g.rect(x0, y, 24, 1, tone(WOOD, 1)); g.rect(x0, y + 25, 24, 1, tone(WOOD, -2))
-    for t = 0, 3 do g.px(x0 + 10 + t, y - 1 - t, tone(WOOD, 1)); g.px(x0 + 13 - t, y - 1 - t, tone(WOOD, 1)) end
-    g.rect(x0 + 3, y + 4, 18, 12, tone(WOOD, -2))
-    -- Il corista annegato: testa pallida, bocca che canta, mani giunte.
-    local hx, hy = x0 + 12, y + 10
-    g.sphere(hx, hy, 4, SKIN)
-    g.rect(hx - 4, hy - 4, 9, 2, "#1a2430")
-    if on then
-      g.rect(hx - 1, hy + 1, 3, 3, "#0b0a10"); g.px(hx - 2, hy - 1, GLOWR); g.px(hx + 2, hy - 1, GLOWR)
-    else
-      g.rect(hx - 1, hy + 2, 3, 1, tone(SKIN, -2)); g.px(hx - 2, hy - 1, "#1a2430"); g.px(hx + 2, hy - 1, "#1a2430")
-    end
-    g.rect(hx - 3, hy + 6, 7, 4, ROBE); g.px(hx, hy + 7, SKIN)
-    if on then for s = 0, 2 do g.fxp(hx - 6 + s * 6, hy - 7 - s % 2, GLOWR) end end
-    g.rect(x0 - 1, y + 18, 26, 3, tone(WOOD, 1))
+    local y = 8 + seat * 30
+    -- Dossale con baldacchino a ogiva traforata, pinnacoli e fondo scuro.
+    g.part()
+    for j = -7, 21 do for i = 0, 24 do
+      local c = i - 12
+      local o = j + 7 - 9 * (abs(c) / 12) ^ 1.3
+      if o >= 0 then
+        local inner = j - (1 + c * c * 0.05)
+        local r2, v = K.WOOD, 0.46 - c * 0.006 + (hash(i, floor(j / 4)) - 0.5) * 0.12
+        if o < 1.4 then r2, v = K.GOLD, 0.56
+        elseif abs(c) < 10 and inner > 0 and j < 19 then r2, v = K.WOOD, 0.1 if inner < 1.6 then r2, v = K.GOLD, 0.4 end
+        elseif abs(c) > 10 then v = v + (j % 5 == 0 and 0.24 or 0.04) end
+        g.set(x0 + i, y + j, r2, v)
+      end
+    end end
+    for s = -1, 1, 2 do g.limb { x0 = cx + 0.5 + s * 11.6, y0 = y - 5, x1 = cx + 0.5 + s * 11.6, y1 = y + 4, r0 = 0.9, r1 = 1.7, ramp = K.WOOD, k = 0.12 } g.px(cx + s * 11.6, y - 6, "#ffcf5c") end
+    -- Il corista annegato: cotta, mani giunte, bocca che canta.
+    g.lathe { cx = cx + 0.5, y0 = y + 13, y1 = y + 21, w = curve { { 0, 3.6 }, { 0.4, 7 }, { 1, 8 } }, mat = function(u, t) if t < 0.3 then return K.IVORY, -0.1 end return K.NAVY, F.folds(u, t + 0.4, 6) end }
+    local hx, hy = cx + 0.5, y + 9
+    F.head(g, { x = hx, y = hy, r = 4.6, ry = 5.2, yaw = side == 0 and 0.3 or -0.3, ramp = K.PALE, k = on and 0.2 or 0.02, eyes = "none", sunk = 0.24 })
+    local fx = cx + (side == 0 and 1 or -1)
+    for _, e in ipairs { -2, 2 } do g.px(fx + e, hy - 1, on and "#f0926c" or "#14203a") if on then g.px(fx + e, hy, "#a02c3c") g.fxp(fx + e, hy - 1, "#ffdcae") end end
+    if on then g.ball { cx = fx + 0.5, cy = hy + 3, rx = 1.8, ry = 2, ramp = K.WINE, k = -0.4 } else g.line(fx - 1, hy + 3, fx + 1, hy + 3, "#2c4660") end
+    g.lathe { cx = hx, y0 = hy - 5, y1 = hy + 4, w = curve { { 0, 2.6 }, { 0.3, 4.8 }, { 1, 5 } }, yaw = side == 0 and 0.3 or -0.3, mat = function(u, t) if t > 0.26 and abs(u) < 1.1 then return nil end return K.BLACK, 0.02 end }
+    g.ball { cx = cx + 0.5, cy = y + 17, rx = 1.6, ry = 2.2, ramp = K.PALE, k = 0.14 }
+    -- Leggio del sedile con la formella.
+    g.plate(x0 - 1, y + 19, 27, 3, K.WOOD, 0.66) g.plate(x0, y + 22, 25, 5, K.WOOD, 0.4, function(_, _, a, b2) if b2 == 2 and a % 4 == 0 then return K.GOLD, 0.1 end if b2 > 0 and b2 < 4 and a % 8 > 1 then return -0.14 end end)
+    if on then for s = 0, 1 do F.note(g, cx - 8 + s * 13, y - 2 - s * 3, "#f0926c", "#a02c3c") end end
+    if hash(seat, side) > 0.3 then F.weed(g, x0 + 21, y + 21, 6, seat) end
   end
-  for x = 0, SW - 1 do if x % 3 ~= 0 then g.fxp(x, SH - 2, WATER) end end
+  for x = 0, SW - 1 do local v = (x * 3) % 11 g.fxp(x, SH - 2, v < 3 and "#c9f0dc" or "#4aa3b4") if v > 2 then g.fxp(x, SH - 1, "#1c4f6c") end end
   return g.image()
 end
 local stalls = Image(SW * 2, SH * 2, ColorMode.RGB)
@@ -439,10 +408,11 @@ shape(8, 0, { ".....#r.", ".....#r.", "######r.", "#Wppp#r.", "#pppd#..", "#pppd
 shape(16, 0, { "######..", "#Wpppp#.", "#rrrrr#.", "#p##pp#.", "#pppp##.", "#rrrrr#.", "#pp##p#.", "#######." }, pal)
 shape(24, 0, { "##..##..", "#r##r#..", "#r..r#..", "#rr#r#..", "#r..r#..", "#r##r#..", "##..##..", "........" }, pal)
 do
-  local g = canvas(48, 20, 0, 8)
-  for i = 0, 30 do g.rect(6 + i, 10 + math.floor(i * 0.1), 1, 4, tone(BRASS, (i % 4 == 0) and -1 or 0)) end
-  g.rect(36, 6, 9, 10, tone(BRASS, -1)); g.sphere(4, 11, 3, BRASS)
-  for i = 0, 12 do g.rect(14 + i, 6 - math.floor(i * 0.3), 1, 3, tone(BRASS, 1)) end
+  local g = canvas(48, 28, 0, 8)
+  F.rod(g, 10, 14, 38, 15, 2.2, K.GOLD, -0.04)
+  g.lathe { cx = 40, y0 = 5, y1 = 18, w = function(t) return 2.4 + 3 * sin(t * 3.1) end, ramp = K.GOLD, k = -0.06 }
+  for k = 5, 0, -1 do g.limb { x0 = 9 + k * 3, y0 = 12 - k * 0.4, x1 = 13 + k * 3, y1 = 5 + k * 0.6, r0 = 2, r1 = 1, ramp = K.GOLD, k = 0.02 } end
+  g.ball { cx = 6, cy = 14, rx = 3.6, ramp = K.GOLD, k = 0.06 } g.limb { x0 = 4, y0 = 15, x1 = 1.6, y1 = 18, r0 = 1.4, r1 = 0.8, ramp = K.BRASS, k = 0.2 } g.px(5, 13, "#24161e")
   fxImg:drawImage(g.image(), Point(0, 0))
 end
 fxImg:saveAs(ROOT .. "godot/assets/anim/corale_fx.png")
@@ -475,4 +445,4 @@ sheet:saveAs(ROOT .. "godot/assets/anim/boss2_corale.png")
 local out = io.open(ROOT .. "godot/assets/anim/boss2_corale.json", "w")
 out:write(string.format('{"w":%d,"h":%d,"foot":%d,"stalls":{"w":%d,"h":%d},"anims":{%s}}\n', FW, FH, OY + 63, SW, SH, table.concat(parts, ",")))
 out:close()
-return #ANIMS .. " animazioni del Corale"
+print(#ANIMS .. " animazioni del Corale")

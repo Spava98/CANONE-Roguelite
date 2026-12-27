@@ -2,26 +2,37 @@ class_name MapGen
 ## Mappa esplorabile di un bioma, in stile Isaac (docs/plan/mappa-esplorabile.md, revisione 2: percorso ramificato).
 ## Si parte dalla stanza iniziale nella cella (0,0). Ogni porta inesplorata ha già il suo tipo di stanza (`offer`,
 ## deciso dal seed quando nasce la stanza in cui sta); la stanza dietro nasce quando la attraversi, e le altre porte
-## inesplorate della stanza da cui esci si chiudono per sempre (celle sbarrate in `ghosts`). Negozio, evento, fonte e
-## mini-boss scartati spariscono per il bioma (`banned`). Dopo `n` scelte l'unica porta nuova è l'Anticamera, poi il boss.
+## inesplorate della stanza da cui esci si chiudono per sempre (celle sbarrate in `ghosts`). Le stanze
+## scartate spariscono per il bioma (`UNIQUE`, `banned`), tranne il combattimento normale. Dopo `n` scelte l'unica porta nuova è l'Anticamera, poi il boss.
 ##
 ## La mappa: {seed, biome, key, n, choices, nodes, cells, counts, events, lastKinds, banned, ghosts, miniDone,
 ## restNext, anteId, bossId}. `nodes[id]` è una stanza: le chiavi di sempre {id, layer, kind, reward, timbro,
 ## template, mirror, seed, fountain, cursed, elite, event, secretId, boss} più {cell, size, parts, doors, visited,
 ## state, offgrid}. Una porta: {side ("n"/"e"/"s"/"w"), cell (cella assoluta della stanza su cui si apre), to (id o
 ## -1), dead, closed (chiusa perché scartata), offer (solo se inesplorata: {kind, reward, timbro?, event?, boss?, locked?})}.
+## Due stanze aperte che si toccano sono sempre collegate (`_link_neighbours`), tranne quella del boss.
 ## Tutto è un Dictionary di numeri, stringhe e liste: il checkpoint salva la mappa intera (normalize() dopo il JSON).
 
-## "timbro": una reliquia della famiglia del Timbro della stanza (n.timbro).
-const REWARD_WEIGHTS := [["timbro", 28], ["relic", 28], ["notes", 20], ["heal", 15], ["partitura", 9]]
+## Ricompense dei combattimenti normali: gli oggetti sono rari, li danno le stanze speciali
+## (docs/plan/bilanciamento-stanze.md). "timbro" (una reliquia della famiglia n.timbro) resta solo alla stanza iniziale.
+const REWARD_WEIGHTS := [["notes", 46], ["heal", 21], ["key", 13], ["partitura", 16], ["relic", 4]]
+## Élite e maledette: qui si rischia per un oggetto.
+const RISK_REWARD_WEIGHTS := [["relic", 45], ["notes", 30], ["partitura", 25]]
+## Stanza segreta: al più una per bioma. Tesoro (relic), Note e una chiave (notes), agguato di élite che difende una
+## reliquia (ambush) o un frammento di storia (lore).
+const SECRET_CHANCE := 0.35
+const SECRET_WEIGHTS := [["relic", 40], ["notes", 25], ["ambush", 20], ["lore", 15]]
 ## Opzioni alle porte: [tipo, peso, dalla scelta].
-const OPTION_WEIGHTS := [["combat", 50, 1], ["elite", 10, 3], ["cursed", 6, 2], ["event", 14, 2], ["shop", 8, 3], ["fountain", 8, 3]]
-const LIMITS := {"event": 3, "shop": 1, "fountain": 1}
+const OPTION_WEIGHTS := [["combat", 50, 1], ["elite", 10, 3], ["cursed", 6, 2], ["event", 14, 2], ["shop", 8, 3], ["fountain", 8, 3], ["offering", 20, 3]]
+const LIMITS := {"event": 1, "shop": 1, "fountain": 1, "offering": 1}
 ## Stanze uniche: se una porta le offriva e prendi un'altra porta, spariscono per il bioma.
-const UNIQUE := ["shop", "fountain", "event", "miniboss"]
+## Vale per tutte tranne il combattimento normale, che deve poter sempre riempire le porte.
+const UNIQUE := ["shop", "fountain", "event", "miniboss", "reliquary", "offering", "elite", "cursed"]
+## Il Reliquiario è offerto una volta per bioma, dalla scelta RELIQUARY_FROM + 0…2; dal secondo bioma è chiuso a chiave.
+const RELIQUARY_FROM := 2
 ## Stanze chiuse a chiave (offer.locked): per entrarci la prima volta serve una chiave. Ogni stanza ha sempre almeno
 ## una porta nuova senza serratura, quante che siano le chiavi in tasca (_roll_offers).
-const LOCKED := ["shop", "event"]
+const LOCKED := ["shop"]
 const FIGHTS := ["combat", "elite", "cursed", "start"]
 ## Uscite nuove di una stanza: 1, 2 o 3.
 const EXIT_WEIGHTS := [[1, 35], [2, 45], [3, 20]]
@@ -85,12 +96,15 @@ static func generate(seed_text: String, biome: Dictionary = GameData.BIOMES[0]) 
 	var m := {
 		"seed": seed_text, "biome": biome.id, "key": _key(seed_text, biome), "n": 0, "choices": 0, "nodes": [], "cells": {},
 		"counts": {}, "events": [], "lastKinds": [], "banned": [], "ghosts": {}, "miniDone": false, "restNext": false,
-		"anteId": -1, "bossId": -1,
+		"anteId": -1, "bossId": -1, "relAt": 0, "relDone": false,
 	}
+	m.relAt = RELIQUARY_FROM + _rng(m, "reliquary").int_below(3)
 	var rng := _rng(m, "start")
 	m.n = choices_for(rng, biome)
-	var start := _node(0, 0, "start", "timbro", biome.rooms[0])
-	start.timbro = rng.pick(GameData.TIMBRO_IDS)
+	# Solo la prima stanza della run regala un oggetto; quelle dei biomi dopo lasciano Note.
+	var start := _node(0, 0, "start", "timbro" if biome.index == 0 else "notes", biome.rooms[0])
+	if biome.index == 0:
+		start.timbro = rng.pick(GameData.TIMBRO_IDS)
 	start.mirror = rng.chance(0.5)
 	start.seed = rng.next_u32()
 	m.nodes.append(start)
@@ -208,6 +222,18 @@ static func _room_ahead(m: Dictionary, t: Vector2i, mine: Dictionary, relax: int
 	return seen.size() if seen.size() >= cap else 0
 
 
+## Quante celle occupate (stanze o sbarrate) toccano `t`, senza contare quelle in `mine` (la stanza da cui si parte).
+## Più è basso, più la mappa resta ariosa.
+static func _crowding(m: Dictionary, t: Vector2i, mine: Array[Vector2i]) -> int:
+	var k := 0
+	for s in SIDES:
+		var u: Vector2i = t + DIR[s]
+		if not mine.has(u) and (m.cells.has(_ck(u)) or m.ghosts.has(_ck(u))):
+			k += 1
+	return k
+
+
+## Uscite nuove, a caso ma prima verso le celle più isolate: le stanze non si ammassano.
 static func _roll_exits(m: Dictionary, n: Dictionary, rng: Rng, count: int) -> void:
 	var slots := _slots(m, n)
 	for i in range(slots.size() - 1, 0, -1):
@@ -215,8 +241,24 @@ static func _roll_exits(m: Dictionary, n: Dictionary, rng: Rng, count: int) -> v
 		var tmp = slots[i]
 		slots[i] = slots[j]
 		slots[j] = tmp
+	var mine := cells_of(n)
+	var chosen: Array[Vector2i] = []
 	for k in mini(count, slots.size()):
-		n.doors.append({"side": slots[k][1], "cell": [slots[k][0].x, slots[k][0].y], "to": -1, "dead": false})
+		var best := 0
+		var best_crowd := 99
+		for i in slots.size():
+			var t: Vector2i = slots[i][0] + DIR[slots[i][1]]
+			var crowd := _crowding(m, t, mine)
+			# Anche le uscite della stessa stanza (se è grande) stanno staccate fra loro.
+			for o in chosen:
+				if o == t or absi(o.x - t.x) + absi(o.y - t.y) == 1:
+					crowd += 1
+			if crowd < best_crowd:
+				best = i
+				best_crowd = crowd
+		var slot: Array = slots.pop_at(best)
+		chosen.append(slot[0] + DIR[slot[1]])
+		n.doors.append({"side": slot[1], "cell": [slot[0].x, slot[0].y], "to": -1, "dead": false})
 
 
 ## Mai bloccati: una stanza nuova senza porte da aprire ne riceve una, prima verso una cella sbarrata (che torna
@@ -227,6 +269,10 @@ static func _ensure_exit(m: Dictionary, n: Dictionary, rng: Rng) -> void:
 	for relax in [0, 1, 2, 3]:
 		var s := _slots(m, n, relax)
 		if not s.is_empty():
+			var mine := cells_of(n)
+			var crowds := s.map(func(q): return _crowding(m, q[0] + DIR[q[1]], mine))
+			var least: int = crowds.min()
+			s = range(s.size()).filter(func(i): return crowds[i] == least).map(func(i): return s[i])
 			var pick: Array = s[rng.int_below(s.size())]
 			var t: Vector2i = pick[0] + DIR[pick[1]]
 			m.ghosts.erase(_ck(t))
@@ -253,18 +299,19 @@ static func _make_offer(m: Dictionary, kind: String, rng: Rng, taken: Array) -> 
 	var biome := biome_of(m)
 	var o := {"kind": kind, "reward": "none"}
 	if FIGHTS.has(kind):
-		var rbag := REWARD_WEIGHTS.filter(func(r): return not taken.any(func(p): return p.kind == kind and p.reward == r[0]))
+		var weights: Array = RISK_REWARD_WEIGHTS if kind == "elite" or kind == "cursed" else REWARD_WEIGHTS
+		var rbag := weights.filter(func(r): return not taken.any(func(p): return p.kind == kind and p.reward == r[0]))
 		if rbag.is_empty():
-			rbag = REWARD_WEIGHTS
+			rbag = weights
 		o.reward = rbag[_weighted(rng, rbag)][0]
-		if o.reward == "timbro":
-			o.timbro = rng.pick(GameData.TIMBRO_IDS)
 	elif kind == "event":
 		var avail := GameData.EVENTS.filter(func(ev): return not m.events.has(ev.id))
 		o.event = rng.pick(avail if not avail.is_empty() else GameData.EVENTS).id
 	elif kind == "miniboss":
 		o.reward = "relic"
 		o.boss = rng.pick(biome.minibosses)
+	elif kind == "reliquary" and biome.index > 0:
+		o.locked = true
 	if LOCKED.has(kind):
 		o.locked = true
 	return o
@@ -310,6 +357,19 @@ static func _roll_offers(m: Dictionary, n: Dictionary) -> void:
 			var i: int = free[rng.int_below(free.size())]
 			fixed[i] = _make_offer(m, "miniboss", rng, taken)
 			taken.append(fixed[i])
+	# Il Reliquiario: se la porta chiusa a chiave non lascerebbe uscite libere aspetta la stanza dopo; all'ultima scelta
+	# si apre senza chiave.
+	if not m.get("relDone", true) and c >= int(m.relAt):
+		var free := idx.filter(func(i): return not fixed.has(i))
+		if not free.is_empty():
+			var o := _make_offer(m, "reliquary", rng, taken)
+			var way_out: bool = free.size() > 1 or taken.any(func(p): return not p.get("locked", false))
+			if c == int(m.n) and not way_out:
+				o.erase("locked")
+			if way_out or not o.has("locked"):
+				fixed[free[rng.int_below(free.size())]] = o
+				taken.append(o)
+				m.relDone = true
 	var last: Array = m.lastKinds
 	var need_fight: bool = last.size() >= 2 and not FIGHTS.has(last[-1]) and not FIGHTS.has(last[-2])
 	var todo := idx.size() - fixed.size()
@@ -322,7 +382,7 @@ static func _roll_offers(m: Dictionary, n: Dictionary) -> void:
 		if need_fight and not taken.any(func(p): return FIGHTS.has(p.kind)):
 			bag = bag.filter(func(e): return FIGHTS.has(e[0]))
 		# L'ultima porta da decidere è libera se le altre sono tutte chiuse a chiave.
-		if todo == 0 and taken.all(func(p): return LOCKED.has(p.kind)):
+		if todo == 0 and taken.all(func(p): return p.get("locked", false)):
 			bag = bag.filter(func(e): return not LOCKED.has(e[0]))
 		if bag.is_empty():
 			bag = [OPTION_WEIGHTS[0]]
@@ -385,9 +445,13 @@ static func open_door(m: Dictionary, from_id: int, di: int) -> int:
 			r.template = "bottega"
 		"fountain":
 			r.template = "fonte"
+		"reliquary":
+			r.template = "reliquiario"
+		"offering":
+			r.template = "offertorio"
 		"miniboss":
-			r.template = biome.bossRoom
 			r.boss = o.boss
+			r.template = boss_room(biome, o.boss)
 		"ante":
 			r.kind = "shop"
 			r.fountain = true
@@ -406,7 +470,9 @@ static func open_door(m: Dictionary, from_id: int, di: int) -> int:
 			size = Vector2i(1, 2)
 	var origin := target
 	if size != Vector2i.ONE:
+		# Fra le posizioni possibili, quelle che toccano meno celle occupate.
 		var fits := []
+		var fits_crowd := 99
 		for oy in size.y:
 			for ox in size.x:
 				var org := target - Vector2i(ox, oy)
@@ -415,7 +481,16 @@ static func open_door(m: Dictionary, from_id: int, di: int) -> int:
 					for xx in size.x:
 						if not _free(m, org + Vector2i(xx, yy)):
 							ok = false
-				if ok:
+				if not ok:
+					continue
+				var body := cells_of({"cell": [org.x, org.y], "size": [size.x, size.y]})
+				var crowd := 0
+				for b in body:
+					crowd += _crowding(m, b, body)
+				if crowd < fits_crowd:
+					fits.clear()
+					fits_crowd = crowd
+				if crowd == fits_crowd:
 					fits.append(org)
 		if fits.is_empty():
 			size = Vector2i.ONE
@@ -445,8 +520,8 @@ static func open_door(m: Dictionary, from_id: int, di: int) -> int:
 		_roll_exits(m, r, rng, k)
 		_ensure_exit(m, r, rng)
 		# Stanza segreta: una crepa nel muro di un combattimento.
-		if r.kind == "combat" and c >= 2 and rng.chance(0.35):
-			var sec := _node(m.nodes.size(), layer, "secret", "relic", "segreta")
+		if r.kind == "combat" and c >= 2 and not m.nodes.any(func(q): return q.kind == "secret") and rng.chance(SECRET_CHANCE):
+			var sec := _node(m.nodes.size(), layer, "secret", SECRET_WEIGHTS[_weighted(rng, SECRET_WEIGHTS)][0], "segreta")
 			sec.seed = rng.next_u32()
 			sec.offgrid = true
 			sec.cell = r.cell.duplicate()
@@ -457,45 +532,72 @@ static func open_door(m: Dictionary, from_id: int, di: int) -> int:
 	return r.id
 
 
-## Una porta inesplorata di un'altra stanza che dava su una cella ora occupata diventa un passaggio verso la stanza
-## nuova (come in Isaac, nascono degli anelli). L'Anticamera non ne riceve: lì la porta si chiude.
+## Collega la stanza nuova a tutte le stanze già aperte che le stanno accanto (nascono degli anelli, come in Isaac):
+## una porta per coppia di stanze. Se su quel muro c'era una porta murata si riapre, se no ne nasce una nuova nelle
+## due stanze. Resta fuori solo la stanza del boss: ci si entra dall'Anticamera.
 static func _link_neighbours(m: Dictionary, r: Dictionary) -> void:
-	var mine := {}
+	var linked := {int(r.id): true}
+	for d in r.doors:
+		linked[int(d.to)] = true
 	for c in cells_of(r):
-		mine[_ck(c)] = true
-	for b in m.nodes:
-		if b == r or b.offgrid:
-			continue
-		for d in b.doors:
-			if int(d.to) >= 0 or d.dead:
+		for s in SIDES:
+			var t: Vector2i = c + DIR[s]
+			var id := int(m.cells.get(_ck(t), -1))
+			if id < 0 or linked.has(id) or m.nodes[id].kind == "boss":
 				continue
-			var t: Vector2i = _v(d.cell) + DIR[d.side]
-			if not mine.has(_ck(t)):
-				continue
-			if r.kind == "shop" and r.fountain:
-				d.dead = true
-				continue
-			d.to = r.id
-			r.doors.append({"side": OPPOSITE[d.side], "cell": [t.x, t.y], "to": b.id, "dead": false})
+			# L'Anticamera tiene sempre un muro libero per la porta del boss.
+			if r.kind == "shop" and r.fountain and r.doors.size() >= 3:
+				return
+			linked[id] = true
+			var b: Dictionary = m.nodes[id]
+			var back: Dictionary = {}
+			for d in b.doors:
+				if d.side == OPPOSITE[s] and _v(d.cell) == t:
+					back = d
+			if back.is_empty():
+				back = {"side": OPPOSITE[s], "cell": [t.x, t.y]}
+				b.doors.append(back)
+			back.to = int(r.id)
+			back.dead = false
+			back.erase("closed")
+			back.erase("offer")
+			r.doors.append({"side": s, "cell": [c.x, c.y], "to": id, "dead": false})
+
+
+## La stanza di un boss: la sua (`room` in bosses_gd.json) se è nel suo bioma, se no quella comune del bioma.
+static func boss_room(biome: Dictionary, boss: String) -> String:
+	var def: Dictionary = GameData.BOSSES[boss]
+	return def.get("room", biome.bossRoom) if def.biome == biome.id else biome.bossRoom
+
+
+## Mai verso il basso: si entrerebbe dall'alto, dove sta il boss.
+const BOSS_SIDES := ["n", "e", "w"]
 
 
 ## La stanza del boss accanto all'Anticamera, su una cella libera; se non ce n'è, fuori griglia.
 static func _place_boss(m: Dictionary, ante: Dictionary, rng: Rng, biome: Dictionary) -> void:
 	var bn := _node(m.nodes.size(), int(m.n) + 2, "boss", "none", biome.bossRoom)
 	bn.boss = rng.pick(biome.bosses)
+	bn.template = boss_room(biome, bn.boss)
 	bn.seed = rng.next_u32()
 	var a := _v(ante.cell)
 	var used := {}
 	for d in ante.doors:
 		used[d.side] = true
 	var side := ""
+	var ante_cells := cells_of(ante)
 	for pass_ in 2:
-		for s in ["n", "e", "w", "s"]:
+		if side != "":
+			break
+		var least := 99
+		for s in BOSS_SIDES:
 			var t0: Vector2i = a + DIR[s]
-			if side == "" and not used.has(s) and not m.cells.has(_ck(t0)) and (pass_ == 1 or not m.ghosts.has(_ck(t0))):
+			var crowd := _crowding(m, t0, ante_cells)
+			if crowd < least and not used.has(s) and not m.cells.has(_ck(t0)) and (pass_ == 1 or not m.ghosts.has(_ck(t0))):
 				side = s
+				least = crowd
 	if side == "":
-		for s in ["n", "e", "w", "s"]:
+		for s in BOSS_SIDES:
 			if not used.has(s):
 				side = s
 				break
@@ -517,6 +619,7 @@ static func _place_boss(m: Dictionary, ante: Dictionary, rng: Rng, biome: Dictio
 static func normalize(m: Dictionary) -> Dictionary:
 	for k in ["n", "choices", "anteId", "bossId"]:
 		m[k] = int(m[k])
+	m.relAt = int(m.get("relAt", 0))
 	for k in m.cells:
 		m.cells[k] = int(m.cells[k])
 	for k in m.counts:

@@ -17,9 +17,10 @@ static func _shoot(w: World, x: float, y: float, ang: float, speed: float, damag
 	Combat.add_shot(w, {"x": x, "y": y, "vx": cos(ang) * speed, "vy": sin(ang) * speed, "damage": damage, "life": 420, "look": look, "r": r})
 
 
-static func _ring(w: World, x: float, y: float, n: int, offset: float, speed: float, damage: float, look := "", r := 3.0) -> void:
+static func _ring(w: World, x: float, y: float, n: int, offset: float, speed: float, damage: float, look := "", r := 3.0, from := 0.0) -> void:
 	for i in n:
-		_shoot(w, x, y, offset + (float(i) / n) * TAU, speed, damage, look, r)
+		var a := offset + (float(i) / n) * TAU
+		_shoot(w, x + cos(a) * from, y + sin(a) * from, a, speed, damage, look, r)
 
 
 ## Distanza del punto dal segmento (raggio rotante).
@@ -104,8 +105,49 @@ static func _enter_phase(w: World, e: Enemy, b: BossState, def: Dictionary, idx:
 	b.orbit = []
 	b.trail = []
 	b.keys = []
+	if def.has("sow"):
+		Ottonaio.hush(w, b, b.transition + 60)
+	if def.has("signal"):
+		Trombettiere.fall(w, e, b)
+	if def.has("air"):
+		Ventilabro.fall(w, e, b, def)
+	if def.has("beat"):
+		Timpanista.fall(b)
+	if def.has("march"):
+		Fanfara.fall(w, e, b, def)
+	if def.has("hall"):
+		Bibliotecario.fall(w, e, b, def)
+	if def.has("thread"):
+		Rilegatore.fall(w, b)
+	if def.has("page"):
+		Palinsesto.fall(w, b)
+	if def.has("copyist"):
+		Amanuense.fall(w, b)
+	if def.has("index"):
+		Indice.fall(w, b)
+	if def.has("yoke"):
+		Campanone.fall(w, b)
+	if def.has("balance"):
+		Contrappeso.fall(w, e, b)
+	if def.has("tune"):
+		Carillonista.fall(w, b)
+	if def.has("dial"):
+		Orologio.fall(w, b)
+	if def.has("bells"):
+		Scampanio.fall(w, e, b)
+	if def.has("heldNote"):
+		Silenzio.fall(w, b)
+	if def.has("firstVoice"):
+		PrimaVoce.fall(w, b)
 	for fx in ph.get("enter", []):
 		match fx:
+			"channels":
+				# Ottone fuso: il crogiolo si rovescia e il metallo comincia a correre nei canali.
+				b.channels_t0 = int(ceil(float(w.tick + b.transition) / T.beat_ticks) + def.channels.period - def.channels.warn - def.channels.full) * T.beat_ticks
+			"mould":
+				# Lo stampo: i canali si raffreddano, le canne tornano sei.
+				b.channels_t0 = -1
+				Ottonaio.top_up(w, b, def, 80)
 			"flood":
 				# La navata si allaga: onde periodiche e due correnti che spingono verso il centro.
 				w.wave_every = 330
@@ -153,37 +195,88 @@ static func _enter_phase(w: World, e: Enemy, b: BossState, def: Dictionary, idx:
 	w.emit({"type": "bossPhase", "phase": b.phase, "x": e.x, "y": e.y, "banner": ph.get("bannerKey")})
 
 
-## Movimento tra un attacco e l'altro. Ritorna [vx, vy].
-static func _idle_move(w: World, e: Enemy, def: Dictionary, phase: Dictionary) -> Array:
-	var p := w.player
-	var tx := e.x
-	var ty := e.y
-	var move: String = phase.get("move", def.move)
-	var speed: float = e.def.speed * phase.get("speedMul", 1.0)
-	if move == "console":
-		# Seduto alla consolle: torna al suo posto.
-		tx = def.home[0]
-		ty = def.home[1]
-	elif move == "float":
-		# Galleggia tra il centro alto della stanza e il giocatore.
-		tx = (SimConst.CENTER_X * 2 + p.x) / 3
-		ty = minf(150, (SimConst.CENTER_Y - 40 + p.y * 0.5) / 1.5)
-	elif move == "chase":
-		tx = p.x
-		ty = p.y
-	elif move == "still":
-		# Si sposta solo con gli attacchi (Acquasantiera: da una pozza all'altra).
-		return [0.0, 0.0]
-	else:
-		tx = SimConst.CENTER_X
-		ty = 92
+## Quanto si muove il boss mentre attacca, per verbo (1 = come tra un attacco e l'altro; un attacco lo cambia con
+## `drift`). I verbi che non ci sono lo tengono fermo: colpi a terra attorno a lui, cariche, balzi, raggi.
+const DRIFT := {
+	"pipes": 0.8, "rows": 0.6, "fan": 0.5, "flood": 0.8, "rain": 0.9, "toll": 0.4, "hush": 1.0, "summon": 0.6, "wall": 0.9,
+	"orbit": 0.6, "staff": 0.9, "pages": 0.9, "cross": 1.0, "fugue": 0.4, "keys": 0.9, "held": 0.3, "spiral": 0.35,
+	"sprinkle": 0.5, "glissando": 0.4, "pools": 1.0, "melisma": 0.5, "respond": 0.6, "cadence": 0.9, "boomerang": 0.7,
+	"voice": 0.9, "voices": 0.8, "homing": 0.7, "plant": 0.7,
+}
+## Durante la carica rallenta: la mira e la posa restano leggibili.
+const DRIFT_WINDUP := 0.6
+
+
+## Velocità verso un punto, senza superarlo in un tick.
+static func _toward(e: Enemy, tx: float, ty: float, speed: float) -> Array:
 	var mx := tx - e.x
 	var my := ty - e.y
 	var m := MathX.hypot(mx, my)
-	var stop: float = e.def.radius + SimConst.PLAYER_R + 18 if move == "chase" else 4.0
-	if m > stop:
-		return [(mx / m) * speed, (my / m) * speed]
-	return [0.0, 0.0]
+	if m < 0.05:
+		return [0.0, 0.0]
+	var v := minf(speed, m * 60.0)
+	return [mx / m * v, my / m * v]
+
+
+## Movimento del boss: lo decide ciò che rappresenta. Chi è legato a un oggetto (l'angelo nel fonte, il libro sul leggio,
+## una campana appesa) sta fermo finché non se ne stacca; chi è libero non si ferma mai fuori dagli attacchi che lo
+## inchiodano. `k` rallenta (DRIFT). Ritorna [vx, vy].
+## I percorsi avanzano in pixel (`b.roam`), quindi velocità e forma sono indipendenti.
+##   console: legato al suo posto (def.home). anchor: legato al centro alto della stanza.
+##   still: si sposta solo con gli attacchi (Acquasantiera in fase 2: il Tuffo da una pozza all'altra).
+##   rail: avanti e indietro su una rotaia (def.rail = [x0, x1, y]): l'Organaro sulla panca, da un capo all'altro della tastiera.
+##   parade: la strada della Fanfara (sim/fanfara.gd). aisles: i corridoi del Gran Bibliotecario (sim/bibliotecario.gd).
+##   limp: si trascina verso di te, un passo lungo e uno corto (sim/scampanio.gd).
+##   float: un otto largo per la stanza, spostato verso il giocatore (`roam` = [cx, cy, ax, ay], della fase o del boss).
+##   chase: ti raggiunge e poi ti gira attorno.
+static func _idle_move(w: World, e: Enemy, def: Dictionary, phase: Dictionary, k := 1.0) -> Array:
+	var p := w.player
+	var b: BossState = e.boss
+	var move: String = phase.get("move", def.move)
+	var speed: float = e.def.speed * phase.get("speedMul", 1.0) * k
+	if speed <= 0:
+		return [0.0, 0.0]
+	match move:
+		"still", "parade", "aisles", "choir":
+			return [0.0, 0.0]  # `parade` e `aisles`: li muove il loro modulo, sulla strada e nei corridoi.
+		"limp":
+			return Scampanio.limp(w, e, b, speed)
+		"console":
+			return _toward(e, def.home[0], def.home[1], speed)
+		"bench":
+			# L'Ottonaio al banco: va dove gli serve per il prossimo attacco, incudine o crogiolo.
+			return _toward(e, Ottonaio.bench_x(b, def, phase), def.bench.y, speed)
+		"anchor":
+			return _toward(e, SimConst.CENTER_X, 92.0, speed)
+		"rail":
+			var rail: Array = def.rail
+			var half := maxf(1.0, (rail[1] - rail[0]) / 2.0)
+			b.roam += speed / 60.0
+			return _toward(e, (rail[0] + rail[1]) / 2.0 + half * sin(b.roam / half), rail[2], speed * 1.5)
+		"chase":
+			speed *= 1.3
+			var mx := p.x - e.x
+			var my := p.y - e.y
+			var m := maxf(1.0, MathX.hypot(mx, my))
+			# `orbit`: la distanza a cui gira (il Trombettiere fa la sentinella da lontano).
+			var stop: float = phase.get("orbit", e.def.radius + SimConst.PLAYER_R + 18)
+			if m > stop * 1.7:
+				return [mx / m * speed, my / m * speed]
+			# Vicino: gira attorno, cambiando verso ogni tanto; si stringe o si allarga verso la distanza giusta.
+			b.roam += speed / 60.0
+			var turn := 1.0 if fposmod(b.roam, 240.0) < 120.0 else -1.0
+			var radial := clampf((m - stop) / stop, -1.0, 1.0)
+			var vx := -my / m * turn + mx / m * radial
+			var vy := mx / m * turn + my / m * radial
+			var n := maxf(1.0, MathX.hypot(vx, vy))
+			return [vx / n * speed, vy / n * speed]
+	var path: Array = phase.get("roam", def.get("roam", [SimConst.CENTER_X, 104.0, 120.0, 30.0]))
+	speed *= 1.8
+	b.roam += speed / 60.0
+	var u: float = b.roam / sqrt(path[2] * path[2] + 4.0 * path[3] * path[3])
+	var tx: float = path[0] + path[2] * sin(u) + (p.x - path[0]) * 0.2
+	var ty: float = path[1] + path[3] * sin(2.0 * u) + (p.y - path[1]) * 0.15
+	return _toward(e, tx, ty, speed * 1.4)
 
 
 ## Aggiorna il boss e ritorna il movimento desiderato [vx, vy] in px/s.
@@ -200,6 +293,42 @@ static func update(w: World, e: Enemy) -> Array:
 		_burst_trail(w, b)
 	if not b.keys.is_empty():
 		_launch_keys(w, b)
+	if def.has("sow"):
+		Ottonaio.update(w, b, def)
+	if def.has("signal"):
+		Trombettiere.update(w, e, b)
+	if def.has("air"):
+		Ventilabro.update(w, e, b, def)
+	if def.has("beat"):
+		Timpanista.update(w, e, b, def)
+	if def.has("march"):
+		Fanfara.update(w, e, b, def)
+	if def.has("hall"):
+		Bibliotecario.update(w, e, b, def)
+		if e.dead:
+			return out  # Il libro rotto gli ha tolto l'ultima vita.
+	if def.has("thread"):
+		Rilegatore.update(w, e, b, def)
+	if def.has("page"):
+		Palinsesto.update(w, e, b, def)
+	if def.has("copyist"):
+		Amanuense.update(w, e, b, def)
+	if def.has("index"):
+		Indice.update(w, e, b, def)
+	if def.has("yoke"):
+		Campanone.update(w, e, b, def)
+	if def.has("balance"):
+		Contrappeso.update(w, e, b, def)
+	if def.has("tune"):
+		Carillonista.update(w, e, b, def)
+	if def.has("dial"):
+		Orologio.update(w, e, b, def)
+	if def.has("bells"):
+		Scampanio.update(w, e, b, def)
+	if def.has("heldNote"):
+		Silenzio.update(w, e, b, def)
+	if def.has("firstVoice"):
+		PrimaVoce.update(w, e, b, def)
 	if b.lament_on and b.transition <= 0 and def.has("lament"):
 		# Cantoria, fase 2: la voce caduta canta dall'acqua ogni `every` tick, fuori dal ciclo.
 		var L: Dictionary = def.lament
@@ -216,6 +345,8 @@ static func update(w: World, e: Enemy) -> Array:
 	if b.spent > 0:
 		# Sfinito dopo un attacco pesante: fermo, si colpisce senza rischi.
 		b.spent -= 1
+		if b.spent == 0:
+			b.read = false
 		e.state = "recover"
 		return out
 	var dx := p.x - e.x
@@ -227,9 +358,11 @@ static func update(w: World, e: Enemy) -> Array:
 
 	if b.attack == "":
 		e.state = "idle"
-		out = _idle_move(w, e, def, phase)
+		out = Amanuense.idle(w, e, b, phase) if def.has("copyist") else _idle_move(w, e, def, phase)
+		if (def.has("sow") and phase.get("move", def.move) != "bench") or def.has("signal"):
+			out = Ottonaio.around(w, e, out)
 		b.next -= 1
-		if b.next <= 0:
+		if b.next <= 0 and not (def.has("bench") and Ottonaio.must_walk(e, b, def, phase)):
 			if b.chain != "":
 				b.attack = b.chain
 				b.chain = ""
@@ -237,6 +370,10 @@ static func update(w: World, e: Enemy) -> Array:
 				# Boss rifatti: ciclo della fase; una casella con più attacchi ne sceglie uno (mai lo stesso di prima).
 				var slot = phase.cycle[b.slot % phase.cycle.size()]
 				b.slot += 1
+				if def.has("signal") and slot is String and Trombettiere.full(w, e, def.attacks[slot]):
+					# Reclute al completo: niente Adunata, si parte subito.
+					slot = phase.cycle[b.slot % phase.cycle.size()]
+					b.slot += 1
 				if slot is Array:
 					var opts: Array = slot.filter(func(a): return a != b.last)
 					b.attack = w.rng.combat.pick(opts if not opts.is_empty() else slot)
@@ -245,6 +382,8 @@ static func update(w: World, e: Enemy) -> Array:
 			else:
 				var pool: Array = phase.attacks.filter(func(a): return a != b.last)
 				b.attack = w.rng.combat.pick(pool if not pool.is_empty() else phase.attacks)
+			if b.attack == "strumento":
+				b.attack = PrimaVoce.next_part(w, b)
 			b.last = b.attack
 			b.at = 0
 			b.rep = 0
@@ -269,6 +408,48 @@ static func update(w: World, e: Enemy) -> Array:
 	var t := b.at
 	var done := false
 	match A.verb:
+		"plant", "pour", "quench", "scale":
+			done = Ottonaio.verb(w, e, b, def, A, t)
+		"rally", "breath", "ricochet":
+			var step := Trombettiere.verb(w, e, b, A, t)
+			out = [step[0], step[1]]
+			done = step[2]
+		"inhale", "blow", "gusts", "vortex", "valves", "ances", "apnea":
+			done = Ventilabro.verb(w, e, b, def, A, t)
+		"halves", "double", "roll", "stomp":
+			done = Timpanista.verb(w, e, b, def, A, t)
+		"volley", "countermarch", "dacapo", "crossing", "tread", "muster", "bassdrum", "lastcall":
+			done = Fanfara.verb(w, e, b, def, A, t)
+		"shush", "recall_cards", "drawers", "seize", "patrol", "shout", "outcry":
+			done = Bibliotecario.verb(w, e, b, def, A, t)
+		"sew", "thimble", "stitch", "web":
+			var sewn := Rilegatore.verb(w, e, b, def, A, t)
+			out = [sewn[0], sewn[1]]
+			done = sewn[2]
+		"trace", "copy", "spill", "hum":
+			var pen := Amanuense.verb(w, e, b, def, A, t)
+			out = [pen[0], pen[1]]
+			done = pen[2]
+		"point", "stamp", "refer", "forbid", "enlist", "errata", "seealso":
+			done = Indice.verb(w, e, b, def, A, t)
+		"peal", "clapper", "swoop", "tumble", "sevendays", "unheard", "counterpeal":
+			done = Campanone.verb(w, e, b, def, A, t)
+		"sway", "twins", "plumb", "yank":
+			done = Contrappeso.verb(w, e, b, def, A, t)
+		"tune", "notes", "hops":
+			done = Carillonista.verb(w, e, b, def, A, t)
+		"needles", "rewind", "hand", "dash_hours", "midnight", "thirteen":
+			done = Orologio.verb(w, e, b, def, A, t)
+		"change", "waves", "stagger", "await":
+			done = Scampanio.verb(w, e, b, def, A, t)
+		"drone", "bend", "crown", "fermata", "shade", "memories", "breathe":
+			done = Silenzio.verb(w, e, b, def, A, t)
+		"fork", "harp", "chime", "pulse", "reflect", "offer", "follow", "call", "quartet":
+			var sung := PrimaVoce.verb(w, e, b, def, A, t)
+			out = [sung[0], sung[1]]
+			done = sung[2]
+		"leaf", "line", "blots", "rewrite", "twodrafts", "song":
+			done = Palinsesto.verb(w, e, b, def, A, t)
 		"pipes":
 			var cast: int = Pi.call("cast")
 			var reps := maxi(1, Pi.call("repeats"))
@@ -305,8 +486,11 @@ static func update(w: World, e: Enemy) -> Array:
 					w.emit({"type": "shoot", "x": e.x, "y": e.y})
 				done = k >= volleys * gap + 30
 		"ring":
+			# Con `on` lo schianto è su un oggetto del boss (l'incudine); `from`: da che distanza partono i proiettili.
+			var cx: float = def[A.on][0] if A.has("on") else e.x
+			var cy: float = def[A.on][1] if A.has("on") else e.y
 			if t == 1:
-				EnvSys.add_hazard(w, "slam", e.x, e.y, P.call("radius"), windup, 6, P.call("damage"))
+				EnvSys.add_hazard(w, "slam", cx, cy, P.call("radius"), windup, 6, P.call("damage"))
 			if t < windup:
 				e.state = "windup"
 			else:
@@ -316,9 +500,9 @@ static func update(w: World, e: Enemy) -> Array:
 				var rg: int = Pi.call("ringGap")
 				var k := t - windup
 				if _hits(k, rg, rings):
-					_ring(w, e.x, e.y, n, b.angle + ((k / rg) % 2) * (PI / n), P.call("speed"), P.call("bulletDamage"), A.get("look", ""), A.get("bulletR", 3.0))
+					_ring(w, cx, cy, n, b.angle + ((k / rg) % 2) * (PI / n), P.call("speed"), P.call("bulletDamage"), A.get("look", ""), A.get("bulletR", 3.0), P.call("from"))
 					if k == 0:
-						w.emit({"type": "slam", "x": e.x, "y": e.y, "r": P.call("radius")})
+						w.emit({"type": "slam", "x": cx, "y": cy, "r": P.call("radius")})
 						if P.call("wave") > 0:
 							# Il pedale solleva un'onda che parte dal tuo lato della stanza.
 							EnvSys.spawn_wave(w, 1 if p.x < SimConst.CENTER_X else -1, P.call("bulletDamage"))
@@ -406,7 +590,7 @@ static func update(w: World, e: Enemy) -> Array:
 					e.y = MathX.clampf64(b.ty, SimConst.ARENA_Y0 + e.def.radius, SimConst.ARENA_Y1 - e.def.radius)
 					e.py = e.y
 					if P.call("ring") > 0:
-						_ring(w, e.x, e.y, Pi.call("ring"), b.angle, P.call("speed"), P.call("bulletDamage"))
+						_ring(w, e.x, e.y, Pi.call("ring"), b.angle, P.call("speed"), P.call("bulletDamage"), A.get("look", ""))
 					w.emit({"type": "slam", "x": e.x, "y": e.y, "r": P.call("radius")})
 				done = t >= windup + 34
 		"rain":
@@ -1006,6 +1190,10 @@ static func update(w: World, e: Enemy) -> Array:
 						Combat.add_shot(w, {"x": e.x, "y": e.y, "vx": cos(a) * P.call("speed"), "vy": sin(a) * P.call("speed"), "damage": P.call("damage"), "life": 420, "home": P.call("turn"), "homeT": P.call("homeTicks")})
 					w.emit({"type": "shoot", "x": e.x, "y": e.y})
 				done = k >= Pi.call("volleys") * every + 30
+	# Gli attacchi che non lo inchiodano li fa in movimento (le corse di `charge` e `wake` hanno già il loro).
+	var drift: float = A.get("drift", DRIFT.get(A.verb, 0.0))
+	if drift > 0 and not done:
+		out = _idle_move(w, e, def, phase, drift * (DRIFT_WINDUP if e.state == "windup" else 1.0))
 	if done:
 		b.attack = ""
 		b.next = int(MathX.jround(phase.idle * w.rules.bossIdle))
@@ -1019,6 +1207,8 @@ static func update(w: World, e: Enemy) -> Array:
 			# Combo: l'attacco legato parte subito, senza pausa.
 			b.chain = A.then
 			b.next = 1
+		elif b.chain != "" and def.has("index"):
+			b.next = 12  # Il nome è intero: la Condanna arriva subito.
 	return out
 
 

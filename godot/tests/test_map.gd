@@ -25,7 +25,8 @@ func test_maps_match_gd() -> void:
 	check_eq(got.size(), g.size(), "mappe")
 	for i in mini(got.size(), g.size()):
 		check_eq(got[i].hash, g[i].hash, "mappa %s / %s" % [got[i].seed, got[i].biome])
-		check(String(got[i].hash).contains("|0.start.timbro."), "la prima stanza dà una reliquia di un Timbro")
+		var first: String = "timbro" if got[i].biome == GameData.BIOMES[0].id else "notes"
+		check(String(got[i].hash).contains("|0.start.%s." % first), "oggetto iniziale solo nel primo bioma")
 
 
 ## Esplora a caso (porta dal seed del test) finché c'è il boss, controllando le regole a ogni passo.
@@ -87,7 +88,7 @@ func test_regole_della_mappa() -> void:
 		var counts := {}
 		for n in m.nodes:
 			counts[n.kind] = int(counts.get(n.kind, 0)) + 1
-		check(int(counts.get("event", 0)) <= 3, "al più 3 eventi")
+		check(int(counts.get("event", 0)) <= 1, "al più un incontro «?» per piano")
 		check(int(counts.get("fountain", 0)) <= 1, "al più una fonte")
 		for key in m.ghosts:
 			check(not m.cells.has(key), "una stanza scartata non è sotto una vera")
@@ -144,6 +145,61 @@ func test_mini_boss_stanza_unica() -> void:
 	var kinds2 := f2.map(func(g): return MapGen.door_options(w.map, w.map.nodes[g[0]], g[1])[0].kind)
 	if not (w.map.banned.has("shop") and w.map.banned.has("fountain")):
 		check(kinds2[0] in ["shop", "fountain"], "dopo il mini-boss, Bottega o Fonte: %s" % [kinds2])
+
+
+## Due stanze aperte che si toccano sono sempre collegate, nei due versi e con una porta sola; il boss solo all'Anticamera.
+func test_stanze_vicine_collegate() -> void:
+	var extra := 0
+	for i in 80:
+		var tag := "VICINE%d" % i
+		var m := _explore(tag, GameData.BIOMES[i % 4])
+		for n in m.nodes:
+			if n.offgrid:
+				continue
+			var near := {}
+			for c in MapGen.cells_of(n):
+				for s in MapGen.SIDES:
+					var id := int(m.cells.get(MapGen._ck(c + MapGen.DIR[s]), -1))
+					if id >= 0 and id != int(n.id):
+						near[id] = true
+			var full: bool = n.kind == "shop" and n.fountain and n.doors.size() >= 4
+			for id in near:
+				var o: Dictionary = m.nodes[id]
+				var there: Array = n.doors.filter(func(d): return int(d.to) == id)
+				var back: Array = o.doors.filter(func(d): return int(d.to) == int(n.id))
+				if n.kind == "boss" or o.kind == "boss":
+					check(there.is_empty() or o.id == m.anteId or n.id == m.anteId, "%s: boss solo dall'Anticamera" % tag)
+					continue
+				if full or (o.kind == "shop" and o.fountain and o.doors.size() >= 4):
+					continue
+				check(there.size() == 1 and back.size() == 1, "%s: %d e %d collegate da una porta (%d/%d)" % [tag, n.id, id, there.size(), back.size()])
+				if there.size() == 1 and back.size() == 1:
+					check(not there[0].dead and not back[0].dead, "%s: porta %d-%d aperta" % [tag, n.id, id])
+					check_eq(back[0].side, MapGen.OPPOSITE[there[0].side], "%s: lati opposti" % tag)
+					if absi(int(n.id) - id) > 1:
+						extra += 1
+	check(extra > 40, "collegamenti in più rispetto al percorso: %d" % extra)
+
+
+## Le stanze aperte non si ammassano: oltre al percorso (N−1 contatti fra N stanze) se ne toccano poche. Prima della
+## preferenza per le celle isolate (MapGen._crowding) erano più del doppio.
+func test_mappa_ariosa() -> void:
+	var extra := 0
+	var maps := 120
+	for i in maps:
+		var m := _explore("ARIA%d" % i, GameData.BIOMES[i % 4])
+		var touching := {}
+		var rooms := {}
+		for k in m.cells:
+			var id := int(m.cells[k])
+			rooms[id] = true
+			var p := String(k).split(",")
+			for s in ["e", "s"]:
+				var o := int(m.cells.get(MapGen._ck(Vector2i(int(p[0]), int(p[1])) + MapGen.DIR[s]), -1))
+				if o >= 0 and o != id:
+					touching["%d/%d" % [mini(o, id), maxi(o, id)]] = true
+		extra += touching.size() - (rooms.size() - 1)
+	check(float(extra) / maps < 0.6, "contatti in più per mappa: %.2f" % (float(extra) / maps))
 
 
 func test_stanze_grandi_e_porte_libere() -> void:

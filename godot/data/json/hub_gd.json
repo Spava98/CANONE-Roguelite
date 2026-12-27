@@ -1,0 +1,68 @@
+{
+  "_doc": "Il Sagrato rifatto in Godot (docs/plan/sagrato-art.md): sostituisce posizioni e misure di hub.json, esportato da TS. ROOM: arena x0, y0, x1, y1. COLUMNS: centro e raggio di collisione. POOLS: x0, y0, x1, y1, smusso (come in art/aseprite/sagrato.lua). BELL: perno della campana e x della corda. DIVE: il punto della pozza sotto la vetrata in cui ci si immerge per cominciare la run. DUMMIES: i bersagli di prova, vecchi contrabbassi del Liutaio nella vasca davanti alla bottega (DUMMY: la loro scheda, come in enemies.json).",
+  "HUB_POS": {
+    "maestro": [412, 262], "liutaio": [74, 210], "archivista": [222, 210], "custode": [694, 210], "campanara": [895, 238], "eco": [480, 402]
+  },
+  "HUB_PORTAL": { "x": 480, "y": 246 },
+  "DIVE": [480, 228],
+  "HUB_SPAWN": { "x": 480, "y": 330 },
+  "ROOM": [16, 214, 944, 464],
+  "SPEED": 1.25,
+  "COLUMNS": [[366, 268, 18], [594, 268, 18], [366, 450, 18], [594, 450, 18]],
+  "POOLS": [[60, 300, 414, 440, 22], [546, 300, 900, 440, 22], [424, 214, 536, 238, 10]],
+  "ECO_POOL": [480, 404, 46, 22],
+  "BELL": { "x": 878, "y": 62 },
+  "DUMMIES": [[160, 384], [218, 398], [276, 384]],
+  "DUMMY": {
+    "id": "manichino", "nameKey": "enemy.manichino", "ai": "dummy", "sprite": "manichino", "color": "#d8b070", "hp": 100000, "radius": 7, "speed": 0, "damage": 0,
+    "poise": true, "knockResist": 1, "cost": 0, "minDepth": 0, "notes": 0, "windup": 1, "act": 1, "recover": 1, "cooldown": 0, "range": 0
+  },
+  "I18N": {
+    "it": {
+      "enemy.manichino": "Contrabbasso rotto",
+      "dlg.liutaio_intro.1": "Da me scegli chi scende e con cosa suona. Ogni Strumento chiede una mano diversa.",
+      "dlg.liutaio_intro.2": "Provalo sui miei vecchi contrabbassi, nella vasca qui davanti. Colpisci pure: rotti lo sono già.",
+      "dlg.liutaio_balestra.2": "La trovi qui da me, sotto Arrangiamento. Provala, poi dimmi.",
+      "dlg.liutaio_solista.2": "Se vuoi, puoi scendere al suo posto. Ma senza eco, ogni errore resta tuo.",
+      "setup.enter": "Entra nel Sagrato",
+      "setup.confirm": "Conferma",
+      "setup.title.hub": "Cambia personaggio e Strumento",
+      "setup.hint.hub.pad": "<kbd>↑</kbd><kbd>↓</kbd> riga · <kbd>←</kbd><kbd>→</kbd> scegli · <kbd>A</kbd> avanti · <kbd>Start</kbd> conferma · <kbd>B</kbd> annulla",
+      "setup.hint.hub": "<kbd>↑</kbd><kbd>↓</kbd> riga · <kbd>←</kbd><kbd>→</kbd> scegli · <kbd>Invio</kbd> avanti · <kbd>Esc</kbd> annulla",
+      "hud.hub.keys": "{interact} PARLA O IMMERGITI  TAB STAZIONI  ESC MENU",
+      "hud.hub.pad": "Y PARLA O IMMERGITI  SELECT STAZIONI  START MENU",
+      "stations.title": "Stazioni",
+      "stations.portal": "Portale",
+      "stations.portal.desc": "Comincia una run col personaggio e lo Strumento che hai.",
+      "stations.maestro.desc": "Una parola del Maestro di Cappella.",
+      "stations.liutaio.desc": "Cambia personaggio e Strumento, e provali sui contrabbassi.",
+      "stations.custode.desc": "L'Organo: spendi gli Echi per nuovi sblocchi.",
+      "stations.archivista.desc": "Il Codex: tutto ciò che hai incontrato.",
+      "stations.campanara.desc": "La cella delle campane.",
+      "stations.eco.desc": "Lo specchio d'acqua."
+    },
+    "en": {
+      "enemy.manichino": "Broken double bass",
+      "dlg.liutaio_intro.1": "Here you choose who goes down and what they play. Every Instrument asks for a different hand.",
+      "dlg.liutaio_intro.2": "Try it on my old double basses, in the pool out front. Hit them hard: they are broken already.",
+      "dlg.liutaio_balestra.2": "You will find it here with me, under Arrangement. Try it, then tell me.",
+      "dlg.liutaio_solista.2": "If you like, you can go down in his place. But without an echo, every mistake is yours alone.",
+      "setup.enter": "Enter the Parvis",
+      "setup.confirm": "Confirm",
+      "setup.title.hub": "Change character and Instrument",
+      "setup.hint.hub.pad": "<kbd>↑</kbd><kbd>↓</kbd> row · <kbd>←</kbd><kbd>→</kbd> choose · <kbd>A</kbd> next · <kbd>Start</kbd> confirm · <kbd>B</kbd> cancel",
+      "setup.hint.hub": "<kbd>↑</kbd><kbd>↓</kbd> row · <kbd>←</kbd><kbd>→</kbd> choose · <kbd>Enter</kbd> next · <kbd>Esc</kbd> cancel",
+      "hud.hub.keys": "{interact} TALK OR DIVE IN  TAB STATIONS  ESC MENU",
+      "hud.hub.pad": "Y TALK OR DIVE IN  SELECT STATIONS  START MENU",
+      "stations.title": "Stations",
+      "stations.portal": "Portal",
+      "stations.portal.desc": "Start a run with your current character and Instrument.",
+      "stations.maestro.desc": "A word with the Chapel Master.",
+      "stations.liutaio.desc": "Change character and Instrument, and try them on the basses.",
+      "stations.custode.desc": "The Organ: spend Echoes on new unlocks.",
+      "stations.archivista.desc": "The Codex: everything you have met.",
+      "stations.campanara.desc": "The bell chamber.",
+      "stations.eco.desc": "The water mirror."
+    }
+  }
+}

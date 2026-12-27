@@ -8,7 +8,7 @@ extends Node
 ## Riga di comando (dopo `--`):
 ##   run diretta: seed=XXXX weapon=arco biome=0..4 boss room=shop|event|secret|elite bot
 ##   schermata: screen=splash|title|options|controls|challenges|save|setup|seedrun|heat|codex|hub|talk|organ|pause|encore|summary|epilogue
-##   demo (profilo con progressi, mai salvato), profile=user://file.json, lang=en, pad (aiuti del gamepad), npc=<id>
+##   demo (profilo con progressi, mai salvato), profile=user://file.json, lang=en, pad (aiuti del gamepad), npc=<id>, conv=<id> riga=<n>
 ##   press=<n>: con screen=splash, preme il tasto al frame n
 ##   shot=<file.png> frames=<n>: salva uno screenshot dopo n frame ed esce.
 
@@ -16,12 +16,14 @@ const MAIN_IDS := ["continue", "sagrato", "newrun", "seedrun", "challenges", "co
 const PAUSE_IDS := ["resume", "items", "options", "controls", "saveexit", "abandon"]
 const CODEX_CATS := ["biomi", "nemici", "boss", "reliquie", "timbri", "lore"]
 const CODEX_COLS := 12
+## Griglie del Codex coi disegni grandi (nemici e boss): colonne, casella, righe visibili.
+const CODEX_BIG := {"nemici": [8, Vector2(54, 47), 3], "boss": [6, Vector2(72, 72), 2]}
 const PALETTES := ["normal", "protan", "deutan", "tritan"]
 const SPEEDS := [0.6, 0.7, 0.8, 0.9, 1.0]
 const AIMS := [0, 14, 28, 45, 60]
 const EPILOGUE_LINES := {"primo": 3, "vero": 4, "alto": 2}
 const HINT_SECONDS := 7.0
-const HINT_IDS := ["move", "attack", "voice", "dash", "chord", "pickup", "doors", "fiato", "shop", "event", "boss"]
+const HINT_IDS := ["move", "attack", "campane", "metronomo", "voice", "dash", "chord", "pickup", "doors", "fiato", "shop", "event", "boss"]
 const HINT_PAD := ["move", "attack", "dash", "fiato", "shop"]
 ## Righe delle matrici di colore per il daltonismo (index.html, feColorMatrix).
 const CB_MATRIX := {
@@ -46,6 +48,8 @@ var _palette: ColorRect
 var profile_path := Profile.STORAGE_PATH
 var run_path := RunSave.STORAGE_PATH
 var _save_enabled := true
+## Il profilo su disco è di una versione più nuova: non si scrive niente finché chi gioca non importa o cancella.
+var _save_blocked := false
 var _frames := 0
 var _time := 0.0
 ## Volume a cui sta andando l'inno (0: fermo).
@@ -65,7 +69,14 @@ var run_challenge: Variant = null
 var weapon_id := "diapason"
 
 # Leggio
+## La discesa in corso (null se non si sta scendendo).
+var descent: DescentScene = null
+## Da dove si apre: "menu" (Nuova run, Run con seed), "sagrato" (prima di entrarci) o "hub" (dal Liutaio, già dentro).
 var setup_from := "menu"
+## Strumento da rimettere se si annulla.
+var setup_prev_weapon := "diapason"
+## Il Liutaio dice al massimo una cosa nuova per visita, poi apre subito la scelta.
+var liutaio_spoke := false
 var typed_seed: Variant = null
 var setup_row := 1
 var setup_char := "corifea"
@@ -108,8 +119,12 @@ func _ready() -> void:
 		_save_enabled = false
 	else:
 		profile = Profile.load_profile(profile_path)
+		_save_blocked = Profile.load_status == "future"
 	if args.has("lang"):
 		profile.settings.lang = args.lang
+	GameData.lang = profile.settings.lang
+	if not args.has("demo") and Profile.load_status != "":
+		menu_message = _t("save.load." + Profile.load_status)
 	weapon_id = profile.last.weapon if GameData.WEAPON_IDS.has(profile.last.weapon) else "diapason"
 
 	splash_scene = SplashScene.new()
@@ -145,7 +160,9 @@ func _ready() -> void:
 	game.encore.connect(show_encore)
 	game.room_entered.connect(_save_run_now)
 	game.talk.connect(start_talk)
-	game.portal.connect(func(): open_setup("hub", null))
+	game.portal.connect(_enter_portal)
+	game.descended.connect(play_descent)
+	game.stations.connect(show_stations)
 	game.pause_requested.connect(_on_pause_requested)
 	game.sim_events.connect(func(evs: Array): _pending_events.append_array(evs))
 	apply_settings()
@@ -193,11 +210,53 @@ func _process(delta: float) -> void:
 				game.w.player.y = d.y
 	if args.has("press") and mode == "splash" and _frames == int(args.press):
 		leave_splash()
+	if args.has("perf"):
+		_measure()
 	if args.has("shot") and _frames == int(args.get("frames", "240")):
 		var img := get_viewport().get_texture().get_image()
 		img.resize(img.get_width() * 3, img.get_height() * 3, Image.INTERPOLATE_NEAREST)
 		img.save_png(args.shot)
 		get_tree().quit()
+
+
+## `perf`: durata reale dei fotogrammi senza vsync né limite, dopo 60 fotogrammi di riscaldamento. Va lanciato con
+## `--fixed-fps 60`: un tick per fotogramma, altrimenti 2000 fotogrammi sono due secondi di gioco.
+var _perf: Array[float] = []
+var _perf_last := 0
+var _perf_worst := []   # [ms, fotogramma, fase, stanza, fotogrammi dall'ingresso]
+var _perf_room := Vector2i(-1, 0)   # stanza, fotogramma d'ingresso
+var _perf_voices := {}   # Voci che suonano → durate dei fotogrammi
+
+
+func _measure() -> void:
+	var now := Time.get_ticks_usec()
+	if _frames == 2:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
+	if _frames > 60:
+		var ms := (now - _perf_last) / 1000.0
+		_perf.append(ms)
+		if game.w != null:
+			var n: int = game.w.voices.filter(func(v): return v.active and v.ws.is_busy()).size()
+			_perf_voices.get_or_add(n, []).append(ms)
+			_perf_room = _perf_room if _perf_room.x == game.w.node.id else Vector2i(game.w.node.id, _frames)
+			_perf_worst.append([ms, _frames, game.w.phase, game.w.node.id, _frames - _perf_room.y])
+	_perf_last = now
+	if _frames == int(args.get("frames", "2000")) - 1:
+		_perf.sort()
+		print("perf: mediana %.2f ms, 99%% %.2f ms, massimo %.2f ms" % [_perf[_perf.size() / 2], _perf[int(_perf.size() * 0.99)], _perf[-1]])
+		print("perf: oltre 8 ms %d, oltre 16,7 ms %d su %d" % [_perf.filter(func(t): return t > 8).size(), _perf.filter(func(t): return t > 16.7).size(), _perf.size()])
+		_perf_worst.sort_custom(func(a, b): return a[0] > b[0])
+		for q in _perf_worst.slice(0, 4):
+			print("perf: picco %.2f ms al fotogramma %d (%s, stanza %s, %d dopo l'ingresso)" % q)
+		var keys := _perf_voices.keys()
+		keys.sort()
+		for n in keys:
+			var l: Array = _perf_voices[n]
+			l.sort()
+			print("perf: %d Voci che suonano: mediana %.2f ms, 99%% %.2f ms, massimo %.2f ms (%d)" % [n, l[l.size() / 2], l[int(l.size() * 0.99)], l[-1], l.size()])
+		if not args.has("shot"):
+			get_tree().quit()
 
 
 func _notification(what: int) -> void:
@@ -207,7 +266,7 @@ func _notification(what: int) -> void:
 
 
 func _menu_scene() -> bool:
-	return mode == "splash" or mode == "title" or ((mode == "setup" or mode == "heat") and setup_from == "menu") or (mode == "codex" and codex_from == "menu")
+	return mode == "splash" or mode == "title" or ((mode == "setup" or mode == "heat") and setup_from != "hub") or (mode == "codex" and codex_from == "menu")
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -221,9 +280,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		leave_splash()
 
 
+func _can_save() -> bool:
+	return _save_enabled and not _save_blocked
+
+
 func _save() -> void:
-	if _save_enabled:
-		Profile.save_profile(profile, profile_path)
+	if _can_save() and not Profile.save_profile(profile, profile_path):
+		push_warning("profilo non salvato: %s" % profile_path)
+		menu_message = _t("save.fail")
 
 
 func _t(key: String, params := {}) -> String:
@@ -256,10 +320,20 @@ func _stats(w: World) -> String:
 func _open(s: MenuScreen, focus := 0) -> MenuScreen:
 	_close_screen()
 	screen = s
+	s.device.connect(_on_device)
 	ui_layer.add_child(s)
 	if focus >= 0:
 		s.focus_index(focus)
 	return s
+
+
+## Nei menu gli aiuti seguono il dispositivo appena usato (in gioco ci pensa InputSampler).
+func _on_device(pad: bool) -> void:
+	if pad == game.sampler.using_pad:
+		return
+	game.sampler.using_pad = pad
+	if screen != null and screen.has_meta("hint"):
+		screen.hint = _keys(screen.get_meta("hint"))
 
 
 func _close_screen() -> void:
@@ -298,7 +372,7 @@ func leave_splash() -> void:
 	_update_hymn()
 
 
-## L'inno accompagna la schermata iniziale e tutti i menu davanti alla cattedrale; entrando in gioco sfuma.
+## L'inno accompagna la schermata iniziale e tutti i menu davanti alla cattedrale, e resta lontano nel Sagrato; in run sfuma.
 func _update_hymn() -> void:
 	var level := 0.0
 	var fade := 1.5
@@ -308,6 +382,9 @@ func _update_hymn() -> void:
 	elif _menu_scene():
 		level = HYMN_MENU
 		fade = 2.0
+	elif game.w != null and game.w.mode == "hub":
+		level = HYMN_HUB
+		fade = 3.0
 	if level == _hymn:
 		return
 	_hymn = level
@@ -331,6 +408,8 @@ const HYMN := preload("res://assets/audio/title_hymn.ogg")
 ## Volume dell'inno sotto il colpo e nei menu (1 sulla schermata iniziale).
 const HYMN_DUCK := 0.35
 const HYMN_MENU := 0.7
+## Nel Sagrato l'inno arriva da lontano, sotto le campane.
+const HYMN_HUB := 0.22
 const START_HIT := preload("res://assets/audio/title_start.ogg")
 
 
@@ -381,7 +460,7 @@ func show_menu_screen(select := 0) -> void:
 			s.message = menu_message
 			s.list(items, {"y": 80, "row": 14, "w": 190})
 			s.desc_y = 212
-			s.desc_lines = 4
+			s.desc_lines = 4 if menu_message == "" else 0   # l'avviso prende il posto della descrizione
 			s.drawer = func(c: Control) -> void: _draw_logo(c, 15)
 			_open(s, select)
 		"challenges":
@@ -421,6 +500,7 @@ func _menu(panel: Rect2, title: String, info := "") -> MenuScreen:
 	s.title = title
 	s.info = info
 	s.hint = _keys("menu.hint")
+	s.set_meta("hint", "menu.hint")
 	_wire(s, on_menu)
 	s.key.connect(_menu_key)
 	return s
@@ -446,7 +526,7 @@ func on_menu(id: String) -> void:
 				"continue":
 					continue_run()
 				"sagrato":
-					enter_hub()
+					open_setup("sagrato", null)
 				"codex":
 					open_codex("menu")
 				"newrun", "seedrun":
@@ -493,14 +573,16 @@ func on_menu(id: String) -> void:
 						menu_message = _t("save.importFail")
 					else:
 						profile = p
-						persist_settings()
+						_save_blocked = false
 						menu_message = _t("save.imported")
+						persist_settings()
 				"reset":
 					if reset_armed:
 						profile = Profile.new_profile(int(Time.get_unix_time_from_system() * 1000))
-						persist_settings()
+						_save_blocked = false
 						reset_armed = false
 						menu_message = _t("save.resetDone")
+						persist_settings()
 					else:
 						reset_armed = true
 						menu_message = ""
@@ -551,6 +633,7 @@ func _options_screen() -> MenuScreen:
 	s.panel = Rect2(70, 8, 340, 254)
 	s.title = _t("menu.options")
 	s.hint = _keys("options.hint")
+	s.set_meta("hint", "options.hint")
 	s.list(option_items(), {"y": 24, "row": 13})
 	s.desc_y = 204
 	s.desc_lines = 4
@@ -670,6 +753,7 @@ func _controls_screen() -> MenuScreen:
 	s.panel = Rect2(70, 6, 340, 258)
 	s.title = _t("menu.controls")
 	s.hint = _keys("controls.hint")
+	s.set_meta("hint", "controls.hint")
 	s.list(items, {"y": 22, "row": 13})
 	s.desc_y = 190
 	s.desc_lines = 3
@@ -788,6 +872,17 @@ func arr_name(id: String) -> String:
 	return _t("unlock.arr_%s.name" % id) if GameData.ARRANGEMENT_BY_ID[id].get("unlock") != null else _t("arr.base.name")
 
 
+## Icona della variante.
+func arr_icon(id: String) -> Texture2D:
+	var weapon: String = GameData.ARRANGEMENT_BY_ID[id].weapon
+	return PixelArt.weapon_icon(weapon if id.ends_with("_base") else id, weapon_icon_color(weapon))
+
+
+## L'Arpa è verde nei menu, ma il suo disegno è d'oro.
+func weapon_icon_color(id: String) -> String:
+	return GameData.WEAPONS.diapason.color if id == "arco" else GameData.WEAPONS[id].color
+
+
 func arr_desc(id: String) -> String:
 	var a: Dictionary = GameData.ARRANGEMENT_BY_ID[id]
 	return _t("unlock.arr_%s.desc" % id) if a.get("unlock") != null else _t(GameData.WEAPONS[a.weapon].descKey)
@@ -813,10 +908,16 @@ func open_setup(from: String, seed_text: Variant) -> void:
 	typed_seed = seed_text
 	mode = "setup"
 	game.paused = true
-	setup_row = 1
+	setup_row = 0
+	setup_prev_weapon = weapon_id
+	_last_choices()
+	show_setup()
+
+
+## Personaggio e Arrangiamento dell'ultima volta (se ancora validi per lo Strumento attuale).
+func _last_choices() -> void:
 	setup_char = profile.last.character if char_unlocked(profile.last.character) else "corifea"
 	_reset_arrangement()
-	show_setup()
 
 
 func _reset_arrangement() -> void:
@@ -824,65 +925,66 @@ func _reset_arrangement() -> void:
 	setup_arr = arr.id if arr != null and arr.weapon == weapon_id and arr_unlocked(arr.id) else "%s_base" % weapon_id
 
 
-## Il Leggio: righe di carte (personaggio, Strumento, Arrangiamento, Contrappunto) e Inizia. Spostare il
-## focus su una carta la sceglie, come le frecce nella versione browser; Invio parte, Esc torna indietro.
+## Il Leggio, una riga per scelta: personaggio, Strumento, Arrangiamento, poi Contrappunto e "Inizia la run".
+## Su e giù cambiano riga senza toccare le scelte, sinistra e destra scelgono nella riga, Invio/A conferma e passa
+## alla riga dopo. La run parte solo da "Inizia la run" (o da Start sul gamepad). Col mouse il clic sceglie.
 ## Con un seed da scrivere, i tasti di movimento scrivono lettere: si naviga con frecce, d-pad o mouse.
 func show_setup() -> void:
 	var s := MenuScreen.new()
 	s.panel = Rect2(16, 6, 448, 258)
-	s.title = _t("menu.seedrun") if typed_seed != null else _t("menu.newrun")
-	s.hint = _keys("setup.hint")
+	var hint := "setup.hint" if setup_from == "menu" else "setup.hint.hub"
+	s.hint = _keys(hint)
+	s.set_meta("hint", hint)
 	s.nav_keys = typed_seed == null
-	s.desc_y = 214
-	s.desc_lines = 3
 	var code = RunCode.decode(typed_seed) if typed_seed is String and typed_seed != "" else null
-	var y := 30
-	if typed_seed != null:
-		y = 42
-	var labels := [_t("setup.character"), _t("setup.weapon"), _t("setup.arrangement"), ""]
-	var row_y := [y, y + 60, y + 88, y + 116]
-	s.drawer = func(c: Control) -> void:
-		if typed_seed != null:
-			var cursor := "_" if int(_time * 2) % 2 == 0 else " "
-			PixelArt.big_text(c, "SEED: %s%s" % [typed_seed, cursor], 240, 22, "#9be7ff", 1, 1)
-		if code == null:
-			for r in [1, 2]:
-				PixelArt.text_shadow(c, labels[r], 24, row_y[r] + 6, "#8c95bd" if setup_row != r else GOLD)
+	if typed_seed == null:
+		s.title = _t("setup.title.hub" if setup_from == "hub" else "setup.title")
 	if code != null:
 		var ranked := RunCode.is_ranked(code, profile.unlocks, heat_open())
-		var b := s.add(MenuScreen.button({"id": "start", "label": _t("menu.newrun"), "primary": true}), Rect2(170, 120, 140, 16))
+		var b := s.add(MenuScreen.button({"id": "start", "label": _t("setup.start"), "primary": true}), Rect2(150, 116, 180, 20))
 		b.align = 1
 		b.desc = _t("code.valid", {"char": char_name(code.character), "weapon": _weapon_name(code.weapon), "arr": arr_name(code.arrangement), "heat": Rules.heat_level(code.heat)}) \
 			+ ("" if ranked else " " + _t("code.unranked"))
 		s.desc_y = 150
 		s.desc_lines = 6
 		s.desc_color = GOLD
+		s.hint = _keys("menu.hint")
+		s.set_meta("hint", "menu.hint")
+		s.drawer = _draw_seed
 	else:
-		_setup_row(s, 0, row_y[0], GameData.CHARACTERS.map(func(c): return {
-			"id": c.id, "label": char_name(c.id), "color": c.get("tint", "#f1e6c0") if c.get("tint") != null else "#f1e6c0", "locked": not char_unlocked(c.id),
-			"icon": PixelArt.sprite("corifea" if c.id == "corifea" else "char_" + c.id), "desc": char_desc(c.id) if char_unlocked(c.id) else lock_note(c.get("unlock")),
-			"selected": c.id == setup_char, "card": true,
-		}), 70, 52)
-		_setup_row(s, 1, row_y[1], GameData.WEAPON_IDS.map(func(id): return {
-			"id": id, "label": _weapon_name(id), "color": GameData.WEAPONS[id].color, "desc": _t(GameData.WEAPONS[id].descKey), "selected": id == weapon_id,
-		}), 88, 18, 270)
-		var wcol: String = GameData.WEAPONS[weapon_id].color
-		_setup_row(s, 2, row_y[2], GameData.ARRANGEMENTS.filter(func(a): return a.weapon == weapon_id).map(func(a): return {
-			"id": a.id, "label": arr_name(a.id), "color": wcol, "locked": not arr_unlocked(a.id), "desc": arr_desc(a.id) if arr_unlocked(a.id) else lock_note(a.get("unlock")),
-			"selected": a.id == setup_arr,
-		}), 121, 18, 270)
+		s.desc_y = 171
+		s.desc_lines = 3
+		s.drawer = _draw_setup.bind(s)
+		_setup_row(s, 0, 35, GameData.CHARACTERS.map(func(c): return {
+			"id": c.id, "label": char_name(c.id), "color": c.tint if c.get("tint") != null else "#f1e6c0", "locked": not char_unlocked(c.id), "card": true,
+			"icon": PixelArt.sprite("corifea" if c.id == "corifea" else "char_" + c.id), "desc": char_desc(c.id), "unlock": c.get("unlock"), "selected": c.id == setup_char,
+		}), 68, 46)
+		_setup_row(s, 1, 96, GameData.WEAPON_IDS.map(func(id): return {
+			"id": id, "label": _weapon_name(id), "color": GameData.WEAPONS[id].color, "icon": PixelArt.weapon_icon(id, weapon_icon_color(id)),
+			"desc": _t(GameData.WEAPONS[id].descKey), "selected": id == weapon_id,
+		}), 103, 22)
+		_setup_row(s, 2, 133, GameData.ARRANGEMENTS.filter(func(a): return a.weapon == weapon_id).map(func(a): return {
+			"id": a.id, "label": arr_name(a.id), "color": GameData.WEAPONS[weapon_id].color, "locked": not arr_unlocked(a.id), "desc": arr_desc(a.id),
+			"unlock": a.get("unlock"), "selected": a.id == setup_arr, "icon": arr_icon(a.id),
+		}), 139, 18)
 		var lvl := Rules.heat_level(profile.heat)
 		var best = profile.heatBest.get(weapon_id)
-		var heat_desc := _t("setup.heat.locked") if not heat_open() else _t("setup.heat.desc", {
-			"n": lvl, "max": int(GameData.CONTRAPPUNTO.HEAT_MAX), "bonus": roundi(lvl * GameData.CONTRAPPUNTO.HEAT_ECHI_PER_LEVEL * 100), "best": _t("setup.heat.nobest") if best == null else best,
-		})
-		_setup_row(s, 3, row_y[3], [{
-			"id": "heat", "label": "%s · %s" % [_t("setup.heat"), _t("setup.heat.card", {"n": lvl if heat_open() else 0})], "color": "#ff8a3d", "locked": not heat_open(), "desc": heat_desc,
-		}], 200, 18)
-		var start := s.add(MenuScreen.button({"id": "start", "label": _t("menu.newrun"), "primary": true}), Rect2(170, row_y[3] + 28, 140, 16))
+		var heat := s.add(MenuScreen.button({
+			"id": "heat", "label": "%s · %s" % [_t("setup.heat"), _t("setup.heat.card", {"n": lvl if heat_open() else 0})], "color": "#ff8a3d", "locked": not heat_open(),
+			"desc": _t("setup.heat.locked") if not heat_open() else _t("setup.heat.desc", {
+				"n": lvl, "max": int(GameData.CONTRAPPUNTO.HEAT_MAX), "bonus": roundi(lvl * GameData.CONTRAPPUNTO.HEAT_ECHI_PER_LEVEL * 100), "best": _t("setup.heat.nobest") if best == null else best,
+			}),
+		}), Rect2(150, 204, 180, 15))
+		heat.align = 1
+		heat.set_meta("row", 3)
+		var start := s.add(MenuScreen.button({"id": "start", "label": _t({"sagrato": "setup.enter", "hub": "setup.confirm"}.get(setup_from, "setup.start")), "primary": true, "color": GOLD, "selected": true}), Rect2(150, 223, 180, 20))
 		start.align = 1
+		start.set_meta("row", 4)
 		start.desc = "%s · %s · %s" % [char_name(setup_char), _weapon_name(weapon_id), arr_name(setup_arr)]
+		s.choice_rows.append([heat])
+		s.choice_rows.append([start])
 	s.picked.connect(_on_setup_pick)
+	s.chosen.connect(_setup_choose)
 	s.back_requested.connect(back_from_setup)
 	s.focus_moved.connect(_on_setup_focus)
 	s.key.connect(_setup_key)
@@ -891,57 +993,108 @@ func show_setup() -> void:
 	s.focus_id(target)
 
 
-## `cx`: centro della riga (le righe con l'etichetta a sinistra stanno più a destra per non coprirla).
-func _setup_row(s: MenuScreen, row: int, y: int, cards: Array, w: int, h: int, cx := 240) -> void:
-	var gap := 4
-	var total := cards.size() * w + (cards.size() - 1) * gap
-	var x := cx - total / 2
+func _setup_row(s: MenuScreen, row: int, y: int, cards: Array, w: int, h: int) -> void:
+	var gap := 3
+	var x := 240 - (cards.size() * w + (cards.size() - 1) * gap) / 2
+	var line := []
 	for c in cards:
+		c.choice = true
 		var b := MenuScreen.button(c)
 		b.set_meta("row", row)
-		if not b.card:
-			b.align = 1
-		s.add(b, Rect2(x, y, w, h))
+		b.set_meta("unlock", c.get("unlock"))
+		line.append(s.add(b, Rect2(x, y, w, h)))
 		x += w + gap
+	s.choice_rows.append(line)
 
 
-func _on_setup_focus(id: String) -> void:
+func _draw_seed(c: Control) -> void:
+	var cursor := "_" if int(_time * 2) % 2 == 0 else " "
+	var line := "%s: %s%s" % [_t("menu.seedrun"), typed_seed, cursor]
+	if typed_seed == "":
+		line += "  " + _t("setup.seed.empty")
+	PixelArt.big_text(c, line, 240, 12, "#9be7ff", 1, 1)
+
+
+## Titoli delle righe (quella attiva in oro, con le frecce ai lati) e nome di ciò che si sta guardando.
+func _draw_setup(c: Control, s: MenuScreen) -> void:
+	if typed_seed != null:
+		_draw_seed(c)
+	var heads := [_t("setup.character"), _t("setup.weapon"), _t("setup.arrangement.of", {"weapon": _weapon_name(weapon_id)})]
+	for r in 3:
+		var line: Array = s.choice_rows[r]
+		var on := setup_row == r
+		var left: float = line[0].position.x
+		PixelArt.text_shadow(c, "%d. %s" % [r + 1, heads[r]], left, line[0].position.y - 8, GOLD if on else MenuScreen.MUTED)
+		if on:
+			var mid: float = line[0].position.y + line[0].size.y / 2 - 2
+			PixelArt.text_shadow(c, "<", left - 8, mid, GOLD)
+			PixelArt.text_shadow(c, ">", line[-1].position.x + line[-1].size.x + 5, mid, GOLD)
+	var f := s.focused()
+	if f == null:
+		return
+	var name := f.label
+	var col: Variant = f.color
+	if f.id == "start":
+		name = _t("setup.ready")
+		col = GOLD
+	elif f.locked and f.id != "heat":
+		name = "%s · %s · %s" % [f.label, _t("setup.closed"), lock_note(f.get_meta("unlock"))]
+		col = "#ff8a7a"
+	PixelArt.big_text(c, name, 240, 159, col, 1, 1)
+
+
+func _on_setup_focus(_id: String) -> void:
 	var b := screen.focused()
-	if b == null:
-		return
-	setup_row = b.get_meta("row") if b.has_meta("row") else 4
-	if not b.has_meta("row") or b.locked or b.selected:
-		return
-	# Spostarsi su una carta la sceglie.
+	if b != null:
+		setup_row = b.get_meta("row", 4)
+
+
+## Sceglie la carta `id` della riga attiva. Falso se è bloccata: resta la scelta di prima.
+func _setup_choose(id: String) -> bool:
+	var b := screen.focused()
+	if b == null or b.locked or setup_row > 2:
+		return false
 	match setup_row:
 		0:
 			setup_char = id
 		1:
-			weapon_id = id
-			_reset_arrangement()
-			show_setup.call_deferred()
-			return
+			if id != weapon_id:
+				weapon_id = id
+				_reset_arrangement()
 		2:
 			setup_arr = id
-		_:
-			return
-	for other in screen.buttons():
-		if other.has_meta("row") and other.get_meta("row") == setup_row:
-			other.selected = other.id == id
-			other.queue_redraw()
+	show_setup()
+	return true
 
 
 func _on_setup_pick(id: String) -> void:
-	var b := screen.focused()
 	if id == "heat":
 		open_heat()
-	elif b != null and b.locked:
-		return
+	elif id == "start":
+		_setup_start()
 	else:
-		start_run(typed_seed if typed_seed is String else "", weapon_id)
+		var click := screen.by_mouse
+		if _setup_choose(id) and not click:
+			# Confermata: si passa alla riga dopo (il Contrappunto è facoltativo, si salta).
+			setup_row = [1, 2, 4][setup_row]
+			screen.focus_id([weapon_id, setup_arr, "start"][[1, 2, 4].find(setup_row)])
+
+
+func _setup_start() -> void:
+	if setup_from != "menu":
+		_commit_choices()
+		_save()
+		_rebuild_hub()
+		return
+	start_run(typed_seed if typed_seed is String else "", weapon_id)
 
 
 func _setup_key(code: String) -> void:
+	if code == "Pad%d" % JOY_BUTTON_START:
+		# Lo stesso tasto in gioco è la pausa: l'evento finisce qui.
+		get_viewport().set_input_as_handled()
+		_setup_start()
+		return
 	if typed_seed == null:
 		# 1–9: la carta n della riga attiva.
 		if code.begins_with("Digit"):
@@ -949,6 +1102,7 @@ func _setup_key(code: String) -> void:
 			var row := screen.buttons().filter(func(b): return b.has_meta("row") and b.get_meta("row") == setup_row)
 			if n >= 0 and n < row.size():
 				row[n].grab_focus()
+				_setup_choose(row[n].id)
 		return
 	var s: String = typed_seed
 	if code == "Backspace":
@@ -971,11 +1125,13 @@ func _setup_key(code: String) -> void:
 
 
 func back_from_setup() -> void:
+	weapon_id = setup_prev_weapon
+	_last_choices()
 	if setup_from == "hub":
 		_back_to_hub()
 		return
 	mode = "title"
-	_back_to_main("newrun" if typed_seed == null else "seedrun")
+	_back_to_main("sagrato" if setup_from == "sagrato" else ("newrun" if typed_seed == null else "seedrun"))
 
 
 func open_heat() -> void:
@@ -1005,6 +1161,7 @@ func show_heat() -> void:
 	s.title_color = "#ff8a3d"
 	s.info = _t("heat.info", {"bonus": roundi(lvl * GameData.CONTRAPPUNTO.HEAT_ECHI_PER_LEVEL * 100), "weapon": _weapon_name(weapon_id), "best": _t("setup.heat.nobest") if best == null else best})
 	s.hint = _keys("heat.hint")
+	s.set_meta("hint", "heat.hint")
 	s.desc_y = 206
 	s.desc_lines = 4
 	for i in mods.size():
@@ -1061,6 +1218,21 @@ func _biome_icon(i: int) -> Texture2D:
 	return _biome_icons[i]
 
 
+## Quante volte hai battuto un boss. Chi non si sconfigge ha una frase sua (`boss.<id>.count` in bosses_gd.json).
+func _codex_count(id: String) -> String:
+	var n := {"n": int(profile.bossKills.get(id, 0))}
+	var key := "boss.%s.count" % id
+	var text := _t(key, n)
+	return _t("codex.defeated", n) if text == key else text
+
+
+## La storia di un boss nel codex, per chi ha già il suo testo (`boss.<id>.codex` in bosses_gd.json).
+func _codex_story(id: String) -> String:
+	var key := "boss.%s.codex" % id
+	var text := _t(key)
+	return "" if text == key else "\n" + text
+
+
 ## Voci di una categoria del codex: {icon, seen, name, color, detail}.
 func codex_entries(cat: String) -> Array:
 	var s: Dictionary = profile.seen
@@ -1075,11 +1247,11 @@ func codex_entries(cat: String) -> Array:
 				if e.ai == "boss":
 					continue
 				var where := ", ".join(GameData.BIOMES.filter(func(b): return not b.get("final", false) and b.get("enemies", []).has(e.id)).map(func(b): return _t("biome." + b.id)))
-				out.append({"icon": PixelArt.sprite(e.sprite), "seen": s.enemies.has(e.id), "name": _t(e.nameKey), "color": e.color, "detail": "%s · %s" % [_t("role." + e.ai), where]})
+				out.append({"icon": PixelArt.enemy_still(e.sprite), "seen": s.enemies.has(e.id), "name": _t(e.nameKey), "color": e.color, "detail": "%s · %s" % [_t("role." + e.ai), where]})
 		"boss":
 			for b in GameData.BOSSES.values():
-				out.append({"icon": PixelArt.sprite(b.enemy.sprite), "seen": s.bosses.has(b.id), "name": _t(b.nameKey), "color": b.enemy.color,
-					"detail": "%s · %s · %s" % [_t("codex.mini" if b.get("mini", false) else "codex.boss"), _t("biome." + b.biome), _t("codex.defeated", {"n": profile.bossKills.get(b.id, 0)})]})
+				out.append({"icon": PixelArt.boss_still(b.id, b.enemy.sprite), "seen": s.bosses.has(b.id), "name": _t(b.nameKey), "color": b.enemy.color,
+					"detail": "%s · %s · %s" % [_t("codex.mini" if b.get("mini", false) else "codex.boss"), _t("biome." + b.biome), _codex_count(b.id)] + _codex_story(b.id)})
 		"reliquie":
 			for r in GameData.ALL_RELICS:
 				var tags := [_t("rarity." + r.rarity)]
@@ -1121,6 +1293,7 @@ func show_codex() -> void:
 	s.panel = Rect2(8, 4, 464, 262)
 	s.title = _t("codex.title")
 	s.hint = _keys("codex.hint")
+	s.set_meta("hint", "codex.hint")
 	s.show_desc = false
 	var entries := codex_entries(CODEX_CATS[codex_cat])
 	codex_index = clampi(codex_index, 0, entries.size() - 1)
@@ -1134,7 +1307,8 @@ func show_codex() -> void:
 	for i in entries.size():
 		var e: Dictionary = entries[i]
 		cells.append({"id": "e:%d" % i, "label": "", "icon": e.icon, "card": true, "locked": not e.seen, "color": e.color, "aura": e.get("aura")})
-	s.grid(cells, {"x": 36, "y": 44, "cols": CODEX_COLS, "cell": Vector2(34, 28), "rows": 5})
+	var big: Array = CODEX_BIG.get(CODEX_CATS[codex_cat], [CODEX_COLS, Vector2(34, 28), 5])
+	s.grid(cells, {"x": 36 if big[0] == CODEX_COLS else 24, "y": 44, "cols": big[0], "cell": big[1], "rows": big[2]})
 	s.drawer = func(c: Control) -> void:
 		PixelArt.text_shadow(c, count, 460, 13, "#8c95bd", 1, 2)
 		var i := codex_index
@@ -1178,10 +1352,55 @@ func close_codex() -> void:
 
 # ─── Sagrato ───────────────────────────────────────────────────────────
 
+## Si entra con le ultime scelte fatte (una sfida o un codice run non le cambiano).
 func enter_hub() -> void:
+	if GameData.WEAPON_IDS.has(profile.last.weapon):
+		weapon_id = profile.last.weapon
+	_last_choices()
 	mode = "hub"
+	liutaio_spoke = false
 	_close_screen()
-	game.start(World.new("SAGRATO", {"mode": "hub", "weapon": weapon_id}))
+	game.start(World.new("SAGRATO", {"mode": "hub", "weapon": weapon_id, "character": setup_char, "arrangement": setup_arr, "unlocks": RunCode.pool_of(profile.unlocks)}))
+	game.view.sagrato.set_progress(profile)
+
+
+## Scelte confermate: il Sagrato riparte con quelle. Se ci si era già dentro, l'eroe resta dov'era.
+func _rebuild_hub() -> void:
+	var at: Variant = null
+	if setup_from == "hub" and game.w != null and game.w.mode == "hub":
+		at = Vector2(game.w.player.x, game.w.player.y)
+	var spoke := liutaio_spoke
+	enter_hub()
+	if at != null:
+		liutaio_spoke = spoke
+		_place_hero(at)
+
+
+## Il Portale: la run comincia subito, con personaggio e Strumento con cui si gira per il Sagrato.
+func _enter_portal() -> void:
+	start_run("", weapon_id)
+	play_descent("sagrato", GameData.BIOMES[0].id)
+
+
+## La discesa fra due livelli copre tutto; sotto, la stanza nuova è già pronta e ferma.
+func play_descent(from: String, to: String) -> void:
+	mode = "descent"
+	game.paused = true
+	descent = DescentScene.make(from, to, game.view._hero_id().trim_prefix("char_"), game.w.voices.size())
+	descent.finished.connect(_end_descent)
+	ui_layer.add_child(descent)
+	if to != "silenzio":
+		audio.play("water", 0.8)
+
+
+func _end_descent() -> void:
+	if descent == null:
+		return
+	descent.queue_free()
+	descent = null
+	mode = "play"
+	game.paused = false
+	game.fx.fade = 1.0
 
 
 func _back_to_hub() -> void:
@@ -1190,6 +1409,8 @@ func _back_to_hub() -> void:
 		return
 	mode = "hub"
 	game.paused = false
+	game.view.sagrato.talking = ""
+	game.view.sagrato.set_progress(profile)
 	_close_screen()
 
 
@@ -1202,11 +1423,17 @@ func _npc(id: String) -> Dictionary:
 
 func start_talk(npc: String) -> void:
 	var conv = Dialogue.pick_conversation(npc, profile)
+	if npc == "liutaio":
+		if liutaio_spoke or conv == null or not conv.get("once", false):
+			open_setup("hub", null)
+			return
+		liutaio_spoke = true
 	if conv == null:
 		return
 	talk_state = {"npc": npc, "conv": conv.id, "lines": int(conv.lines), "line": 1}
 	mode = "talk"
 	game.paused = true
+	game.view.sagrato.talking = npc
 	show_talk_line()
 
 
@@ -1228,11 +1455,9 @@ func show_talk_line() -> void:
 		c.draw_rect(box.grow(-0.5), PixelArt.col(n.color), false, 1.0)
 		var tex: Texture2D = null
 		if n.id == "eco":
-			tex = PixelArt.sprite("corifea", "#bfe8ff")
+			tex = SagratoView.eco_tex(game.view._hero_id().trim_prefix("char_"), 0, true)
 		else:
-			tex = PixelArt.npc_frame(n.sprite, int(_time * 5))
-			if tex == null:
-				tex = PixelArt.sprite(n.sprite)
+			tex = SagratoView.portrait(n.id, int(_time * 5))
 		var ts := tex.get_size() * 2
 		c.draw_texture_rect(tex, Rect2(box.position.x + 32 - ts.x / 2, box.end.y - 8 - ts.y, ts.x, ts.y), false)
 		PixelArt.big_text(c, GameData.t("npc." + n.id), box.position.x + 70, box.position.y + 6, n.color)
@@ -1259,6 +1484,7 @@ func next_talk_line() -> void:
 	_save()
 	var station = _npc(talk_state.npc).get("station")
 	talk_state = null
+	game.view.sagrato.talking = ""
 	match station:
 		"leggio":
 			open_setup("hub", null)
@@ -1279,6 +1505,52 @@ func close_talk() -> void:
 	_back_to_hub()
 
 
+## Scorciatoia (Tab o Select): l'elenco delle stazioni; scelta una, l'eroe è già lì davanti.
+func show_stations() -> void:
+	if mode != "hub" or game.w.descending:
+		return
+	mode = "stations"
+	game.paused = true
+	var items := [{"id": "portal", "label": _t("stations.portal"), "desc": _t("stations.portal.desc")}]
+	for id in ["liutaio", "custode", "archivista", "maestro", "campanara", "eco"]:
+		items.append({"id": id, "label": _t("npc." + id), "desc": _t("stations.%s.desc" % id)})
+	items.append({"id": "back", "label": _t("menu.back")})
+	var s := MenuScreen.new()
+	s.panel = Rect2(130, 52, 220, 162)
+	s.title = _t("stations.title")
+	s.title_color = "#9be7ff"
+	s.hint = _keys("menu.hint")
+	s.set_meta("hint", "menu.hint")
+	s.list(items, {"y": 74})
+	s.desc_y = 182
+	s.desc_lines = 2
+	s.key.connect(func(code: String) -> void:
+		if code == "Tab" or code == "Pad4":
+			get_viewport().set_input_as_handled() # se no lo stesso tasto riapre l'elenco
+			_back_to_hub())
+	_wire(s, go_to_station)
+	_open(s)
+
+
+func _place_hero(at: Vector2) -> void:
+	var p := game.w.player
+	p.x = at.x
+	p.y = at.y
+	p.px = p.x
+	p.py = p.y
+	p.vx = 0
+	p.vy = 0
+
+
+func go_to_station(id: String) -> void:
+	if id != "back":
+		var at: Dictionary = GameData.HUB.HUB_PORTAL if id == "portal" else _npc(id)
+		_place_hero(Vector2(at.x, at.y + (6 if id == "portal" else 24)))
+		_black.color.a = 1.0
+		create_tween().tween_property(_black, "color:a", 0.0, 0.35)
+	_back_to_hub()
+
+
 func show_organ(select := 0) -> void:
 	mode = "organ"
 	game.paused = true
@@ -1291,6 +1563,7 @@ func show_organ(select := 0) -> void:
 	s.title_color = "#c4a6ff"
 	s.info = _t("organ.info", {"echi": profile.echi})
 	s.hint = _keys("menu.hint")
+	s.set_meta("hint", "menu.hint")
 	s.message = _t("organ.empty") if list.is_empty() else organ_message
 	s.list(items, {"y": 36, "rows": 11})
 	s.desc_y = 204
@@ -1330,6 +1603,12 @@ func true_final_ready() -> bool:
 	return GameData.WEAPON_IDS.all(func(w): return profile.heatBest.has(w))
 
 
+func _commit_choices() -> void:
+	profile.last.character = setup_char
+	profile.last.arrangement = setup_arr
+	profile.last.weapon = weapon_id
+
+
 ## Avvia una run: da un codice (configurazione completa) o dalle scelte del Leggio con il seed dato.
 func start_run(raw: String, weapon: String) -> void:
 	var code = RunCode.decode(raw) if raw != "" else null
@@ -1342,9 +1621,7 @@ func start_run(raw: String, weapon: String) -> void:
 	var arr = GameData.ARRANGEMENT_BY_ID.get(setup_arr)
 	if arr == null or arr.weapon != weapon or not arr_unlocked(setup_arr):
 		setup_arr = "%s_base" % weapon
-	profile.last.character = setup_char
-	profile.last.arrangement = setup_arr
-	profile.last.weapon = weapon
+	_commit_choices()
 	_save()
 	var seed_text := RegEx.create_from_string("[^A-Z0-9]").sub(raw.to_upper(), "", true).substr(0, 16)
 	launch({"seed": seed_text if seed_text != "" else Rng.random_seed(), "character": setup_char, "weapon": weapon, "arrangement": setup_arr,
@@ -1369,7 +1646,7 @@ func settle_saved_run() -> void:
 
 
 func launch(cfg: Dictionary, ranked: bool, challenge: Variant = null, resume_save: Variant = null) -> void:
-	if resume_save == null and _save_enabled:
+	if resume_save == null and _can_save():
 		settle_saved_run()
 	run_cfg = cfg
 	run_ranked = ranked
@@ -1382,6 +1659,8 @@ func launch(cfg: Dictionary, ranked: bool, challenge: Variant = null, resume_sav
 	_close_screen()
 	_clear_hints()
 	game.start(w)
+	# La prima stanza è già aperta quando il gioco parte: il suo `room_entered` non arriva, quindi si salva qui.
+	_save_run_now()
 	if resume_save != null:
 		game.fx._banner(_t("continue.toast"), 1.6, GOLD)
 
@@ -1401,7 +1680,7 @@ func continue_run() -> void:
 
 func _save_run_now() -> void:
 	var w := game.w
-	if w == null or w.mode != "run" or w.checkpoint == null or run_cfg == null or not _save_enabled:
+	if w == null or w.mode != "run" or w.checkpoint == null or run_cfg == null or not _can_save():
 		return
 	RunSave.write(w, run_cfg, run_ranked, run_challenge, run_path)
 
@@ -1416,6 +1695,7 @@ func show_encore(select := 0) -> void:
 	s.title = _t("encore.title.loop" if w.loop > 0 else "encore.title", {"n": w.loop})
 	s.info = _t("encore.info")
 	s.hint = _keys("encore.hint")
+	s.set_meta("hint", "encore.hint")
 	s.list([
 		{"id": "dacapo", "label": _t("encore.dacapo"), "desc": _t("encore.dacapo.desc", {"n": w.loop + 1}), "primary": true},
 		{"id": "fine", "label": _t("encore.fine"), "desc": _t("encore.fine.desc")},
@@ -1443,7 +1723,7 @@ func on_encore(id: String) -> void:
 func end_run(o: String) -> void:
 	var w := game.w
 	_clear_hints()
-	if _save_enabled:
+	if _can_save():
 		RunSave.clear(run_path)
 	# Nell'endless il Silenzio è già battuto: il riepilogo è quello di una vittoria.
 	if w.loop > 0:
@@ -1488,6 +1768,7 @@ func show_epilogue() -> void:
 	s.dim = 0.88
 	s.show_desc = false
 	s.hint = _keys("epilogue.hint")
+	s.set_meta("hint", "epilogue.hint")
 	s.add(MenuScreen.button({"id": "next", "label": ""}), Rect2(0, 0, 480, 250)).modulate = Color(1, 1, 1, 0)
 	s.drawer = func(c: Control) -> void:
 		PixelArt.big_text(c, _t("epilogue.%s.title" % cur.id), 240, 64, GOLD, 2, 1)
@@ -1618,6 +1899,8 @@ func item_sections(w: World) -> Array:
 			if w.forms.has(t) != has_form or (not has_form and n == 0):
 				continue
 			var tags: String = _t("timbro." + t) if has_form else _t("items.form.progress", {"timbro": _t("timbro." + t), "n": n, "max": GameData.FORM_SIZE})
+			if not has_form and w.forms.size() >= GameData.FORM_MAX:
+				tags = _t("items.form.full", {"timbro": _t("timbro." + t), "max": GameData.FORM_MAX})
 			groups.form.append({"icon": PixelArt.category_icon("forma", t), "name": _t("form.%s.name" % t), "color": GameData.TIMBRO_COLOR[t], "aura": GameData.TIMBRO_COLOR[t],
 				"tags": tags, "desc": _t("form.%s.desc" % t), "locked": not has_form})
 	var out := []
@@ -1659,6 +1942,7 @@ func _items_screen() -> MenuScreen:
 	s.title = _t("pause.items")
 	s.info = str(w.relics.size() + (1 if w.partitura != null else 0))
 	s.hint = _keys("items.keys")
+	s.set_meta("hint", "items.keys")
 	var secs := item_sections(w)
 	var all := []
 	var view := []
@@ -1731,6 +2015,7 @@ func show_pause(select := 0) -> void:
 	s.title = _t("pause.title")
 	s.info = "%s · %s" % [GameData.t("biome." + w.biome.id), _stats(w)]
 	s.hint = _keys("pause.keys")
+	s.set_meta("hint", "pause.keys")
 	s.message = _t("pause.abandon.warn") if abandon_armed else ""
 	s.message_color = "#ff8a8a"
 	s.list([
@@ -1745,8 +2030,8 @@ func show_pause(select := 0) -> void:
 	s.drawer = func(c: Control) -> void:
 		# La mappa del bioma, a sinistra del pannello.
 		if w.mode == "run":
-			PixelArt.text_shadow(c, GameData.t("pause.map"), 70, 60, "#8c95bd", 1, 1)
-			Hud.draw_map(c, w, Rect2(14, 68, 112, 104), -1)
+			PixelArt.text_shadow(c, GameData.t("pause.map"), 66, 60, "#8c95bd", 1, 1)
+			Hud.draw_map(c, w, Rect2(8, 68, 116, 150), -1)
 	_wire(s, on_pause)
 	s.key.connect(func(code: String):
 		if code == "KeyP":
@@ -1805,6 +2090,8 @@ func _hint_due(id: String, w: World, ev: Array) -> bool:
 			return w.tick >= 20
 		"attack":
 			return w.tick >= 200 and not w.enemies.is_empty()
+		"campane", "metronomo":
+			return w.weapon.id == id and w.tick >= 60 and not w.enemies.is_empty()
 		"voice":
 			return w.tick >= 420 and w.voices.any(func(v): return v.active)
 		"dash":
@@ -1874,7 +2161,7 @@ func _quick_run() -> void:
 	_save_enabled = false
 	run_cfg = null
 	run_ranked = false
-	var w := World.new(s, {"weapon": weapon, "biome": int(args.get("biome", "0")), "character": args.get("char", "corifea")})
+	var w := World.new(s, {"weapon": weapon, "biome": int(args.get("biome", "0")), "character": args.get("char", "corifea"), "arrangement": args.get("arr", "%s_base" % weapon)})
 	mode = "play"
 	game.bot = args.has("bot")
 	game.keep_panels = args.has("room")
@@ -1886,6 +2173,7 @@ func _quick_run() -> void:
 		# Verifica di un boss preciso e di una sua fase: `bossid=organaro bosshp=0.5` (vita in frazione).
 		if args.has("bossid"):
 			boss_node.boss = args.bossid
+			boss_node.template = MapGen.boss_room(w.biome, args.bossid)
 		w.enter_node(boss_node)
 		if args.has("bosshp") and w.boss != null:
 			w.boss.hp = w.boss.max_hp * float(args.bosshp)
@@ -1933,13 +2221,38 @@ func _quick_run() -> void:
 				# `event=organista_cieco`: quale evento mettere nella stanza "?" (solo per gli screenshot).
 				if args.has("event") and n.kind == "event":
 					n.event = args.event
+				# `segreta=relic|notes|ambush|lore`: cosa c'è nella stanza segreta (solo per gli screenshot).
+				if args.has("segreta") and n.kind == "secret":
+					n.reward = args.segreta
 				w.enter_node(n)
+				if n.kind == "reliquary" or n.kind == "offering":
+					w.player.x = w.pedestals[0].x
+					w.player.y = w.pedestals[0].y + 14
 				if w.altar != null:
 					# Davanti all'altare: con `bot` l'evento si apre al primo tasto Interagisci.
 					w.player.x = w.altar.x
 					w.player.y = w.altar.y + 16
 				break
 	# `explore=4`: la mappa si esplora da sola per qualche scelta (minimappa piena per gli screenshot).
+	# `passaggio`: boss già sconfitto e passaggio aperto (`passaggio=<tick>` per fermarsi durante l'apertura);
+	# `discesa`: la discesa verso il bioma dopo.
+	if args.has("passaggio") or args.has("discesa"):
+		var pn: Dictionary = w.debug_boss_room()
+		if args.has("bossid"):
+			pn.boss = args.bossid
+			pn.template = MapGen.boss_room(w.biome, args.bossid)
+		w.enter_node(pn)
+		var bs: Enemy = w.boss
+		bs.dead = true
+		w.on_boss_death(bs)
+		if w.passage != null and String(args.get("passaggio", "")).is_valid_int():
+			w.passage.t = int(args.passaggio)
+		# `scendi=<tick>`: l'eroe sta già entrando nel passaggio.
+		if args.has("scendi"):
+			w.passage.t = World.PASSAGE_OPEN
+			w.biome_timer = World.DESCEND_TICKS - int(args.scendi)
+		if args.has("discesa"):
+			w.advance_biome()
 	if args.has("explore"):
 		w.debug_explore(int(args.explore))
 	# `resti=5`: pulisce e attraversa davvero n stanze lasciando tutto a terra (oggetti rimasti sulla mappa).
@@ -1994,13 +2307,13 @@ func _quick_run() -> void:
 	if args.has("relics"):
 		for id in String(args.relics).split(",", false):
 			w.add_relic(id)
-	# `grande=2x1` (o 1x2, 2x2): entra in una stanza grande della Navata, già pulita e con le porte aperte;
+	# `grande=2x1` (o 1x2, 2x2): entra in una stanza grande del bioma in corso, già pulita e con le porte aperte;
 	# `porta=s` sceglie una stanza con una porta su quel lato. `at=600,140` sposta l'eroe (e la camera) in un punto della stanza. Solo per gli screenshot.
 	if args.has("grande"):
 		var wh := String(args.grande).split("x")
 		var want := [int(wh[0]), int(wh[1])]
 		for i in 80:
-			var m := MapGen.autoplay(MapGen.generate("%s%d" % [w.seed_text, i]))
+			var m := MapGen.autoplay(MapGen.generate("%s%d" % [w.seed_text, i], w.biome))
 			var found := {}
 			for x in m.nodes:
 				if x.size == want and x.kind == "combat":
@@ -2074,7 +2387,7 @@ func _demo_profile() -> Dictionary:
 		p.seen.relics.append(r.id)
 	for b in GameData.BIOMES.slice(0, 3):
 		p.seen.biomes.append(b.id)
-	var bosses: Array = GameData.BOSSES.keys().slice(0, 3)
+	var bosses: Array = GameData.BOSSES.keys().slice(0, 3) + ["ottonaio", "trombettiere", "ventilabro", "timpanista", "fanfara", "bibliotecario", "rilegatore", "palinsesto", "amanuense", "indice", "silenzio", "prima_voce"]
 	p.seen.bosses = bosses
 	for b in bosses:
 		p.bossKills[b] = 2
@@ -2084,6 +2397,11 @@ func _demo_profile() -> Dictionary:
 
 func _open_for_shot(which: String) -> void:
 	_save_enabled = false
+	# `char=gemella`: con quale personaggio si gira per il Sagrato (anche se è ancora bloccato).
+	if args.has("char"):
+		profile.last.character = args.char
+		if not char_unlocked(args.char):
+			profile.unlocks.append("char_" + args.char)
 	match which:
 		"title":
 			show_title()
@@ -2092,19 +2410,48 @@ func _open_for_shot(which: String) -> void:
 			menu_screen = which
 			show_menu_screen()
 		"setup", "seedrun":
-			open_setup("menu", "K7QX2P" if which == "seedrun" else null)
+			# `codice=` è il testo scritto nella run con seed, `sel=` la voce del Leggio col focus.
+			if args.get("da") == "hub":
+				enter_hub()
+			open_setup(args.get("da", "menu"), args.get("codice", "K7QX2P") if which == "seedrun" else null)
+			if args.has("sel"):
+				screen.focus_id(args.sel)
 		"heat":
 			open_setup("menu", null)
 			open_heat()
 		"codex":
 			open_codex("menu")
 			codex_cat = int(args.get("cat", "0"))
+			codex_index = int(args.get("voce", "0"))
 			show_codex()
 		"hub":
 			enter_hub()
+			if args.has("at"):
+				go_to_station(args.at)
+			# `scendi=<tick>`: l'eroe si sta già immergendo nella pozza del Portale (con più `frames`, la discesa).
+			if args.has("scendi"):
+				go_to_station("portal")
+				_black.color.a = 0.0
+				game.w.biome_timer = World.DESCEND_TICKS - int(args.scendi)
+			if args.has("hx"):
+				game.w.player.x = float(args.hx)
+				game.w.player.y = float(args.get("hy", "330"))
+			if args.has("coro"):
+				profile.bossKills = {}
+				for b in SagratoView.choir_order().slice(0, int(args.coro)):
+					profile.bossKills[b] = 1
+				game.view.sagrato.set_progress(profile)
+		"stations":
+			enter_hub()
+			show_stations()
 		"talk":
 			enter_hub()
 			start_talk(args.get("npc", "maestro"))
+			# `conv=<id> riga=<n>`: una battuta precisa, anche se il profilo non l'ha meritata.
+			for c in GameData.CONVERSATIONS:
+				if c.id == args.get("conv", ""):
+					talk_state = {"npc": c.npc, "conv": c.id, "lines": int(c.lines), "line": int(args.get("riga", "1"))}
+					show_talk_line()
 		"organ":
 			enter_hub()
 			show_organ()

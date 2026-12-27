@@ -333,15 +333,15 @@ C.coro_infinito = { slot = "back", parts = { { at = "back", dx = -9, dy = -3, ro
   ".....",
 }, 10) } } }
 
-C.faretra = { slot = "back", parts = { { at = "back", dx = -10, dy = -5, rows = {
-  "e.e...",
-  ".e.e..",
-  "..nn..",
-  ".nNn..",
-  ".nNn..",
-  ".nNn..",
-  ".nNn..",
-  "..nn..",
+C.faretra = { slot = "back", parts = { { at = "back", dx = -11, dy = -5, rows = { -- Corde tese: la matassa
+  "..PPP.",
+  ".PO.OP",
+  "PO...O",
+  "rR...O",
+  "rR...O",
+  "PO...O",
+  ".PO.OP",
+  "..PPP.",
 } } } }
 
 C.zampogna = { slot = "back", parts = { { at = "back", dx = -11, dy = -8, rows = {
@@ -377,20 +377,18 @@ C.campana_di_bronzo = { slot = "back", parts = { { at = "back", dx = -11, dy = -
   "..Q...",
 } } } }
 
-C.arco_composito = { slot = "back", parts = { { at = "back", dx = -11, dy = -7, rows = {
-  "...N",
-  "..nl",
-  ".n.l",
-  ".n.l",
-  "n..l",
-  "n..l",
-  "n..l",
-  "n..l",
-  "n..l",
-  ".n.l",
-  ".n.l",
-  "..nl",
-  "...N",
+C.arco_composito = { slot = "back", parts = { { at = "back", dx = -13, dy = -8, rows = { -- Arpa a pedali
+  "gg.....",
+  "gGggg..",
+  "gGl.lgn",
+  "gGl.lNn",
+  "gGl.lNn",
+  "gGl.Nn.",
+  "gGl.Nn.",
+  "gGlNn..",
+  "gGNn...",
+  "gGn....",
+  "nnnn...",
 } } } }
 
 -- ─── Forme dei Timbri ──────────────────────────────────────────────────

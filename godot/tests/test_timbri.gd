@@ -57,7 +57,7 @@ func test_ogni_oggetto_che_premia_uno_stato_lo_applica() -> void:
 
 func test_niente_piu_doni() -> void:
 	check(not FileAccess.file_exists("res://data/json/boons.json"), "boons.json tolto")
-	check_eq(GameData.RELICS.size(), 170, "170 reliquie nel pool")
+	check_eq(GameData.RELICS.size(), 172, "172 reliquie nel pool")
 	for id in ["cuscinetto", "sale_amaro", "zolfanello", "scintilla", "sbarra"]:
 		check(not GameData.RELIC_BY_ID.has(id), "%s tolta" % id)
 	for r in GameData.ALL_RELICS:
@@ -159,17 +159,65 @@ func test_banco_del_timbro_nel_negozio() -> void:
 	for s in 6:
 		var w := World.new("NEGOZIO%d" % s)
 		w.enter_node(w.debug_room("shop"))
-		check_eq(w.pedestals.size(), 6, "sei piedistalli (con le chiavi)")
-		var ped: Dictionary = w.pedestals[2]
+		check_eq(w.pedestals.map(func(p): return p.kind), ["relic", "relic", "heal", "key", "reroll"], "due reliquie, cura, chiavi, cambio merce")
+		var ped: Dictionary = w.pedestals[1]
 		check(ped.kind == "relic" and ped.timbro != null, "banco del Timbro")
 		check(GameData.relic_timbri(ped.relic).has(ped.timbro), "reliquia della famiglia")
-		check(ped.relic != w.pedestals[0].relic and ped.relic != w.pedestals[1].relic, "diversa dalle altre")
+		check(ped.relic != w.pedestals[0].relic, "diversa dall'altra")
 
 
 func test_organista_e_stanza_iniziale() -> void:
 	var w := World.new("INIZIO", {"character": "organista"})
 	check(GameData.relic_timbri(w.relics[0]).has("organo"), "reliquia dell'Organo")
 	check_eq(w.map.nodes[0].reward, "timbro", "la prima stanza dà una reliquia di un Timbro")
+
+
+func test_al_massimo_due_forme() -> void:
+	var w := _sandbox()
+	for t in ["ottoni", "archi", "legni"]:
+		for r in GameData.relics_of_timbro(t).filter(func(q): return not q.has("timbri")).slice(0, 3):
+			w.add_relic(r.id)
+	check_eq(w.forms, ["ottoni", "archi"], "la terza Forma non arriva")
+	check_eq(w.sources.filter(func(s): return s.kind == "form").size(), 2, "due fonti di Forma")
+
+
+## Bilanciamento (docs/plan/bilanciamento-stanze.md): gli oggetti vengono dalle stanze speciali.
+func test_oggetti_rari_nei_combattimenti() -> void:
+	var fights := 0
+	var relics := 0
+	for i in 400:
+		var m := MapGen.generate("OGGETTI%d" % i, GameData.BIOMES[i % 4])
+		check_eq(m.nodes[0].reward, "timbro" if i % 4 == 0 else "notes", "oggetto iniziale solo nel primo bioma")
+		for step in 40:
+			var f := MapGen.frontier(m)
+			if int(m.bossId) >= 0 or f.is_empty():
+				break
+			for g in f:
+				for o in MapGen.door_options(m, m.nodes[g[0]], g[1]):
+					if o.kind == "combat":
+						fights += 1
+						relics += 1 if o.reward == "relic" else 0
+						check(o.reward != "timbro", "niente più porte del Timbro")
+			MapGen.open_door(m, f[0][0], f[0][1])
+		check(m.nodes.filter(func(n): return n.kind == "secret").size() <= 1, "al più una segreta per bioma")
+	check(relics > 0 and relics < fights * 0.1, "pochi oggetti: %d su %d" % [relics, fights])
+
+
+func test_anticamera_senza_reliquie() -> void:
+	var w := World.new("ANTICAMERA")
+	w.debug_explore(20)
+	w.enter_node(w.map.nodes[int(w.map.anteId)])
+	check_eq(w.pedestals.map(func(p): return p.kind), ["heal", "key"], "solo cure e chiavi")
+	check(w.fountain != null, "con la fonte")
+
+
+func test_segreta_senza_reliquia() -> void:
+	var w := World.new("SEGRETA")
+	w.node = MapGen._node(99, 2, "secret", "notes", "segreta")
+	w.pickups.clear()
+	w._spawn_reward()
+	var kinds := w.pickups.map(func(p): return p.kind)
+	check(kinds.has("key") and kinds.has("pile") and not kinds.has("relic"), "Note e una chiave")
 
 
 func test_duetti_chiusi_dal_pacchetto() -> void:

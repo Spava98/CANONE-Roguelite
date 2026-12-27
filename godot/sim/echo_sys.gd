@@ -55,7 +55,7 @@ static func update_voices(w: World) -> void:
 		v.ws.charge = f.charge
 		v.ws.charging = f.charging
 		# Biblioteca Muta: nel silenzio la Voce ti segue ma non suona.
-		var muted := w.is_silenced(x, y)
+		var muted := w.is_silenced(x, y) or w.tick < w.sewn_until or w.tick < v.faded or Indice.mutes(w, x, y)
 		if muted and not v.muted:
 			impl.cancel(w, v)
 		v.muted = muted

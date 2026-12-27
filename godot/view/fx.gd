@@ -20,6 +20,18 @@ var ghosts: Array = []
 var bolts: Array = []
 var pulses: Array = []
 var trauma := 0.0
+## Stanchezza della scossa, 0–1: sale a ogni colpo del combattimento e scende da sola. Più è alta, meno i colpi
+## muovono lo schermo: il primo Accordo si sente, una raffica di Accordi lascia l'immagine ferma e leggibile.
+var tired := 0.0
+const TIRED_GAIN := 0.5
+const TIRED_DECAY := 0.7
+## Tetto della scossa dei colpi, da riposata a stanca (la scossa in pixel è 7 × trauma²: 1,75 e 0,3).
+const HIT_CAP := 0.5
+const HIT_CAP_TIRED := 0.2
+## Accordi ravvicinati: una scritta sola che conta, invece di una pila di «ACCORDO!».
+const CHORD_CHAIN := 0.7
+var _chord_popup: Variant = null
+var chord_run := 0
 var slowmo := 0.0
 var beat_pulse := 0.0
 var flash_a := 0.0
@@ -48,6 +60,24 @@ static func voice_color(i: int) -> String:
 
 func _trauma(v: float) -> void:
 	trauma = minf(1.0, trauma + v * T.shake_scale)
+
+
+## Scossa dei colpi che nel combattimento arrivano a raffica (colpi, Accordi, reazioni, uccisioni): ha un tetto e
+## si stanca. Parate, ferite e mosse dei boss usano `_trauma`: sono avvisi e devono sentirsi sempre.
+func _hit_trauma(v: float) -> void:
+	var cap := lerpf(HIT_CAP, HIT_CAP_TIRED, tired) * T.shake_scale
+	trauma = maxf(trauma, minf(cap, trauma + v * (1 - 0.8 * tired) * T.shake_scale))
+	tired = minf(1, tired + v * TIRED_GAIN)
+
+
+func _chord_text(x: float, y: float) -> void:
+	if _chord_popup != null and _chord_popup.life > 0 and _chord_popup.max - _chord_popup.life < CHORD_CHAIN and numbers.has(_chord_popup):
+		chord_run += 1
+		_chord_popup.merge({"x": x, "y": y, "life": _chord_popup.max, "text": "%s ×%d" % [_t("banner.chord"), chord_run]}, true)
+		return
+	chord_run = 1
+	_popup(x, y, _t("banner.chord"), "#ffcf5c", 0.9)
+	_chord_popup = numbers[-1]
 
 
 func _flash(color: Variant, a: float) -> void:
@@ -102,14 +132,54 @@ static func _t(key: String, params := {}) -> String:
 
 ## Da chiamare dopo ogni tick di simulazione, prima di svuotare w.events.
 func consume(w: World) -> void:
+	if audio != null and OttonaioView.note_due(w):
+		# La tromba dello stampo: una nota sola, piena, e basta.
+		audio.tone(349.23, 2.4, "triangle", 0.2)
+		audio.tone(698.46, 2.4, "triangle", 0.06)
+	if audio != null:
+		for n in TrombettiereView.notes(w) + VentilabroView.notes(w) + TimpanistaView.notes(w) + FanfaraView.notes(w) + BibliotecarioView.notes(w) + RilegatoreView.notes(w) + AmanuenseView.notes(w) + PalinsestoView.notes(w) + IndiceView.notes(w) + CampanoneView.notes(w) + ContrappesoView.notes(w) + CarillonistaView.notes(w) + OrologioView.notes(w) + ScampanioView.notes(w) + SilenzioView.notes(w) + PrimaVoceView.notes(w):
+			audio.tone(n[0], n[1], n[2], n[3])
+	if FanfaraView.title_due(w):
+		_banner(_t("banner.fanfara3"), 2.2, "#6fd6ff")
+	if BibliotecarioView.title_due(w):
+		_banner(_t("banner.bibliotecario3"), 2.2, "#6fd6ff")
+	var title := PalinsestoView.title_due(w)
+	if title != "":
+		_banner(_t(title), 2.2, "#ffcf5c" if title.ends_with("3") else "#f1e6c0")
+	title = CampanoneView.title_due(w)
+	if title != "":
+		_banner(_t(title), 2.2, "#dba070" if title.ends_with("2") else "#a9a294")
+	title = OrologioView.title_due(w)
+	if title != "":
+		_banner(_t(title), 2.2, "#ffcf5c" if title.ends_with("3") else "#a8c0d0")
+		_trauma(0.3)
+		if title.ends_with("3"):
+			_burst(240, 106, 40, 40, 190, 0.7, "#d0dce0", false)
+	title = ScampanioView.title_due(w)
+	if title != "":
+		_banner(_t(title), 2.2, "#e6a648" if title.ends_with("2") else "#a8c0d0")
+	title = SilenzioView.title_due(w)
+	if title == "":
+		title = PrimaVoceView.title_due(w)
+	if title != "":
+		_banner(_t(title), 2.2, "#fffaf0")
+	title = IndiceView.title_due(w)
+	if title != "":
+		_banner(_t(title), 2.2, "#f0926c")
+		_trauma(0.35)
 	var active_voices := 0
 	if audio != null:
 		for v in w.voices:
 			if v.active:
 				active_voices += 1
+	if audio != null and Tolls.rings_home(w):
+		audio.play("bell", 0.55)
+	var still := CampanoneView.silent(w)
 	for ev in w.events:
-		if audio != null:
+		if audio != null and not still:
 			_sound(w, ev, active_voices)
+		if CampanoneView.effects(self, w, ev) or ContrappesoView.here(w) and ContrappesoView.effects(self, w, ev) or CarillonistaView.here(w) and CarillonistaView.effects(self, w, ev) or OrologioView.here(w) and OrologioView.effects(self, w, ev) or ScampanioView.here(w) and ScampanioView.effects(self, w, ev) or SilenzioView.here(w) and SilenzioView.effects(self, w, ev) or PrimaVoceView.here(w) and PrimaVoceView.effects(self, w, ev):
+			continue
 		match ev.type:
 			"beat":
 				if not ev.get("half", false):
@@ -131,31 +201,38 @@ func consume(w: World) -> void:
 				var c: String = "#d8ffd0" if mine else voice_color(ev.voice)
 				_burst(ev.x + ev.dx * 8, ev.y - 3 + ev.dy * 8, 4 + roundi(ev.charge * 8), 30, 120, 0.25, c, true, ev.dx, ev.dy, 0.4)
 				if mine and ev.charge >= 0.95:
-					_trauma(0.12)
+					_hit_trauma(0.12)
 			"detonate":
 				if ev.count > 0:
-					_trauma(0.2 + ev.count * 0.05)
+					_hit_trauma(0.2 + ev.count * 0.05)
 			"bellPlace":
-				_ring(ev.x, ev.y, 2, 12, 0.2, "#ffd27a")
+				pass # il volo lo disegna CampaneView
+			"bellLand":
+				_ring(ev.x, ev.y, 4, ev.r, 0.28, "#fff2c4")
+				_burst(ev.x, ev.y + 2, 8, 30, 90, 0.3, "#c9b37a", true)
+				_hit_trauma(0.08)
+			"bellBack":
+				_burst(ev.x, ev.y - 6, 10, 20, 80, 0.35, "#ffd27a", true)
 			"bellRing":
 				var mine: bool = ev.voice < 0
 				_ring(ev.x, ev.y, 3, ev.r, 0.22, "#ffd27a" if mine else voice_color(ev.voice))
-				_trauma(0.06 if mine else 0.02)
+				_hit_trauma(0.06 if mine else 0.02)
 			"pulse":
 				var mine: bool = ev.voice < 0
-				var c: String = ("#ffffff" if ev.streak >= 4 else "#6fd6ff") if mine else voice_color(ev.voice)
-				pulses.append({"x": ev.x, "y": ev.y, "dx": ev.dx, "dy": ev.dy, "len": ev.len, "life": 0.18, "max": 0.18, "color": PixelArt.col(c), "width": 1 + ev.streak})
+				var c: String = ("#ffffff" if ev.streak >= int(w.weapon.maxStreak) else MetronomoView.color(w)) if mine else voice_color(ev.voice)
+				pulses.append({"x": ev.x, "y": ev.y, "dx": ev.dx, "dy": ev.dy, "len": ev.len, "life": 0.18, "max": 0.18, "color": PixelArt.col(c), "width": 1 + mini(5, ev.streak)})
 				if mine:
-					_trauma(0.05 * ev.streak)
+					_hit_trauma(0.05 * ev.streak)
 			"battuta":
-				_ring(ev.x, ev.y, 4, ev.r, 0.25, "#6fd6ff" if ev.voice < 0 else voice_color(ev.voice))
+				_ring(ev.x, ev.y, 4, ev.r, 0.25, MetronomoView.color(w) if ev.voice < 0 else voice_color(ev.voice))
 				_burst(ev.x, ev.y, 16, 60, 200, 0.3, "#bff4ff", true)
-				_trauma(0.35 if ev.voice < 0 else 0.1)
+				_hit_trauma(0.35 if ev.voice < 0 else 0.1)
 			"hit":
 				if ev.kind == "status":
 					numbers.append({"x": ev.x + rand() * 8 - 4, "y": ev.y - 8, "life": 0.45, "max": 0.45, "text": str(int(ev.damage)), "color": PixelArt.col("#ffab6b"), "scale": 1})
 					_burst(ev.x, ev.y - 3, 2, 10, 40, 0.3, "#ff8a3d", true, 0, -1, 0.6)
 					continue
+				SilenzioEnv.strike(w, ev.x, ev.y, ev.get("heavy", false))
 				var mine: bool = ev.voice < 0
 				var direct: bool = ev.kind == "weapon" or ev.kind == "dash"
 				var heavy: bool = ev.get("heavy", false)
@@ -168,14 +245,15 @@ func consume(w: World) -> void:
 					_popup(ev.x, ev.y - 22, _t("banner.crit"), "#ff6b6b", 0.6)
 				if ev.get("onBeat", false):
 					_popup(ev.x, ev.y - 22, _t("banner.onbeat"), "#9dff9a", 0.6)
-				_trauma((0.34 if heavy else (0.15 if direct else 0.06)) * (1.0 if mine else 0.4))
+				_hit_trauma((0.34 if heavy else (0.15 if direct else 0.06)) * (1.0 if mine else 0.4))
 			"chord":
+				BibliotecaEnv.hear(w, ev.x, ev.y)
 				_ring(ev.x, ev.y, 4, ev.r + 10, 0.32, "#ffcf5c")
 				_ring(ev.x, ev.y, 2, ev.r * 0.6, 0.22, "#ffffff")
-				_burst(ev.x, ev.y, 28, 60, 260, 0.45, "#ffcf5c", true)
-				_trauma(0.5)
-				_flash("#ffe9a8", 0.16)
-				_popup(ev.x, ev.y - 20, _t("banner.chord"), "#ffcf5c", 0.9)
+				_burst(ev.x, ev.y, roundi(lerpf(28, 10, tired)), 60, 260, 0.45, "#ffcf5c", true)
+				_flash("#ffe9a8", 0.16 * (1 - tired))
+				_hit_trauma(0.5)
+				_chord_text(ev.x, ev.y - 20)
 			"dash":
 				var mine: bool = ev.voice < 0
 				_burst(ev.x, ev.y + 3, 7, 20, 90, 0.3, "#9fb0e0" if mine else voice_color(ev.voice), false, -ev.dx, -ev.dy, 0.6)
@@ -189,6 +267,98 @@ func consume(w: World) -> void:
 				_trauma(1)
 				_burst(ev.x, ev.y, 50, 40, 300, 0.9, "#f1e6c0", true)
 			"enemyDie":
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "ottonaio":
+					# Niente esplosione: lascia cadere le mani e cammina verso lo stampo.
+					slowmo = 0.5
+					_trauma(0.25)
+					_burst(ev.x, ev.y, 16, 10, 60, 0.9, "#ffb040", false)
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "trombettiere":
+					# Resta in piedi: raddrizza la tromba e suona l'alt.
+					slowmo = 0.5
+					_trauma(0.25)
+					_burst(ev.x, ev.y - 14, 18, 15, 80, 0.8, "#f1e6c0", false)
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "ventilabro":
+					# Nessuna esplosione: prende l'ultimo fiato, e lo tiene.
+					slowmo = 0.5
+					_trauma(0.25)
+					_burst(ev.x, ev.y, 14, 10, 60, 0.9, "#e6ae78", false)
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "timpanista":
+					# Nessuna esplosione: smette di battere.
+					slowmo = 0.5
+					_trauma(0.25)
+					_burst(ev.x, ev.y - 10, 14, 10, 60, 0.9, "#e6c79a", false)
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "bibliotecario":
+					# Nessuna esplosione: la sala tace.
+					slowmo = 0.5
+					_trauma(0.25)
+					_burst(ev.x, ev.y - 24, 14, 10, 60, 0.9, "#f1e6c0", false)
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "palinsesto":
+					# Nessuna esplosione: l'inchiostro scivola via.
+					slowmo = 0.5
+					_trauma(0.25)
+					_burst(ev.x, ev.y, 14, 10, 60, 0.9, "#ffcf5c", false)
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "amanuense":
+					# Nessuna esplosione: gli cade la penna.
+					slowmo = 0.5
+					_trauma(0.15)
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "contrappeso":
+					# Non esplode: si va a posare (ContrappesoView.draw_death).
+					_burst(ev.x, ev.y, 16, 20, 110, 0.6, "#a39c8c", false)
+					_trauma(0.35)
+					slowmo = 0.5
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id in ["silenzio", "prima_voce"]:
+					# Non esplode niente: scende l'ultima linea (SilenzioView), o viene a cantare con te (PrimaVoceView).
+					slowmo = 0.5
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "scampanio":
+					# Non esplode: si siede (ScampanioView.draw_death).
+					_burst(ev.x, ev.y - 20, 12, 20, 90, 0.6, "#dcae50", false)
+					_trauma(0.2)
+					slowmo = 0.5
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "orologio":
+					# Non esplode: si ferma tutto (OrologioView.draw_death).
+					_trauma(0.2)
+					slowmo = 0.5
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "carillonista":
+					# Non esplode: ha ancora il suo Motivo da finire (CarillonistaView.draw_death).
+					_burst(ev.x, ev.y - 10, 14, 20, 110, 0.6, "#f6d888", false)
+					_trauma(0.3)
+					slowmo = 0.5
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "campanone":
+					# Nessuna esplosione: le corde scendono a riprenderla.
+					slowmo = 0.5
+					_trauma(0.3)
+					_burst(ev.x, ev.y, 14, 10, 60, 0.9, "#a9a294", false)
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "indice":
+					# Nessuna esplosione: cerca ancora qualcuno da indicare.
+					slowmo = 0.5
+					_trauma(0.2)
+					_burst(ev.x, ev.y - 24, 14, 10, 60, 0.9, "#f1e6c0", false)
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "rilegatore":
+					# Nessuna esplosione: il filo si sfila.
+					slowmo = 0.5
+					_trauma(0.25)
+					_burst(ev.x, ev.y - 10, 14, 10, 60, 0.9, "#f1e6c0", false)
+					continue
+				if ev.get("boss", false) and w.boss != null and w.boss.boss.id == "fanfara":
+					# Nessuna esplosione: marcia fino al centro della piazza e dà l'alt.
+					slowmo = 0.5
+					_trauma(0.25)
+					_burst(ev.x, ev.y - 10, 14, 10, 60, 0.9, "#e6c79a", false)
+					continue
 				if ev.get("boss", false):
 					slowmo = 1.6
 					_trauma(1)
@@ -198,14 +368,30 @@ func consume(w: World) -> void:
 					for i in 4:
 						_ring(ev.x, ev.y, 10 + i * 10, 80 + i * 40, 0.5 + i * 0.15, "#ffcf5c" if i % 2 else "#7fb0ff")
 					continue
+				if SilenzioEnv.here(w):
+					# Si sfanno in righe (SilenzioEnv.draw_death): niente scoppio.
+					_burst(ev.x, ev.y, 6, 10, 50, 0.6, "#d8d4c8", false)
+					_hit_trauma(0.1 + ev.r * 0.02)
+					continue
 				_burst(ev.x, ev.y, roundi(10 + ev.r * 1.6), 40, 200 + ev.r * 8, 0.4, ev.color, true)
 				_burst(ev.x, ev.y, 5, 20, 80, 0.5, "#ffffff", false)
 				_ring(ev.x, ev.y, ev.r, ev.r * 3 + 6, 0.2, ev.color)
-				_trauma(0.1 + ev.r * 0.02)
+				_hit_trauma(0.1 + ev.r * 0.02)
 			"slam":
 				_ring(ev.x, ev.y, 6, ev.r + 4, 0.26, "#ffb347")
 				_burst(ev.x, ev.y, 20, 40, 200, 0.4, "#d8b27a", false)
 				_trauma(0.45)
+			"bandRun":
+				_trauma(0.3)
+				_burst(ev.x, ev.y + 8, 14, 20, 110, 0.4, "#b8a48c", false)
+			"bassDrum":
+				_ring(ev.x, ev.y - 8, 8, 60 if ev.strong else 30, 0.25, "#ffe9a0")
+				_trauma(0.35 if ev.strong else 0.12)
+			"bandListen":
+				_ring(ev.x, ev.y - 10, 30, 8, 0.4, "#6fd6ff")
+				numbers.append({"x": ev.x, "y": ev.y - 44, "life": 0.9, "max": 0.9, "text": _t("banner.listen"), "color": PixelArt.col("#6fd6ff"), "scale": 1})
+			"lastCall":
+				_burst(ev.x, ev.y - 8, 8, 30, 120, 0.3, "#ffcf5c", true)
 			"shield":
 				beams.append({"x1": ev.x, "y1": ev.y, "x2": ev.tx, "y2": ev.ty, "life": 0.3, "max": 0.3, "color": PixelArt.col("#7ff0de")})
 			"spawn":
@@ -235,18 +421,18 @@ func consume(w: World) -> void:
 				_popup(ev.x, ev.y - 26, _t("banner.reaction.%s" % ev.id), ev.color, 0.9)
 				_ring(ev.x, ev.y, 4, 30, 0.3, ev.color)
 				_burst(ev.x, ev.y, 18, 40, 180, 0.4, ev.color, true)
-				_trauma(0.2)
+				_hit_trauma(0.2)
 			"lightning":
 				bolts.append({"pts": (ev.pts as Array).duplicate(), "life": 0.2, "max": 0.2})
 				var pts: Array = ev.pts
 				for i in range(2, pts.size(), 2):
 					_burst(pts[i], pts[i + 1], 6, 30, 140, 0.25, "#fff27a", true)
-				_trauma(0.14)
-				_flash("#fff6c0", 0.06)
+				_flash("#fff6c0", 0.06 * (1 - tired))
+				_hit_trauma(0.14)
 			"explode":
 				_ring(ev.x, ev.y, 3, ev.r, 0.24, "#ffcf5c")
 				_burst(ev.x, ev.y, 18, 40, 200, 0.4, "#ffb347", true)
-				_trauma(0.25)
+				_hit_trauma(0.25)
 			"pickup":
 				match ev.kind:
 					"relic":
@@ -268,6 +454,10 @@ func consume(w: World) -> void:
 				fade = 1.0
 				if ev.kind == "shop":
 					_banner(_t("banner.shop"), 1.4, "#ffd27a")
+				elif ev.kind == "reliquary":
+					_banner(_t("banner.reliquary"), 1.8, "#8affc8")
+				elif ev.kind == "offering":
+					_banner(_t("banner.offering"), 1.4, "#ffa95c")
 				elif ev.kind == "fountain":
 					_banner(_t("banner.fountain"), 1.4, "#6fd6ff")
 				elif (ev.kind == "boss" or ev.kind == "miniboss") and w.boss != null and w.boss.boss != null:
@@ -282,6 +472,19 @@ func consume(w: World) -> void:
 				_burst(ev.x, ev.y, 48, 50, 200, 0.9, tc, true)
 				_ring(ev.x, ev.y, 6, 70, 0.6, tc)
 				_banner(_t("form.gain", {"name": _t("form.%s.name" % ev.timbro)}), 2.0, tc)
+			"ambush":
+				_banner(_t("banner.ambush"), 1.6, "#ff6b6b")
+				_trauma(0.5)
+			"caseOpen":
+				_ring(ev.x, ev.y - 10, 4, 44, 0.45, "#8affc8")
+				_burst(ev.x, ev.y - 10, 30, 30, 150, 0.6, "#ffe08a", true)
+			"offering":
+				_burst(ev.x, ev.y - 16, 12, 20, 90, 0.4, "#ffd27a", true)
+				if ev.gift == "relic":
+					_ring(ev.x, ev.y - 10, 4, 50, 0.5, "#ffa95c")
+					_burst(ev.x, ev.y - 10, 30, 30, 150, 0.6, "#ffe08a", true)
+				elif ev.gift == "key":
+					_popup(ev.x, ev.y - 42, _t("popup.key"), "#ffcf5c")
 			"buy":
 				_burst(ev.x, ev.y, 16, 30, 140, 0.5, "#ffd27a", true)
 			"denied":
@@ -296,6 +499,35 @@ func consume(w: World) -> void:
 				_burst(ev.x, ev.y, 40, 30, 160, 0.8, "#6fd6ff", true, 0, -1, 0.8)
 			"hazardHit":
 				var hk: String = ev.kind
+				if hk == "passo" or hk == "copia":
+					_burst(ev.x, ev.y, 4 if hk == "passo" else 8, 20, 80, 0.3, "#26305a", false, 0, -1, 1)
+					_trauma(0.02 if hk == "passo" else 0.1)
+				elif hk in PalinsestoView.INK_KINDS:
+					# Inchiostro: solo la goccia schizza; pagine e parole passano a decine.
+					if hk == "blot":
+						_burst(ev.x, ev.y, 6, 20, 80, 0.3, "#3a3f5e", false, 0, -1, 1)
+						_trauma(0.06)
+					elif hk == "blade":
+						_trauma(0.2)
+					continue
+				if hk in IndiceView.KINDS:
+					if hk == "timbro":
+						_burst(ev.x, ev.y, 8, 20, 90, 0.3, "#a02c3c", false)
+						_trauma(0.08)
+					elif hk == "scheda":
+						_burst(ev.x, ev.y, 10, 30, 120, 0.4, "#f1e6c0", false)
+						_trauma(0.08)
+					elif hk == "vietato":
+						_trauma(0.1)
+					continue
+				if hk == "melt" or hk == "pour":
+					_burst(ev.x, ev.y, 8, 20, 90, 0.4, "#ffb040", true, 0, -1, 1.2)
+					_trauma(0.08)
+					continue
+				if hk == "cane":
+					_burst(ev.x, ev.y, 16, 30, 130, 0.45, "#ffb040", true, 0, -1, 1.2)
+					_trauma(0.18)
+					continue
 				_ring(ev.x, ev.y, 2, ev.r + 6, 0.25, "#7fd6b0" if hk == "emerge" else ("#c9b37a" if hk == "pipe" else "#ffb347"))
 				_burst(ev.x, ev.y, 14, 40, 190, 0.4, "#bff4ff" if hk == "emerge" else "#d8c38a", false, 0, -1, 1.2)
 				_trauma(0.22 if hk == "pipe" else 0.3)
@@ -306,6 +538,56 @@ func consume(w: World) -> void:
 			"summon":
 				_ring(ev.x, ev.y, 4, 26, 0.3, "#9a6fd0")
 			"bossPhase":
+				if ev.get("banner") in ["banner.bibliotecario2", "banner.bibliotecario3"]:
+					# Niente scoppio: è uno che abbassa la voce. Il titolo dell'ultima fase aspetta il primo cassetto.
+					slowmo = 0.5
+					_trauma(0.3)
+					if ev.banner == "banner.bibliotecario2":
+						_banner(_t(ev.banner), 2.2, "#b090e0")
+					continue
+				if ev.get("banner") in ["banner.palinsesto2", "banner.palinsesto3"]:
+					# Lo raschiano ancora: niente scoppio. I titoli aspettano (PalinsestoView.title_due).
+					slowmo = 0.5
+					_trauma(0.25)
+					continue
+				if ContrappesoView.here(w):
+					# Si spezza una fascia: niente scoppio, solo il titolo.
+					slowmo = 0.5
+					_trauma(0.3)
+					_banner(_t(ev.banner), 2.2, "#cdc5b0")
+					continue
+				if OrologioView.here(w) or ScampanioView.here(w) or SilenzioView.here(w) and (SilenzioView.boss(w) != null or PrimaVoceView.here(w)):
+					# Il titolo arriva a metà del cambio (OrologioView.title_due).
+					slowmo = 0.5
+					_trauma(0.25)
+					continue
+				if CarillonistaView.here(w):
+					slowmo = 0.5
+					_trauma(0.35)
+					_banner(_t(ev.banner), 2.2, "#e07a50")
+					continue
+				if CampanoneView.here(w):
+					# Niente scoppio: il titolo arriva con lo schianto, o quando finisce il silenzio (CampanoneView.title_due).
+					slowmo = 0.4
+					_trauma(0.3)
+					continue
+				if ev.get("banner") in ["banner.indice2", "banner.indice3"]:
+					# Niente scoppio: sfoglia, e il titolo arriva con la X (IndiceView.title_due).
+					slowmo = 0.5
+					_trauma(0.25)
+					continue
+				if ev.get("banner") in ["banner.rilegatore2", "banner.amanuense2"]:
+					# Il rocchetto è vuoto, il calamaio anche: niente scoppio, solo il titolo.
+					slowmo = 0.5
+					_trauma(0.25)
+					_banner(_t(ev.banner), 2.2, "#f1e6c0")
+					continue
+				if ev.get("banner") == "banner.fanfara3":
+					# La banda si scioglie: niente scoppio, il titolo arriva quando sono caduti tutti.
+					slowmo = 0.5
+					_flash("#6fd6ff", 0.2)
+					_trauma(0.4)
+					continue
 				slowmo = 1.1
 				_flash("#6fd6ff", 0.5)
 				_trauma(1)
@@ -313,11 +595,113 @@ func consume(w: World) -> void:
 					_banner(_t(ev.banner), 2.2, "#6fd6ff")
 				for i in 3:
 					_ring(ev.x, ev.y, 10, 120 + i * 60, 0.6 + i * 0.2, "#6fd6ff")
+			"breathOut":
+				_trauma(0.7 if ev.get("strong", false) else 0.2)
+				_ring(ev.x, ev.y, 20, 260 if ev.get("strong", false) else 120, 0.5, "#fff6d8")
+			"gulp":
+				_ring(ev.x, ev.y, 16, 4, 0.2, "#6fd6ff" if ev.tuned else "#e6c79a")
+			"shelterDust":
+				_burst(ev.x, ev.y - 14, 34, 10, 90, 0.7, "#b4924c", false)
+				_burst(ev.x, ev.y, 16, 10, 60, 0.9, "#e6c79a", false)
+			"caneDown":
+				OttonaioView.cane_gone(w, ev.x, ev.y)
+				_burst(ev.x, ev.y, 8, 15, 60, 0.4, "#69666c", false)
+			"quench":
+				_burst(ev.x, ev.y - 46, 40, 40, 190, 0.7, "#c9f0dc", false, 0, -1, 2.0)
+				_ring(ev.x, ev.y - 20, 8, 150, 0.7, "#b4bcd0")
+				_trauma(0.15)
+			"jet":
+				_trauma(0.12)
+			"drum":
+				if ev.tuned:
+					_ring(ev.x, ev.y, 6, 34, 0.35, "#6fd6ff")
+					_burst(ev.x, ev.y - 4, 14, 30, 130, 0.4, "#6fd6ff", true)
+				else:
+					_ring(ev.x, ev.y, 8, 30, 0.2, "#ffe9a0")
+					_burst(ev.x, ev.y - 4, 10, 30, 110, 0.35, "#d8b27a", false)
+					_trauma(0.3)
+			"drumGround":
+				_burst(ev.x, ev.y + 8, 16, 40, 160, 0.4, "#d8b27a", false)
+				for i in 6:
+					# I bulloni saltano dalla lamiera.
+					_burst(lerpf(w.ax0 + 20, w.ax1 - 20, rand()), lerpf(w.ay0 + 30, w.ay1 - 10, rand()), 2, 20, 60, 0.35, "#dabe74", false, 0, -1, 1.2)
+				_trauma(0.35)
+			"drumRoll":
+				_trauma(0.1 + 0.06 * int(ev.n))
+			"boilerVent":
+				_burst(ev.x, ev.y - 34, 30, 30, 140, 0.8, "#c9d6dc", false, 0, -1, 1.6)
+			"tempoLost":
+				_popup(ev.x, ev.y - 50, _t("banner.tempo"), "#6fd6ff", 1.1)
+				_ring(ev.x, ev.y, 6, 60, 0.4, "#6fd6ff")
+				_trauma(0.3)
+			"breathBreak":
+				_popup(ev.x, ev.y - 50, _t("banner.breath"), "#6fd6ff", 1.1)
+				_burst(ev.x, ev.y - 20, 30, 40, 180, 0.6, "#c9f0dc", false)
+				for i in 2:
+					_ring(ev.x, ev.y - 16, 6, 40 + i * 26, 0.4 + i * 0.15, "#6fd6ff")
+				_trauma(0.3)
 			"organ":
-				_ring(ev.x, ev.y - 10, 4, 18, 0.25, "#fff0a0" if ev.get("tuned", false) else "#ffb85c")
+				_ring(ev.x, ev.y - 10, 4, 18, 0.25, "#6fd6ff" if ev.get("tuned", false) else "#ffb85c")
 			"steal":
 				_popup(ev.x, ev.y - 16, _t("banner.steal"), "#b090ff", 0.9)
 				_ring(ev.x, ev.y, 18, 4, 0.3, "#b090ff")
+			"librarianMute":
+				_ring(ev.x, ev.y - 20, 40, 6, 0.4, "#b090e0")
+				_ring(ev.x, ev.y - 20, 30, 4, 0.55, "#c9bcf0")
+				_burst(ev.x, ev.y - 36, 12, 10, 50, 0.6, "#f1e6c0", false)
+				_trauma(0.12)
+			"stitch":
+				_burst(ev.x, ev.y, 7, 20, 80, 0.3, "#f1e6c0", false)
+				_trauma(0.08)
+			"knot":
+				_ring(ev.x, ev.y, 3, 18, 0.35, "#6fd6ff")
+				_burst(ev.x, ev.y, 8, 20, 90, 0.4, "#6fd6ff", true)
+			"stitchPull", "webPull":
+				_trauma(0.16 if ev.type == "stitchPull" else 0.28)
+			"noteRead":
+				_ring(ev.x, ev.y, 3, 20, 0.35, "#6fd6ff")
+				_burst(ev.x, ev.y, 8, 20, 90, 0.4, "#6fd6ff", true)
+			"bossRead":
+				_ring(ev.x, ev.y - 20, 10, 90, 0.7, "#6fd6ff")
+				_flash("#6fd6ff", 0.15)
+			"copyNote":
+				_burst(ev.x + 6, ev.y - 20, 4, 10, 40, 0.3, "#465490", false)
+			"inkStain":
+				_burst(ev.x, ev.y - 14, 26, 30, 140, 0.6, "#26305a", false, 0, -1, 1)
+				_ring(ev.x, ev.y - 10, 6, 40, 0.35, "#6fd6ff")
+				_trauma(0.3)
+			"noteGiven":
+				_ring(ev.x, ev.y - 60, 6, 80, 0.7, "#ffcf5c")
+				_burst(ev.px, ev.py - 10, 10, 20, 90, 0.4, "#ffe9a0", true)
+				_flash("#ffcf5c", 0.12)
+			"noteLost":
+				_ring(ev.x, ev.y - 60, 14, 3, 0.3, "#8ea4c4")
+			"voiceFaded":
+				_burst(ev.x, ev.y - 8, 10, 20, 80, 0.4, "#f1e6c0", false)
+			"voicesSewn":
+				for sewn in w.voices:
+					if sewn.active:
+						_ring(sewn.x, sewn.y - 8, 16, 4, 0.3, "#f1e6c0")
+			"tangled":
+				_ring(ev.x, ev.y - 6, 44, 8, 0.35, "#f1e6c0")
+				_trauma(0.1)
+			"seize":
+				_ring(ev.tx, ev.ty - 6, 22, 6, 0.35, "#6fd6ff")
+			"bookHit":
+				_burst(ev.x, ev.y - 8, 10, 30, 120, 0.35, "#f1e6c0", false)
+				_ring(ev.x, ev.y - 6, 4, 16, 0.2, "#d2f4ff")
+				_trauma(0.12)
+			"bookOpen":
+				_ring(ev.x, ev.y - 6, 4, 34 if ev.broken else 24, 0.4, "#6fd6ff")
+				_burst(ev.x, ev.y - 8, 26 if ev.broken else 10, 30, 150, 0.6, "#6fd6ff", true)
+				if ev.broken:
+					_burst(ev.x, ev.y - 8, 18, 20, 110, 0.8, "#f1e6c0", false)
+					_trauma(0.35)
+				if ev.voice >= 0:
+					_popup(ev.x, ev.y - 26, _t("banner.free"), "#f1e6c0", 0.9)
+			"outcry":
+				_ring(ev.x, ev.y - 20, 6, 50, 0.4, "#6fd6ff")
+				_trauma(0.12)
 			"voiceFree":
 				_popup(ev.x, ev.y - 16, _t("banner.free"), "#f1e6c0", 0.9)
 				_ring(ev.x, ev.y, 4, 26, 0.35, "#f1e6c0")
@@ -325,16 +709,41 @@ func consume(w: World) -> void:
 				_trauma(0.25)
 			"pitOpen":
 				_trauma(0.3)
-				_burst(ev.x, ev.y, 14, 20, 90, 0.5, "#4a4440", false)
+				_burst(ev.x, ev.y, 14, 20, 90, 0.5, "#64544a", false)
 			"countdown":
 				if ev.get("win", false):
 					_banner(_t("banner.countdownWin"), 1.4, "#ffcf5c")
 				else:
 					_banner(_t("banner.countdownLost"), 1.6, "#ff5a7a")
 			"tune":
-				_popup(ev.x, ev.y - 30, _t("banner.tune"), "#fff0a0", 0.8)
-				_ring(ev.x, ev.y - 10, 20, 6, 0.3, "#fff0a0")
+				_popup(ev.x, ev.y - 30, _t("banner.tune"), "#6fd6ff", 0.8)
+				_ring(ev.x, ev.y - 10, 20, 6, 0.3, "#6fd6ff")
+			"passage":
+				# Il pavimento si apre: polvere, un cerchio di luce del bioma di sotto e il suo nome.
+				var pc: String = Passages.color(ev.to)
+				_ring(ev.x, ev.y, 6, 60, 0.6, pc)
+				_ring(ev.x, ev.y, 2, 90, 0.9, pc)
+				_burst(ev.x, ev.y, 34, 30, 150, 0.7, "#8a7f70", false, 0, -1, 2.4)
+				_burst(ev.x, ev.y, 20, 20, 90, 1.0, pc, true, 0, -1, 1.0)
+				_banner(_t("passage.%s.name" % ev.to), 2.2, pc)
+				_trauma(0.45)
+			"dive":
+				# L'entrata: acqua nella pozza e nella Canna Maestra, pagine, faville della campana; nella Pausa niente schizza, è il buio che si chiude.
+				var dc: String = Passages.color(ev.to)
+				if ev.to == "silenzio":
+					_ring(ev.x, ev.y, 46, 2, 0.4, dc)
+				else:
+					var spray: String = {"navata": "#c9f0dc", "canneto": "#9fe6ee", "biblioteca": "#f1e6c0"}.get(ev.to, dc)
+					_burst(ev.x, ev.y, 26, 40, 130, 0.55, spray, false, 0, -1, 1.0)
+					_burst(ev.x, ev.y, 12, 20, 80, 0.6, dc, true, 0, -1, 1.3)
+					_ring(ev.x, ev.y, 4, 34, 0.45, dc)
+				_trauma(0.22)
+			"descend":
+				_ring(ev.x, ev.y, 40, 4, 0.5, Passages.color(ev.to))
 			"biome":
+				# Dopo una discesa il nome l'ha già detto la scena (view/descent_scene.gd): qui resta il giro da capo.
+				if ev.has("from"):
+					continue
 				_banner(_t("hud.biome.%s" % ev.biome), 2.2, "#f1e6c0")
 			"victory":
 				_banner(_t("banner.victory"), 3, "#ffcf5c")
@@ -344,22 +753,25 @@ func consume(w: World) -> void:
 	# Scie dello scatto: una sagoma per tick, per il giocatore e per ogni Voce.
 	var p := w.player
 	if p.state == "dash":
-		ghosts.append({"x": p.x, "y": p.y, "face": p.face, "life": 0.22, "max": 0.22, "color": PixelArt.col("#ffab6b" if w.dash_strike != null else "#f1e6c0")})
+		ghosts.append({"x": p.x, "y": p.y, "face": Facing.side(p), "dir": Facing.row(p), "life": 0.22, "max": 0.22, "color": PixelArt.col("#ffab6b" if w.dash_strike != null else "#f1e6c0")})
 	for i in w.voices.size():
 		var v = w.voices[i]
 		if v.active and v.dashing:
-			ghosts.append({"x": v.x, "y": v.y, "face": v.face, "life": 0.18, "max": 0.18, "color": PixelArt.col(voice_color(i))})
+			ghosts.append({"x": v.x, "y": v.y, "face": Facing.side(v), "dir": Facing.row(v), "life": 0.18, "max": 0.18, "color": PixelArt.col(voice_color(i))})
 
 
 ## Effetti sonori e musica di un evento (gli stessi di fx.ts).
 func _sound(w: World, ev: Dictionary, active_voices: int) -> void:
 	var a := audio
 	var mine: bool = ev.get("voice", -1) < 0
+	if SilenzioEnv.hushes(w, ev):
+		return
 	match ev.type:
 		"beat":
 			if music != null:
 				music.set_context(w.biome.id, (w.boss.boss.phase if w.boss.boss != null else 1) if w.boss != null and not w.boss.dead else 0)
-				music.on_beat(int(ev.n), ev.half, active_voices, 2 if w.boss != null else (0 if w.cleared else 1))
+				if w.mode != "hub" and not VentilabroView.hushed(w) and not TimpanistaView.hushed(w) and not FanfaraView.hushed(w) and not BibliotecarioView.hushed(w) and not RilegatoreView.hushed(w) and not AmanuenseView.hushed(w) and not IndiceView.hushed(w) and not CampanoneView.hushed(w) and not ContrappesoView.hushed(w) and not CarillonistaView.hushed(w) and not OrologioView.hushed(w) and not ScampanioView.hushed(w) and not SilenzioView.hushed(w) and not PrimaVoceView.hushed(w): # nel Sagrato c'è l'inno, lontano
+					music.on_beat(int(ev.n), ev.half, active_voices, 2 if w.boss != null else (0 if w.cleared else 1))
 		"swing":
 			a.play("swingHeavy" if ev.get("heavy", false) else "swing", 1.0 if mine else 1.3, 1.0 if mine else 0.45)
 		"parryStart":
@@ -367,12 +779,18 @@ func _sound(w: World, ev: Dictionary, active_voices: int) -> void:
 		"parry":
 			a.play("parry")
 		"fire":
-			a.play("bow", 1.0 + ev.charge * 0.3 if mine else 1.4, 1.0 if mine else 0.45)
+			# Arpeggio: ogni nota è più acuta della precedente (terza, quinta, ottava).
+			var pitch: float = [1.0, 1.25, 1.5, 2.0][mini(int(ev.get("step", 0)), 3)]
+			a.play("harp", pitch if mine else pitch * 1.5, 1.0 if mine else 0.4)
 		"detonate":
 			if ev.count > 0:
 				a.play("boom", 1.2)
 		"bellPlace":
 			a.play("bellPlace")
+		"bellLand":
+			a.play("bell", 0.8)
+		"bellBack":
+			a.play("bellBack")
 		"bellRing":
 			if _bell_sounds < 3:
 				_bell_sounds += 1
@@ -403,9 +821,11 @@ func _sound(w: World, ev: Dictionary, active_voices: int) -> void:
 			a.play("death")
 		"enemyDie":
 			if ev.get("boss", false):
-				a.play("bossPhase", 1.5)
+				a.play("bossPhase", 0.7 if w.boss != null and w.boss.boss.id in ["ottonaio", "trombettiere", "ventilabro", "timpanista", "fanfara", "bibliotecario"] else 1.5, 0.6 if w.boss != null and w.boss.boss.id in ["ottonaio", "trombettiere", "ventilabro", "timpanista", "fanfara", "bibliotecario"] else 1.0)
 			else:
 				a.play("kill", 1.45 - ev.r * 0.07)
+				if w.biome_index == 3:
+					a.play("bell", 0.62 - ev.r * 0.02, 0.35)  # Campanile: chi muore è un rintocco basso che se ne va.
 		"windup":
 			a.play("windupHeavy" if ev.ai == "slammer" or ev.ai == "boss" else "windup")
 		"lunge":
@@ -465,6 +885,18 @@ func _sound(w: World, ev: Dictionary, active_voices: int) -> void:
 			a.play("doors")
 		"formGain":
 			a.play("choose")
+		"ambush":
+			a.play("doors", 0.7)
+			a.play("denied", 0.7)
+		"caseOpen":
+			a.play("shieldHit", 1.4)
+			a.play("doors", 1.3)
+		"offering":
+			a.play("coins")
+			if ev.gift == "relic":
+				a.play("choose")
+			elif ev.gift == "key":
+				a.play("shieldHit", 1.3)
 		"buy":
 			a.play("buy")
 		"denied":
@@ -477,11 +909,29 @@ func _sound(w: World, ev: Dictionary, active_voices: int) -> void:
 			a.play("doors", 1.4)
 		"fountain":
 			a.play("water")
+		"passage":
+			a.play("doors", 0.55)
+			a.play("slam", 0.6)
+		"descend":
+			a.play("choose", 0.7)
+		"dive":
+			# Nel Sagrato il tonfo lo fa la pozza (SagratoView._dive).
+			if ev.to == "canneto":
+				a.play("splash", 0.8)
+			elif ev.to == "campanile":
+				a.play("bell", 0.6)
+			elif ev.to != "navata":
+				a.play("dash", 0.6)
 		"hazardWarn":
 			if ev.kind == "pipe":
 				a.play("pipeWarn")
 		"hazardHit":
-			a.play("pipe" if ev.kind == "pipe" else ("splash" if ev.kind == "emerge" else "slam"))
+			if ev.kind == "clapper":
+				a.play("slam", 0.7)
+				return
+			if ev.kind in PalinsestoView.INK_KINDS or ev.kind == "passo" or ev.kind in IndiceView.KINDS:
+				return
+			a.play("pipe" if ev.kind in ["pipe", "cane"] else ("splash" if ev.kind == "emerge" else "slam"))
 		"waveWarn":
 			a.play("waveWarn")
 		"waveGo":
@@ -492,6 +942,16 @@ func _sound(w: World, ev: Dictionary, active_voices: int) -> void:
 			a.play("spawn", 0.8)
 		"bossPhase":
 			a.play("bossPhase")
+		"quench":
+			a.play("splash", 0.6)
+		"drumGround":
+			a.play("slam", 0.7, 0.5)
+		"boilerVent":
+			a.play("splash", 1.3, 0.5)
+		"tempoLost":
+			a.play("denied", 0.7)
+		"breathBreak":
+			a.play("denied", 0.7)
 		"organ":
 			a.play("pulse", 0.9 if ev.get("tuned", false) else 0.6)
 		"steal":
@@ -499,7 +959,7 @@ func _sound(w: World, ev: Dictionary, active_voices: int) -> void:
 		"voiceFree":
 			a.play("relic", 0.6)
 		"toll":
-			a.play("bell", 0.9)
+			a.play("bell", 0.6 if CampanoneView.here(w) else 0.9)  # La campana grande suona una quinta più giù.
 		"pitOpen":
 			a.play("slam", 0.7)
 		"tune":
@@ -526,6 +986,8 @@ static func _decay(list: Array, dt: float) -> Array:
 func update(dt: float, w: World) -> void:
 	_bell_sounds = 0
 	var alive := []
+	# Nel Campanile capovolto schegge e scintille salgono finché si combatte.
+	var lift := 150.0 * dt if CampanileEnv.lifts(w) else 0.0
 	for p in parts:
 		p.life -= dt
 		if p.life <= 0:
@@ -534,7 +996,7 @@ func update(dt: float, w: World) -> void:
 		p.y += p.vy * dt
 		var k := maxf(0, 1 - p.drag * dt)
 		p.vx *= k
-		p.vy *= k
+		p.vy = p.vy * k - lift
 		alive.append(p)
 	parts = alive
 	for n in numbers:
@@ -552,6 +1014,7 @@ func update(dt: float, w: World) -> void:
 	bolts = _decay(bolts, dt)
 	pulses = _decay(pulses, dt)
 	trauma = maxf(0, trauma - dt * 1.9)
+	tired = maxf(0, tired - dt * TIRED_DECAY)
 	beat_pulse = maxf(0, beat_pulse - dt * 4)
 	flash_a = maxf(0, flash_a - dt * 1.4)
 	fade = maxf(0, fade - dt * 3)

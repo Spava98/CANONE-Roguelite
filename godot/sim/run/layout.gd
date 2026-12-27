@@ -33,7 +33,10 @@ static func build(id: String, mirror: bool, gd := false) -> Dictionary:
 		obstacles.append({"x": chimes[i].x, "y": chimes[i].y, "r": CHIME_RADIUS, "chime": i})
 	var pools := []
 	for p in t.pools:
-		pools.append({"x": mx.call(p[0]), "y": float(p[1]), "rx": float(p[2]), "ry": float(p[3])})
+		var pool := {"x": mx.call(p[0]), "y": float(p[1]), "rx": float(p[2]), "ry": float(p[3])}
+		if p.size() > 4:
+			pool.cut = float(p[4])
+		pools.append(pool)
 	var currents := []
 	for c in t.currents:
 		currents.append({
@@ -51,18 +54,28 @@ static func build(id: String, mirror: bool, gd := false) -> Dictionary:
 ## Un oggetto lungo come fila di cerchi (la sim conosce solo ostacoli circolari). Ogni cerchio porta `prop`
 ## (tipo) e `group` (indice dell'oggetto); il primo ha `lead` con centro e misure, per disegnarlo una volta.
 ## pew: ["pew", x, y, lunghezza], 10 px di spessore, cerchi r 5 a passo ~7,5. tomb: ["tomb", x, y], 34×14, 3 cerchi r 7.
+## rack: ["rack", x, y, lunghezza], rastrelliera del Canneto, misure della panca. pipe: ["pipe", x, y, lunghezza], canna caduta,
+## idem. flask: ["flask", x, y, 40], staffa da fonderia, spessa 14. desk: ["desk", x, y, 40], banco della Biblioteca, idem. drawers: ["drawers", x, y, 40], schedario, idem.
+## shelf: ["shelf", x, y, 48], scaffale basso, spesso 14. Campanile, spessi 14: beam (trave, 48), yoke (ceppo, 40), gear (ruota coricata, 40). table: ["table", x, y], 40×14. block: ["block", x, y, lunghezza, spessore], un mobile già dipinto nel fondale delle
+## stanze dei boss: `low`, cioè ferma chi cammina ma non i proiettili.
 static func prop_circles(p: Array, g: int, mx: Callable) -> Array:
 	var kind: String = p[0]
 	var cx: float = mx.call(float(p[1]))
 	var cy := float(p[2])
-	var length := float(p[3]) if kind == "pew" else 34.0
-	var thick := 10.0 if kind == "pew" else 14.0
+	var length := float(p[3]) if p.size() > 3 else (40.0 if kind == "table" else 34.0)
+	var thick := 10.0 if kind in ["pew", "rack", "pipe"] else (float(p[4]) if kind == "block" else 14.0)
 	var r := thick / 2
-	var n := roundi((length - thick) / 7.5) + 1 if kind == "pew" else 3
+	var n := 3
+	if kind in ["pew", "rack", "pipe"]:
+		n = roundi((length - thick) / 7.5) + 1
+	elif kind == "block":
+		n = roundi((length - thick) / (thick * 0.5)) + 1
 	var out := []
 	for i in n:
 		var x := cx - length / 2 + r + (length - thick) * i / (n - 1)
 		var c := {"x": x, "y": cy, "r": r, "prop": kind, "group": g}
+		if kind == "block":
+			c.low = true
 		if i == 0:
 			c.lead = {"x": cx, "y": cy, "w": length, "h": thick, "variant": int(p[1] + p[2]) % 3}
 		out.append(c)

@@ -8,7 +8,7 @@ static func collide_arena(w: World, o: Variant, r: float) -> void:
 	if not w.pits.is_empty():
 		EnvSys.push_out_of_pits(w, o, r)
 	o.x = MathX.clampf64(o.x, w.ax0 + r, w.ax1 - r)
-	o.y = MathX.clampf64(o.y, w.ay0 + r, w.ay1 - r)
+	o.y = MathX.clampf64(o.y, (Silenzio.TOP if w.choir else w.ay0) + r, w.ay1 - r)
 	for ob in w.obstacles:
 		var dx: float = o.x - ob.x
 		var dy: float = o.y - ob.y
@@ -85,6 +85,16 @@ static func _kill_enemy(w: World, e: Enemy, src: int, depth: int) -> void:
 				o.children = maxi(0, o.children - 1)
 				break
 	if e.boss != null:
+		if e.boss.def().has("hall"):
+			Bibliotecario.fall(w, e, e.boss, e.boss.def())
+		if e.boss.def().has("thread"):
+			Rilegatore.fall(w, e.boss)
+		if e.boss.def().has("page"):
+			Palinsesto.fall(w, e.boss)
+		if e.boss.def().has("copyist"):
+			Amanuense.fall(w, e.boss)
+		if e.boss.def().has("index"):
+			Indice.fall(w, e.boss)
 		w.on_boss_death(e)
 	Bus.fire(w, "kill", Bus.ctx(e.x, e.y, e, src, depth))
 
@@ -92,6 +102,9 @@ static func _kill_enemy(w: World, e: Enemy, src: int, depth: int) -> void:
 ## Applica un colpo a un nemico. Se giocatore e Voce colpiscono lo stesso nemico entro la finestra, scatta l'Accordo.
 static func hit_enemy(w: World, e: Enemy, o: Dictionary) -> void:
 	if e.dead or e.under:
+		return
+	if e.def.id == "nota_accesa":
+		PrimaVoce.struck(w, e, o.kind, o.src)
 		return
 	# I boss rifatti sono invulnerabili mentre cambiano fase (la trasformazione).
 	if e.boss != null and e.boss.transition > 0 and e.boss.def().get("gd", false):
@@ -143,6 +156,9 @@ static func hit_enemy(w: World, e: Enemy, o: Dictionary) -> void:
 	# Crescendo: +50% a tutti i tuoi danni finché dura.
 	if kind != "status" and kind != "wave" and w.has_buff("damage"):
 		dmg *= 1.5
+	# Gran Bibliotecario: il sigillo nel libro, per chi non ha Voci da farsi togliere.
+	if e.boss != null and kind != "wave" and Bibliotecario.sealed(e.boss):
+		dmg *= 0.5
 	var shield_hit := false
 	if e.shield > 0:
 		var absorbed := minf(e.shield, dmg)
@@ -152,6 +168,8 @@ static func hit_enemy(w: World, e: Enemy, o: Dictionary) -> void:
 	e.hp -= dmg
 	if kind != "status":
 		e.flash = T.flash_ticks
+	if e.boss != null and e.boss.def().has("index"):
+		Indice.struck(w, e, kind)
 	if o.knock > 0:
 		var kb: float = o.knock * (1 - e.def.knockResist) * T.knockback_scale
 		e.vx += o.dx * kb
@@ -161,18 +179,19 @@ static func hit_enemy(w: World, e: Enemy, o: Dictionary) -> void:
 		e.t = maxi(0, int(e.def.recover) - 18)
 	var kill := e.hp <= 0
 	w.emit({
-		"type": "hit", "x": e.x, "y": e.y, "dx": o.dx, "dy": o.dy, "damage": maxf(1, MathX.jround(dmg)),
+		"type": "hit", "x": w.voices[src].x if src >= 0 and e.hurt_w > 300 and src < w.voices.size() else e.x, "y": e.y, "dx": o.dx, "dy": o.dy, "damage": maxf(1, MathX.jround(dmg)),
 		"kill": kill, "voice": src, "heavy": o.heavy, "shield": shield_hit, "combo": o.combo, "crit": crit, "kind": kind, "onBeat": on_beat,
 	})
-	# Fiato: si carica colpendo (meno con le Voci).
-	if direct:
+	# Fiato: si carica colpendo (meno con le Voci). Un pezzo di ferro (`dull`) non ne dà, e non fa Accordi.
+	var dull: bool = e.def.has("dull")
+	if direct and not dull:
 		w.player.fiato = minf(100, w.player.fiato + (1.5 if src < 0 else 0.5) * st.fiatoGain)
 	if o.hitstop > 0:
 		var hs := int(MathX.jround((o.hitstop + (1 if kill else 0) + (1 if crit else 0)) * T.hitstop_scale))
 		if hs > w.hitstop:
 			w.hitstop = hs
 
-	if kind == "weapon" and not o.get("noChord", false):
+	if kind == "weapon" and not o.get("noChord", false) and not dull:
 		var slot := src + 1
 		var any_voice := w.flags.has("chordAnyVoice")
 		var sync := false
@@ -211,7 +230,7 @@ static func trigger_chord(w: World, x: float, y: float, depth: int) -> void:
 		var dx: float = e.x - x
 		var dy: float = e.y - y
 		var d := MathX.hypot(dx, dy)
-		if d > r + e.def.radius:
+		if HurtBox.dist(e, x, y) > r + e.def.radius:
 			continue
 		var nx := dx / d if d > 0.5 else 0.0
 		var ny := dy / d if d > 0.5 else 0.0
@@ -230,11 +249,14 @@ static func swing_hits(w: World, x: float, y: float, dx: float, dy: float, s: Di
 		var ex: float = e.x - x
 		var ey: float = e.y - y
 		var d := MathX.hypot(ex, ey)
-		if d > s.range + e.def.radius:
+		if HurtBox.dist(e, x, y) > s.range + e.def.radius:
 			continue
-		if d > 9:
-			var slack := atan2(e.def.radius, d)
-			if absf(MathX.ang_diff(atan2(ey, ex), ang)) > half + slack:
+		if d > 9 and absf(MathX.ang_diff(atan2(ey, ex), ang)) > half + atan2(e.def.radius, d):
+			# Il centro è fuori dall'arco: vale anche il punto più vicino della zona dei colpi.
+			var qx := clampf(x, e.x - e.hurt_w, e.x + e.hurt_w) - x
+			var qy := clampf(y, e.y - e.hurt_up, e.y) - y
+			var q := MathX.hypot(qx, qy)
+			if q > 0.5 and absf(MathX.ang_diff(atan2(qy, qx), ang)) > half + atan2(e.def.radius, q):
 				continue
 		hit_set[e.id] = true
 		hits += 1
@@ -283,7 +305,7 @@ static func dash_strike_at(w: World, x: float, y: float, dx: float, dy: float, h
 	for e in w.enemies:
 		if e.dead or e.under or hit_set.has(e.id):
 			continue
-		if MathX.hypot(e.x - x, e.y - y) > e.def.radius + SimConst.PLAYER_R + 4:
+		if HurtBox.dist(e, x, y) > e.def.radius + SimConst.PLAYER_R + 4:
 			continue
 		hit_set[e.id] = true
 		hit_enemy(w, e, {"amount": ds.damage, "src": src, "dx": dx, "dy": dy, "knock": 140.0, "hitstop": 2, "heavy": false, "combo": 0, "kind": "dash", "depth": 0})
@@ -311,7 +333,10 @@ static func hurt_player(w: World, amount: float, dx: float, dy: float, attacker:
 			attacker.vy -= dy * 220 * (1 - attacker.def.knockResist)
 		Bus.fire(w, "parry", Bus.ctx(p.x, p.y, attacker, -1, 0))
 		return 2
-	var dmg := maxf(1, MathX.jround(amount * w.rules.enemyDamage * w.stats.damageTaken) - w.stats.damageFlat)
+	# I danni subiti crescono con il bioma, pericoli della stanza compresi (docs/plan/bilanciamento-stanze.md).
+	var by_biome: Array = GameData.DIFFICULTY.damageByBiome
+	var biome_mul := float(by_biome[clampi(w.biome_index, 0, by_biome.size() - 1)])
+	var dmg := maxf(1, MathX.jround(amount * biome_mul * w.rules.enemyDamage * w.stats.damageTaken) - w.stats.damageFlat)
 	p.hp -= dmg
 	if attacker != null:
 		w.last_damage_by = attacker.def.id

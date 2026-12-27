@@ -20,12 +20,19 @@ var burst := false
 var combo := 0
 var combo_timer := 0
 var charge := 0.0
+## Arpa: tick che mancano alla prossima nota (con la virgola) e da quanti tick si suona senza fermarsi.
+var fire_cd := 0.0
+var hold := 0
+## Campane: distanza della mira in questo momento (dove cadrebbe la prossima campana).
+var reach := 60.0
 var charging := false
 var parry := 0
 var cd := 0
 var beam := false
 var beam_tick := 0
 var streak := 0
+## Metronomo: tick che restano prima di perdere la serie a raggio spento.
+var streak_t := 0
 
 
 func is_busy() -> bool:

@@ -32,10 +32,15 @@ var stolen := -1
 var status := {}
 ## Sott'acqua: non colpibile.
 var under := false
+## Zona dei colpi oltre al cerchio del corpo (HurtBox.setup): mezza larghezza e altezza sopra il centro.
+var hurt_w := 0.0
+var hurt_up := 0.0
 var bounces := 0
 var children := 0
 var parent_id := 0
 var summoned := false
+## Recluta del Trombettiere: sta eseguendo un suo ordine.
+var ordered := false
 ## Stato del boss (BossState) o null.
 var boss: Variant = null
 ## Note conficcate dall'Arco, da far detonare.

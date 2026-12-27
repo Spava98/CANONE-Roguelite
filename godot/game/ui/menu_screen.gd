@@ -13,6 +13,10 @@ signal back_requested
 signal key(code: String)
 ## Il focus è passato a un'altra voce.
 signal focus_moved(id: String)
+## Sinistra/destra in una riga di scelte (`choice_rows`) hanno portato a questa voce. Il solo passaggio del mouse no.
+signal chosen(id: String)
+## Che dispositivo si sta usando (vero: gamepad), a ogni comando.
+signal device(pad: bool)
 
 const W := 480
 const H := 270
@@ -54,6 +58,14 @@ var _list_rect := Rect2()
 var _row_h := 13
 ## Righe di voci delle sezioni (`sections`): su e giù passano alla riga accanto, senza saltare quelle corte.
 var _rows: Array = []
+## Righe di scelte (Leggio): su e giù cambiano riga e tornano sulla voce già scelta, sinistra e destra
+## restano nella riga. Ogni riga è un Array di PixelButton.
+var choice_rows: Array = []
+## Vero mentre `picked` arriva da un clic (il mouse sceglie senza passare alla riga dopo).
+var by_mouse := false
+
+## Condiviso fra le schermate: una direzione tenuta premuta continua anche se la schermata si ricostruisce.
+static var _nav := PadNav.new()
 
 
 func _init() -> void:
@@ -64,6 +76,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	get_viewport().gui_focus_changed.connect(_on_focus)
+	_nav.sync()
 
 
 ## Voci in colonna. `items`: [{id, label, desc?, color?, primary?, disabled?, adjustable?, meter?}].
@@ -185,6 +198,7 @@ static func button(it: Dictionary) -> PixelButton:
 	b.icon = it.get("icon")
 	b.card = it.get("card", false)
 	b.aura = it.get("aura")
+	b.choice = it.get("choice", false)
 	return b
 
 
@@ -193,7 +207,10 @@ func add(b: PixelButton, r: Rect2, parent: Control = null) -> PixelButton:
 	b.size = r.size
 	(parent if parent != null else self).add_child(b)
 	_buttons.append(b)
-	b.pressed.connect(func(): _pick(b))
+	b.pressed.connect(func() -> void:
+		by_mouse = true
+		_pick(b)
+		by_mouse = false)
 	return b
 
 
@@ -256,6 +273,8 @@ func _on_focus(c: Control) -> void:
 # ─── Input ─────────────────────────────────────────────────────────────
 
 func _dir(e: InputEvent) -> Vector2i:
+	if e is InputEventJoypadButton or e is InputEventJoypadMotion:
+		return _nav.feed(e)
 	for pair in [[&"ui_up", Vector2i.UP], [&"ui_down", Vector2i.DOWN], [&"ui_left", Vector2i.LEFT], [&"ui_right", Vector2i.RIGHT]]:
 		if e.is_action_pressed(pair[0], true):
 			return pair[1]
@@ -270,6 +289,10 @@ func _dir(e: InputEvent) -> Vector2i:
 func _input(e: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
+	if (e is InputEventJoypadButton and e.pressed) or (e is InputEventJoypadMotion and e.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y] and absf(e.axis_value) > 0.5):
+		device.emit(true)
+	elif (e is InputEventKey or e is InputEventMouseButton) and e.pressed or (e is InputEventMouseMotion and e.relative.length() > 1):
+		device.emit(false)
 	if capture:
 		if e is InputEventKey and e.pressed and not e.echo:
 			key.emit(KeyMap.code_of(e))
@@ -278,16 +301,7 @@ func _input(e: InputEvent) -> void:
 	var d := _dir(e)
 	if d != Vector2i.ZERO:
 		get_viewport().set_input_as_handled()
-		var f := focused()
-		if f == null:
-			focus_index(0)
-		elif f.adjustable and d.x != 0:
-			adjusted.emit(f.id, d.x)
-			queue_redraw()
-		else:
-			var n := _neighbor(f, d)
-			if n != null:
-				n.grab_focus()
+		_move(d)
 		return
 	if e is InputEventMouseButton and e.pressed and not _rows.is_empty() and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		var step := _row_h * (-1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
@@ -310,6 +324,37 @@ func _input(e: InputEvent) -> void:
 			key.emit(code)
 	elif e is InputEventJoypadButton and e.pressed:
 		key.emit("Pad%d" % e.button_index)
+
+
+func _move(d: Vector2i) -> void:
+	var f := focused()
+	if f == null:
+		focus_index(0)
+	elif f.adjustable and d.x != 0:
+		adjusted.emit(f.id, d.x)
+		queue_redraw()
+	elif not choice_rows.is_empty():
+		_move_choice(f, d)
+	else:
+		var n := _neighbor(f, d)
+		if n != null:
+			n.grab_focus()
+
+
+func _move_choice(from: PixelButton, d: Vector2i) -> void:
+	for r in choice_rows.size():
+		var i: int = choice_rows[r].find(from)
+		if i < 0:
+			continue
+		if d.y != 0:
+			var row: Array = choice_rows[posmod(r + d.y, choice_rows.size())]
+			var now := row.filter(func(b): return b.selected)
+			(row[0] if now.is_empty() else now[0]).grab_focus()
+		elif choice_rows[r].size() > 1:
+			var n: PixelButton = choice_rows[r][posmod(i + d.x, choice_rows[r].size())]
+			n.grab_focus()
+			chosen.emit(n.id)
+		return
 
 
 ## La voce più vicina in direzione `d` (centro contro centro, penalizzando lo scarto laterale, prima nel cono di 45°);
@@ -346,6 +391,10 @@ func _neighbor(from: PixelButton, d: Vector2i) -> PixelButton:
 
 func _process(_d: float) -> void:
 	queue_redraw()
+	if is_visible_in_tree() and not capture:
+		var d := _nav.tick()
+		if d != Vector2i.ZERO:
+			_move(d)
 
 
 ## Riquadro: pietra quasi nera, bordo blu della cattedrale, filetto d'oro interrotto da un rombo agli angoli.
