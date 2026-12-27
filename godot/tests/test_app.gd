@@ -95,6 +95,10 @@ func test_menu_sagrato_e_stazioni() -> void:
 		for i in app.talk_state.lines:
 			app.next_talk_line()
 		check_eq(app.mode, pair[1], "%s apre la sua stazione" % pair[0])
+	for n in 3:
+		app.profile.bossKills["organaro"] = n
+		check_eq(app._codex_count("organaro"), ["Sconfitto 0 volte", "Sconfitto 1 volta", "Sconfitto 2 volte"][n], "singolare e plurale")
+	app.profile.bossKills.erase("organaro")
 	app.close_codex()
 	check_eq(app.mode, "hub", "chiudere il Codex del Sagrato riporta lì")
 	# Il profilo è su disco.

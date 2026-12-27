@@ -1223,7 +1223,9 @@ func _codex_count(id: String) -> String:
 	var n := {"n": int(profile.bossKills.get(id, 0))}
 	var key := "boss.%s.count" % id
 	var text := _t(key, n)
-	return _t("codex.defeated", n) if text == key else text
+	if text != key:
+		return text
+	return _t("codex.defeated_one" if n.n == 1 else "codex.defeated", n)
 
 
 ## La storia di un boss nel codex, per chi ha già il suo testo (`boss.<id>.codex` in bosses_gd.json).
