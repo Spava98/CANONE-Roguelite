@@ -408,7 +408,7 @@ Regola del livello: **pezzi del campanile che continuano a fare il proprio lavor
 
 ## 7. Boss della Navata: il codex che manca
 
-Acquasantiera, Corale e i due mini-boss sono finiti ma non hanno una pagina nel codex.
+**In gioco** dal 2026-12-27, in italiano e in inglese (`bosses_gd.json`). L'Organaro ha già il suo frammento.
 
 | Boss | Testo proposto |
 |---|---|

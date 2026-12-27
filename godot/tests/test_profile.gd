@@ -509,6 +509,13 @@ func test_nomi_e_storia_del_campanile() -> void:
 			check(lang.get("boss.%s.codex" % id, "") != "", "%s: pagina del codex" % id)
 
 
+## L'Organaro ha già il suo frammento.
+func test_storia_dei_boss_della_navata() -> void:
+	for lang in _langs():
+		for id in ["acquasantiera", "corale", "sagrestano", "cantoria"]:
+			check(lang.get("boss.%s.codex" % id, "") != "", "%s: pagina del codex" % id)
+
+
 ## L'Eco spiega le regole del Silenzio e della Prima Voce dopo una sconfitta, e sono boss che non si «sconfiggono».
 func test_battute_e_codex_del_silenzio() -> void:
 	var p := _heard("eco")
