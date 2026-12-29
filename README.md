@@ -12,7 +12,7 @@ Roguelite d'azione top-down in pixel art. Sei l'ultima Corifea in una cattedrale
 
 Non serve installare nulla.
 
-1. Apri la pagina [Releases](https://github.com/Spava98/CANONE-Roguelite/releases) e scarica `CANONE-windows.zip` dalla versione più recente.
+1. Apri la pagina [Releases](https://github.com/Spava98/CANONE-Roguelite/releases) e scarica lo zip per Windows (`CANONE-…-windows.zip`) dalla versione più recente.
 2. Estrai tutto lo zip in una cartella. `CANONE.exe` e `CANONE.pck` devono restare insieme.
 3. Avvia `CANONE.exe`.
 
