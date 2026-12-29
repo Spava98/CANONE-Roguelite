@@ -29,7 +29,7 @@ static func week_id(t: int) -> String:
 
 static func _make_config(id: String, kind: String) -> Dictionary:
 	var rng := Rng.new(Rng.hash_string("canone:%s:%s" % [kind, id]))
-	var character: String = rng.pick(GameData.CHARACTERS).id
+	var character: String = rng.pick(GameData.CHARACTERS.filter(func(c): return not c.get("secret", false))).id
 	var weapon: String = rng.pick(GameData.WEAPON_IDS)
 	var arrangement: String = rng.pick(GameData.ARRANGEMENTS.filter(func(a): return a.weapon == weapon)).id
 	var heat := Rules.random_heat(rng, 4 if kind == "daily" else 2)

@@ -140,8 +140,20 @@ static func draw_prop(c: CanvasItem, w: World, ob: Dictionary) -> bool:
 	if after >= 9999 or after >= 0 and not _walk.is_empty() and after > int(_walk.desk) + 10:
 		_cell(c, 7, ob.x, ob.y - 17)
 		if after >= 9999 or after > int(_walk.desk) + WRITE:
-			_cell(c, 8, ob.x + 12, ob.y - 17)
+			if _left_pen(w):
+				# Dopo due note la penna è per te: resta sospesa sopra il foglio, con la nota che gli mancava.
+				var up := sin(w.tick * 0.06) * 1.5
+				c.draw_circle(Vector2(ob.x + 10, ob.y - 24 + up), 11, Color(1, 0.81, 0.36, 0.16 + 0.05 * sin(w.tick * 0.1)))
+				_cell(c, 8, ob.x + 12, ob.y - 24 + up)
+				_cell(c, 6, ob.x + 10, ob.y - 40 + up)
+			else:
+				_cell(c, 8, ob.x + 12, ob.y - 17)
 	return true
+
+
+## L'impresa dell'Amanuense è riuscita in questo scontro.
+static func _left_pen(w: World) -> bool:
+	return w.boss != null and w.boss.boss != null and w.boss.boss.id == ID and w.boss.boss.pen
 
 
 ## Quanto la cella è dorata: dal cambio in poi.
@@ -442,6 +454,8 @@ static func notes(w: World) -> Array:
 			"noteGiven":
 				out.append([PalinsestoView.FREQ[int(ev.n) - 1] * 2, 1.2, "sine", 0.12])
 				out.append([PalinsestoView.FREQ[int(ev.n) - 1] * 1.5, 1.2, "triangle", 0.08])
+				if ev.get("pen", false):
+					out.append([PalinsestoView.FREQ[int(ev.n) - 1] * 4, 1.8, "sine", 0.07])
 			"noteLost":
 				out.append([207.65, 0.4, "triangle", 0.1])
 	if not out.is_empty():

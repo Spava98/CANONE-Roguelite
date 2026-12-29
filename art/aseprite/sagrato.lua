@@ -9,6 +9,8 @@
 --   bell.png    9×(116×72) la campana grande che oscilla, da sinistra a destra (perno in 58, 12)
 --   choir.png   960×60   il coro riflesso nelle due vasche (riga 0 = y 300): 14 posti, uno per boss
 --   rose.png    5×(52×52) i vetri del rosone ancora spenti, uno per bioma
+--   wall_dark.png, floor_dark.png, bell_dark.png  parete, pavimento e campana ferma quando non è tornato nessuno
+--                       (docs/plan/sagrato-desolato.md): SagratoView li mescola con quelli accesi, cappella per cappella
 --   organ.png   148×160  le canne accese dell'organo, da sovrapporre a quelle spente nella parete
 -- I personaggi escono da sagrato_npcs.lua.
 
@@ -49,6 +51,22 @@ local function hash(a, b, c)
 end
 local function smooth(a, b, x) x = math.max(0, math.min(1, (x - a) / (b - a))) return x * x * (3 - 2 * x) end
 M.shade, M.hash, M.smooth, M.bayer = shade, hash, smooth, bayer
+
+-- Chi manca dal Sagrato (docs/plan/sagrato-desolato.md): la sua cappella è spenta e vuota. Senza nessuno dentro,
+-- le immagini sono quelle di sempre. Chiavi: maestro, liutaio, archivista, custode, campanara.
+local AWAY = {}
+M.AWAY = AWAY
+-- Telo buttato sopra un mobile: pieghe verticali e orlo irregolare; nil fuori.
+local function cloth(dx, y, hw, top, bottom)
+  local sag = 1.6 * math.sin(dx * 0.17 + 1) + 0.9 * math.sin(dx * 0.41)
+  local flare = hw + (y - top) * 0.10
+  if math.abs(dx) > flare or y < top + math.max(0, (math.abs(dx) - hw + 5) * 0.7) or y > bottom + sag then return nil end
+  local fold = math.sin(dx * 0.62 + 0.8 * math.sin(dx * 0.19 + y * 0.03))
+  local v = 0.36 + 0.13 * fold - 0.10 * smooth(top, bottom, y) + (dx < 0 and 0.03 or 0)
+  if y < top + 3 then v = v + 0.16 end
+  if y > bottom + sag - 1.4 then v = 0.14 end
+  return v
+end
 
 local function put(img, x, y, c) if x >= 0 and y >= 0 and x < img.width and y < img.height then img:drawPixel(x, y, c) end end
 local function blank(w, h) local i = Image(w, h, ColorMode.RGB) i:clear(0) return i end
@@ -124,21 +142,21 @@ end
 -- Alone freddo della vetrata.
 local function halo(x, y)
   local r = math.sqrt(((x - CX) / 1.2) ^ 2 + (y - 126) ^ 2)
-  return math.exp(-math.max(0, r - 48) / 74)
+  return math.exp(-math.max(0, r - 48) / 74) * (AWAY.maestro and 0.62 or 1)
 end
--- Lumi caldi delle cappelle: x, y, raggio, forza.
+-- Lumi caldi delle cappelle: x, y, raggio, forza, di chi sono.
 local LAMPS = {
-  { 196, 178, 40, 0.85 }, { 264, 150, 30, 0.6 }, { 232, 92, 24, 0.35 },
-  { 704, 190, 34, 0.8 }, { 756, 190, 34, 0.8 }, { 730, 120, 46, 0.35 },
-  { 60, 203, 38, 0.9 }, { 104, 150, 26, 0.45 },
-  { 846, 190, 28, 0.7 }, { 910, 190, 28, 0.6 },
+  { 196, 178, 40, 0.85, "archivista" }, { 264, 150, 30, 0.6, "archivista" }, { 232, 92, 24, 0.35, "archivista" },
+  { 704, 190, 34, 0.8, "custode" }, { 756, 190, 34, 0.8, "custode" }, { 730, 120, 46, 0.35, "custode" },
+  { 60, 203, 38, 0.9, "liutaio" }, { 104, 150, 26, 0.45, "liutaio" },
+  { 846, 190, 28, 0.7, "campanara" }, { 910, 190, 28, 0.6, "campanara" },
 }
 local function lamp(x, y)
   local s = 0
   for _, l in ipairs(LAMPS) do
     local dx, dy = (x - l[1]) / l[3], (y - l[2]) / l[3]
     local q = dx * dx + dy * dy
-    if q < 7 then s = s + l[4] * math.exp(-q * 0.9) end
+    if q < 7 and not AWAY[l[5]] then s = s + l[4] * math.exp(-q * 0.9) end
   end
   return math.min(1.1, s)
 end
@@ -155,9 +173,41 @@ end
 -- ─── Cappelle ───────────────────────────────────────────────────────────
 -- Ognuna restituisce scala e luce del fondo in (x, y); dx è la distanza dal centro.
 
+-- Biblioteca vuota: ripiani nudi, uno ceduto, qualche libro rovesciato e la scala caduta a terra.
+function M.empty_library(x, y, dx)
+  -- Scala a terra, di traverso davanti agli scaffali.
+  local t = (dx + 52) / 92
+  if t > 0 and t < 1 then
+    local ly = 207 - t * 13
+    if math.abs(y - ly) < 1 or math.abs(y - ly + 8) < 1 then return WOOD, 0.62 end
+    if y < ly and y > ly - 8 and math.floor(dx + 52) % 8 == 0 then return WOOD, 0.5 end
+  end
+  local sh = 17
+  local row = math.floor((y - 4) / sh)
+  local yy = (y - 4) % sh
+  if math.abs(math.abs(dx) - 24) < 1.6 then return WOOD, 0.34 end
+  -- Il ripiano ceduto pende a destra.
+  if row == 7 and dx > 26 or row == 8 and dx > 26 and yy < 14 then
+    local fy = 4 + 7 * sh + (dx - 26) * 0.34
+    if math.abs(y - fy) < 1.2 then return WOOD, 0.55 end
+    if row == 7 and yy <= 2 then return STONE, 0.10 end
+  end
+  if yy == 0 then return WOOD, 0.5 end
+  if yy <= 2 then return WOOD, 0.24 end
+  -- I pochi libri rimasti: sdraiati, o di sbieco contro un montante.
+  local slot = math.floor((dx + 72) / 12)
+  local h = hash(slot, row, 41)
+  local u = (dx + 72) % 12
+  if h > 0.86 and yy >= 14 and u < 9 then return h > 0.93 and ROSE or STONE, (yy == 14 and 0.42 or 0.3) - (h > 0.93 and 0.2 or 0) end
+  if h < 0.07 and yy > 6 and math.abs(u - 3 - (yy - 7) * 0.45) < 1.6 then return STONE, 0.36 end
+  -- Il segno dei libri che non ci sono: polvere più chiara in fondo al ripiano.
+  return STONE, 0.10 + 0.05 * smooth(3, 16, yy) + 0.03 * hash(math.floor(dx / 3), row, 7)
+end
+
 local function library(x, y, cx)
   local dx = x - cx
   local l = lamp(x, y)
+  if AWAY.archivista then return M.empty_library(x, y, dx) end
   -- Scala a pioli appoggiata agli scaffali.
   local lx = 22 + (212 - y) * -0.10
   if y > 70 and (math.abs(dx - lx) < 1 or math.abs(dx - lx - 9) < 1) then return WOOD, 0.42 + l * 0.6 end
@@ -200,6 +250,10 @@ local function organ(x, y, cx)
   local dx = x - cx
   local l = lamp(x, y)
   local hl = halo(x, y)
+  if AWAY.custode then
+    local c = cloth(dx, y, 32, 172, 207)
+    if c then return STONE, c + 0.03 end
+  end
   -- Consolle: cassa e tastiere.
   if y > 176 and math.abs(dx) < 30 then
     if y == 177 then return WOOD, 0.85 end
@@ -226,7 +280,7 @@ local function organ(x, y, cx)
     if math.abs(u) <= 1 and y >= top then
       -- Bocca della canna.
       local mouth = 160 - 20 - (math.abs(i) % 3) * 5
-      if y > mouth - 5 and y <= mouth and math.abs(u) < 0.75 then return BRASS, y == mouth and 0.4 + ORGAN_LIT * 0.45 or 0.06 end
+      if y > mouth - 5 and y <= mouth and math.abs(u) < 0.75 then return BRASS, y == mouth and (0.4 + ORGAN_LIT * 0.45) * (AWAY.custode and 0.55 or 1) or 0.06 end
       if y > 151 then u = u * (1 + (y - 151) / 7) if math.abs(u) > 1 then return STONE, 0.05 end end
       local v = 0.52 - 0.34 * u - 0.24 * u * u
       if y <= top + 1 then v = v + 0.3 end
@@ -267,6 +321,22 @@ end
 local function workshop(x, y, cx)
   local dx = x - cx
   local l = lamp(x, y)
+  if AWAY.liutaio then
+    -- Il telo sul bancone, con la gobba di un lavoro lasciato a metà.
+    local hump = 6 * math.exp(-((dx - 14) / 9) ^ 2) + 3 * math.exp(-((dx + 28) / 5) ^ 2)
+    local c = cloth(dx, y, 45, 188 - hump, 200)
+    if c then return STONE, c end
+    if y >= 197 and math.abs(math.abs(dx) - 38) < 3 then return WOOD, 0.46 end
+    if y > 204 and y < 207 and math.abs(dx) < 38 then return WOOD, 0.36 end
+    if y >= 66 and y < 69 then return WOOD, y == 66 and 0.55 or 0.36 end
+    for i, q in ipairs(HANG) do
+      local u, v = dx - q[2], y - 69
+      -- Ganci vuoti; a uno è rimasta una corda spezzata.
+      if v >= 0 and v < 5 and math.abs(u) < 0.6 or v >= 4 and v < 6 and u > -0.6 and u < 3 then return BRASS, 0.55 end
+      if i == 3 and v >= 5 and v < 38 and math.abs(u - 1 - math.sin(v * 0.16) * 2) < 0.6 then return STONE, 0.42 end
+    end
+    return STONE, 0.12 + blocks(x, y, 14, 7, 21) * 0.8
+  end
   -- Bancone con attrezzi.
   if y >= 197 and math.abs(dx) < 46 then
     if y < 200 then return WOOD, y == 197 and 0.95 or 0.5 + l * 0.3 end
@@ -353,10 +423,10 @@ local FRAMES = {
   { d = 140, sp = 80, h = 150, l = 0.42 },
 }
 local BAYS = {
-  { cx = 230, d = 68, sp = 104, h = 76, f = library },
-  { cx = 730, d = 68, sp = 104, h = 76, f = organ },
-  { cx = 82, d = 56, sp = 112, h = 62, f = workshop },
-  { cx = 878, d = 56, sp = 112, h = 62, f = belfry },
+  { cx = 230, d = 68, sp = 104, h = 76, f = library, who = "archivista" },
+  { cx = 730, d = 68, sp = 104, h = 76, f = organ, who = "custode" },
+  { cx = 82, d = 56, sp = 112, h = 62, f = workshop, who = "liutaio" },
+  { cx = 878, d = 56, sp = 112, h = 62, f = belfry, who = "campanara" },
 }
 M.BAYS = BAYS
 -- Fasci di pilastri tra una cappella e l'altra: centro e semilarghezza.
@@ -404,7 +474,7 @@ local function wall(x, y)
       end
     end
     local r, v = glass(x, y)
-    if r then return r, v, true end
+    if r then return r, v * (AWAY.maestro and 0.62 or 1), true end
     v = 0.10 + 0.34 * hl + blocks(x, y, 16, 8, 9)
     local e = -arch(px, py, CX, WD, WSP, WH)
     if y < SILL + 4 and e < 5 then
@@ -467,13 +537,13 @@ local function floorlight(x, y)
   local d = y - WALL
   local w = 74 + d * 0.42
   local ax = math.abs(x - CX) / w
-  return math.exp(-ax * ax * 1.5) * math.exp(-d / 210)
+  return math.exp(-ax * ax * 1.5) * math.exp(-d / 210) * (AWAY.maestro and 0.6 or 1)
 end
 local function warmth(x, y)
   local s = 0
   for _, b in ipairs(BAYS) do
     local dx, dy = (x - b.cx) / 64, (y - WALL - 6) / 34
-    s = s + math.exp(-(dx * dx + dy * dy))
+    if not AWAY[b.who] then s = s + math.exp(-(dx * dx + dy * dy)) end
   end
   return s
 end
@@ -576,6 +646,15 @@ function M.build_floor()
     elseif v < 1.2 then put(fl, x, y - WALL, hex("#4f9fb4", 150))
     elseif v < 4 then put(fl, x, y - WALL, hex("#020308", 120)) end
   end end
+  -- Fogli bianchi caduti dalla biblioteca vuota.
+  if AWAY.archivista then
+    for i, q in ipairs { { 176, 8 }, { 199, 20 }, { 214, 11 }, { 243, 26 }, { 258, 9 }, { 283, 17 }, { 226, 44 }, { 162, 32 }, { 312, 38 } } do
+      for v = 0, 3 do for u = 0, 6 do
+        local sx = q[1] + u + (i % 2 == 0 and v or -v)
+        put(fl, sx, q[2] + v, shade(STONE, (v == 3 and 0.36 or 0.62) - (i % 3) * 0.07, sx, q[2] + v))
+      end end
+    end
+  end
   return fl
 end
 
@@ -667,6 +746,21 @@ local N = dofile(ROOT .. "art/aseprite/sagrato_npcs.lua")
 SAGRATO_NPC_LIB = nil
 M.NW, M.NH, M.FOOT, M.NPC_IDS, M.npc = N.W, N.H, N.FOOT, N.IDS, N.image
 
+-- Bronzo al buio: la campana ferma, scura e fredda.
+function M.bell_dark()
+  local img = M.bell(4)
+  local function byte(v) return math.max(0, math.min(255, math.floor(v))) end
+  for y = 0, img.height - 1 do for x = 0, img.width - 1 do
+    local c = img:getPixel(x, y)
+    if pc.rgbaA(c) > 0 then
+      local r, g, b = pc.rgbaR(c), pc.rgbaG(c), pc.rgbaB(c)
+      local l = (r * 0.5 + g * 0.4 + b * 0.1) / 255
+      img:drawPixel(x, y, pc.rgba(byte(r * 0.16 + 34 * l), byte(g * 0.20 + 58 * l), byte(b * 0.30 + 66 * l + 6), 255))
+    end
+  end end
+  return img
+end
+
 if not SAGRATO_LIB then
   app.fs.makeAllDirectories(OUT)
   local wl, gl = M.build_wall()
@@ -681,6 +775,11 @@ if not SAGRATO_LIB then
   local cols = blank(96, 150)
   cols:drawImage(M.build_column(-1), Point(0, 0)) cols:drawImage(M.build_column(1), Point(48, 0))
   cols:saveAs(OUT .. "column.png")
+  for _, id in ipairs { "maestro", "liutaio", "archivista", "custode", "campanara" } do AWAY[id] = true end
+  local dark = M.build_wall()
+  dark:saveAs(OUT .. "wall_dark.png")
+  M.build_floor():saveAs(OUT .. "floor_dark.png")
+  M.bell_dark():saveAs(OUT .. "bell_dark.png")
   print("sagrato: ok")
 end
 return M

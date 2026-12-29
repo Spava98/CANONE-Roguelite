@@ -1,7 +1,7 @@
 extends TestCase
 ## Grafica del Diapason (view/diapason_view.gd): pose del corpo, modello per Arrangiamento, reliquie che lo cambiano.
 
-const HEROES := ["corifea", "solista", "gemella", "organista", "campanaro", "muta"]
+const HEROES := ["corifea", "solista", "gemella", "organista", "campanaro", "muta", "amanuense", "prima_voce"]
 const ARRS := ["diapason_base", "diapason_martello", "diapason_doppio"]
 
 

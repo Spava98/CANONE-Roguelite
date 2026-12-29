@@ -200,6 +200,9 @@ func test_personaggi_solidi() -> void:
 
 func test_presentazione_una_volta() -> void:
 	var p := Profile.new_profile()
+	p.returns = Profile.all_returned()
+	# Coi fogli già letti: se no l'Archivista ne ha uno da dare (test_fogli).
+	p.pages = Pages.missing(p)
 	for n in GameData.HUB.HUB_NPCS:
 		var first = Dialogue.pick_conversation(n.id, p)
 		check_eq(first.id, "%s_intro" % n.id, "%s: prima la presentazione" % n.id)
@@ -243,6 +246,8 @@ func test_condizioni_puntano_a_dati_veri() -> void:
 			check(GameData.UNLOCK_BY_ID.has(w.unlock), "%s unlock" % c.id)
 		if w.has("weaponUsed"):
 			check(GameData.WEAPON_IDS.has(w.weaponUsed), "%s weapon" % c.id)
+		for k in ["here", "away"]:
+			check(not w.has(k) or Profile.RETURNS.has(w[k]), "%s %s" % [c.id, k])
 		if w.has("after"):
 			check(conv_ids.has(w.after), "%s after" % c.id)
 
@@ -315,7 +320,7 @@ func test_prime_dieci_run_sbloccano() -> void:
 
 
 func test_scala_salta_il_comprato() -> void:
-	var ladder: Array = GameData._module("unlocks").DEBUT_LADDER
+	var ladder: Array = GameData._module("secrets_gd").DEBUT_LADDER
 	var p := Profile.new_profile()
 	p.echi = 1000
 	p = Unlocks.buy_unlock(p, ladder[0])
@@ -373,8 +378,9 @@ func test_sblocchi_con_testi_e_dati_veri() -> void:
 			check(lang.get("unlock.%s.desc" % u.id, "") != "", "%s descrizione" % u.id)
 		for r in u.get("requires", []):
 			check(GameData.UNLOCK_BY_ID.has(r), "%s -> %s" % [u.id, r])
-	check_eq(u_mod.DEBUT_LADDER.size(), 10, "scala di dieci")
-	for id in u_mod.DEBUT_LADDER:
+	var ladder: Array = GameData._module("secrets_gd").DEBUT_LADDER
+	check_eq(ladder.size(), 10, "scala di dieci")
+	for id in ladder:
 		check(GameData.UNLOCK_BY_ID.has(id), id)
 	for ids in u_mod.RELIC_PACKS.values():
 		for id in ids:
@@ -386,12 +392,12 @@ func test_sblocchi_con_testi_e_dati_veri() -> void:
 func test_personaggi_e_arrangiamenti_validi() -> void:
 	for c in GameData.CHARACTERS:
 		if c.get("unlock") != null:
-			check(GameData.UNLOCK_BY_ID.has(c.unlock), c.id)
+			check(GameData.UNLOCK_BY_ID.has(c.unlock) or c.get("secret", false), c.id)
 	for a in GameData.ARRANGEMENTS:
 		if a.get("unlock") != null:
 			check(GameData.UNLOCK_BY_ID.has(a.unlock), a.id)
 		check_eq(GameData.arranged_weapon(a.weapon, a.id).id, a.weapon, "%s resta del suo Strumento" % a.id)
-	check_eq(GameData.CHARACTERS.size(), 6, "sei personaggi")
+	check_eq(GameData.CHARACTERS.size(), 8, "sei personaggi e due segreti")
 	check_eq(GameData.ARRANGEMENTS.size(), 12, "dodici Arrangiamenti")
 
 
@@ -482,9 +488,10 @@ func test_battute_sui_boss_rifatti() -> void:
 			check_eq(Dialogue.pick_conversation(npc, won).id, "%s_beat_%s" % [npc, id], "dopo la vittoria")
 
 
-## Un profilo che ha già sentito tutto, tranne le battute di un personaggio sui boss.
+## Un profilo col Sagrato pieno che ha già sentito tutto, tranne le battute di un personaggio sui boss.
 func _heard(npc: String) -> Dictionary:
 	var p := Profile.new_profile()
+	p.returns = Profile.all_returned()
 	for c in GameData.CONVERSATIONS:
 		if c.get("once", false) and not (c.id.begins_with("%s_killed_" % npc) or c.id.begins_with("%s_beat_" % npc)):
 			p.dialogue.seen.append(c.id)
@@ -528,6 +535,7 @@ func test_battute_e_codex_del_silenzio() -> void:
 		said.append(c.id)
 		p = Dialogue.mark_heard(p, c.id)
 	check_eq(said, ["eco_killed_silenzio", "eco_killed_silenzio_ancora", "eco_killed_prima_voce"], "una regola per ogni sconfitta")
+	p.secrets = Hidden.GIFTS.keys()  # Senza stanze nascoste da trovare non ha indizi da dare.
 	check_eq(Dialogue.pick_conversation("eco", p).id, "eco_idle", "poi basta")
 	var ids: Array = GameData.CONVERSATIONS.map(func(c): return c.id)
 	for id in ids:

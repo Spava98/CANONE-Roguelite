@@ -203,6 +203,8 @@ static func _fire_organ(w: World, o: Dictionary) -> void:
 	if Fanfara.call_back(w, o):
 		return
 	var tuned: bool = o.tuned
+	if o.has("master") and not tuned:
+		return
 	var target: Variant = _nearest_enemy(w, o.x, o.y) if tuned else w.player
 	var aim: float = atan2(target.y - o.y, target.x - o.x) if target != null else -PI / 2
 	var angles: Array = []
@@ -315,9 +317,13 @@ static func update_chimes(w: World) -> void:
 		var half: float = r.width / 2
 		var dp := MathX.hypot(p.x - r.x, p.y - r.y)
 		if not r.hitPlayer and absf(dp - r.r) < half + SimConst.PLAYER_R and not in_gap(r, p.x, p.y):
+			w.mercy = r.has("trial")
 			var res := Combat.hurt_player(w, r.damage, (p.x - r.x) / _nz(dp), (p.y - r.y) / _nz(dp))
+			w.mercy = false
 			if res > 0:
 				r.hitPlayer = true
+				if r.has("trial"):
+					r.hurt = res == 1  # Parato vale come attraversato.
 		for e in w.enemies:
 			if e.dead or e.under or r.hitIds.has(e.id):
 				continue
@@ -325,9 +331,9 @@ static func update_chimes(w: World) -> void:
 			if absf(de - r.r) >= half + e.def.radius:
 				continue
 			r.hitIds[e.id] = true
-			if e.boss != null:
+			if e.boss != null and not r.has("hurts"):
 				continue
-			Combat.hit_enemy(w, e, {"amount": TOLL.enemyDamage * (1 + 0.12 * w.depth), "src": -1, "dx": (e.x - r.x) / _nz(de), "dy": (e.y - r.y) / _nz(de), "knock": 160.0, "hitstop": 1, "heavy": false, "combo": 0, "kind": "wave", "depth": 1})
+			Combat.hit_enemy(w, e, {"amount": r.get("hurts", TOLL.enemyDamage * (1 + 0.12 * w.depth)), "src": -1, "dx": (e.x - r.x) / _nz(de), "dy": (e.y - r.y) / _nz(de), "knock": 160.0, "hitstop": 1, "heavy": false, "combo": 0, "kind": "wave", "depth": 1})
 	if not w.tolls.is_empty() and w.tolls.all(func(r): return r.r >= r.max):
 		w.tolls.clear()
 

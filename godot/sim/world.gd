@@ -22,6 +22,38 @@ var biome_timer := 0
 ## Il passaggio aperto nella stanza del boss sconfitto: {x, y, to (bioma), t (tick da quando si apre)}; null se non c'è.
 ## Non si passa da soli: si scende con Interagisci, quando si vuole (docs/plan/passaggi.md).
 var passage: Variant = null
+## Chi manca ancora nel Sagrato e si può incontrare in questa run (vuoto: nessun incontro, la run è quella di sempre).
+var meet: Array = []
+## I personaggi che il profilo non ha ancora (sim/feats.gd); vuoto, la run è quella di sempre.
+var secrets: Array = []
+## I frammenti che il profilo non ha ancora letto (meta/pages.gd).
+var pages: Array = []
+## Le stanze nascoste, {missing, found} (sim/hidden.gd); vuoto = nessuna.
+var hidden_ids := {}
+## La prova nella stanza dove sei, null se non c'è.
+var hidden: Variant = null
+## Il trentatreesimo nome sta cantando.
+var name_voice := false
+## Nastro della festa: tick dei tuoi colpi da ripetere due volte, Voci del bis in scena, tick del tuo ultimo colpo.
+var encores: Array[int] = []
+var encore_voices: Array = []
+var last_blow := -1
+## La nota d'oro della Prima Voce (sim/gold_note.gd): {foe, t, life} o {}; `gold_answer` = colpita, le Voci rispondono.
+var gold := {}
+var gold_answer := false
+## Il bioma in cui hai dato vita al Coro dei muti (-1: mai).
+var muti_biome := -1
+## Nel Sagrato, chi c'è (l'Eco sempre). null: tutti.
+var here: Variant = null
+## La Custode accanto al passaggio, battuto un boss della Navata: {x, y, said (tick in cui ha parlato, -1 mai)} o null.
+var custode: Variant = null
+## L'incontro di questa stanza (sim/meeting.gd), null nelle altre.
+var meeting: Variant = null
+## Un danno non può uccidere: ti lascia almeno 1 di vita (i rintocchi della Campanara).
+var mercy := false
+## Distanza minima dal passaggio e distanza a cui le si parla: insieme superano PASSAGE_REACH, i due tasti non si confondono.
+const CUSTODE_AWAY := 62.0
+const CUSTODE_REACH := 24.0
 ## Attesa dopo la morte del boss, durata dell'apertura e della discesa.
 const PASSAGE_WAIT := 80
 const PASSAGE_OPEN := 60
@@ -184,7 +216,7 @@ var _map_seed: String:
 	get: return "%s:%d" % [seed_text, loop] if loop > 0 else seed_text
 
 
-## opts: voices, mode, weapon, biome, character, unlocks, arrangement, heat, rules, trueFinal (come WorldOptions).
+## opts: voices, mode, weapon, biome, character, unlocks, arrangement, heat, rules, trueFinal (come WorldOptions), meet, secrets, pages, hidden, here.
 func _init(seed_value: String, opts: Dictionary = {}) -> void:
 	seed_text = seed_value
 	mode = opts.get("mode", "run")
@@ -208,9 +240,14 @@ func _init(seed_value: String, opts: Dictionary = {}) -> void:
 	chosen_heat_level = heat_level
 	_start_rules = opts.get("rules", Rules.base())
 	true_final = bool(opts.get("trueFinal", false))
+	meet = opts.get("meet", []).duplicate()
+	secrets = opts.get("secrets", []).duplicate() if mode == "run" else []
+	pages = opts.get("pages", []).duplicate() if mode == "run" else []
+	hidden_ids = opts.get("hidden", {}).duplicate(true) if mode == "run" else {}
+	here = opts.get("here")
 	rules = Rules.sanitize(Rules.apply_heat(_start_rules, heat))
 	biome_index = clampi(int(opts.get("biome", 0)), 0, GameData.BIOMES.size() - 1)
-	map = MapGen.generate(seed_value, GameData.BIOMES[biome_index])
+	map = MapGen.generate(seed_value, GameData.BIOMES[biome_index], meet if mode == "run" else [], Feats.wanted_events(secrets), pages, Hidden.for_map(GameData.BIOMES[biome_index].id, hidden_ids))
 	base_voices = int(opts.get("voices", char_def.voices)) + int(rules.extraVoices)
 	stats = Stats.compute([], base_voices)
 	player.max_hp = stats.maxHp
@@ -250,9 +287,10 @@ func _init(seed_value: String, opts: Dictionary = {}) -> void:
 			obstacles.append({"x": float(col[0]), "y": float(col[1]), "r": float(col[2]), "column": true})
 		stats.speed *= gd.SPEED
 		for n in GameData.HUB.HUB_NPCS:
-			obstacles.append({"x": float(n.x), "y": float(n.y), "r": 6.0, "npc": n.id})
-		# I contrabbassi di prova: bersagli veri per lo Strumento, ma fermi, innocui e indistruttibili.
-		for d in gd.DUMMIES:
+			if is_here(n.id):
+				obstacles.append({"x": float(n.x), "y": float(n.y), "r": 6.0, "npc": n.id})
+		# I contrabbassi di prova: bersagli veri per lo Strumento, ma fermi, innocui e indistruttibili. Li porta il Liutaio.
+		for d in (gd.DUMMIES if is_here("liutaio") else []):
 			enemies.append(EnemySys.create(self, gd.DUMMY, float(d[0]), float(d[1])))
 		cleared = true
 		player.x = GameData.HUB.HUB_SPAWN.x
@@ -344,7 +382,9 @@ func advance_biome() -> void:
 		return
 	var from: String = biome.id
 	biome_index += 1
-	map = MapGen.generate(_map_seed, biome)
+	# Nel «Da capo» non si incontra nessuno.
+	map = MapGen.generate(_map_seed, biome, meet if loop == 0 else [], Feats.wanted_events(secrets) if loop == 0 else [], pages if loop == 0 else [], Hidden.for_map(biome.id, hidden_ids) if loop == 0 else {})
+	Trophies.set_feast(self)
 	offer_log.append("biome:%s" % biome.id)
 	# Un respiro tra un bioma e l'altro.
 	Combat.heal_player(self, MathX.jround(player.max_hp * 0.4), true)
@@ -424,6 +464,11 @@ func emit(e: Dictionary) -> void:
 	events.append(e)
 
 
+## Le Voci delle statistiche, più quelle di passaggio (Coro di rinforzo, il trentatreesimo nome).
+func apply_voices() -> void:
+	set_voice_count(int(stats.voices) + extra_voices + (1 if name_voice else 0))
+
+
 func set_voice_count(n: int) -> void:
 	var count := clampi(n, 0, SimConst.MAX_VOICES)
 	while voices.size() < count:
@@ -441,7 +486,7 @@ func refresh_stats() -> void:
 	if delta > 0:
 		p.hp += delta
 	p.hp = minf(p.hp, p.max_hp)
-	set_voice_count(int(stats.voices) + extra_voices)
+	apply_voices()
 
 
 ## Distanza a cui un attivo lasciato a terra torna raccoglibile.
@@ -490,7 +535,7 @@ func use_partitura() -> void:
 		buffs.append({"kind": kind, "t": int(def.buff.beats * T.beat_ticks)})
 		if kind == "voice":
 			extra_voices = 1
-			set_voice_count(int(stats.voices) + 1)
+			apply_voices()
 	emit({"type": "partitura", "id": id, "x": p.x, "y": p.y})
 
 
@@ -508,7 +553,7 @@ func _update_buffs() -> void:
 	buffs = kept
 	if ended.has("voice"):
 		extra_voices = 0
-		set_voice_count(int(stats.voices))
+		apply_voices()
 
 
 func step(inp: InputFrame) -> void:
@@ -576,6 +621,9 @@ func step(inp: InputFrame) -> void:
 	EnvSys.update_delayed(self)
 	EnvSys.update_organs(self)
 	EnvSys.update_chimes(self)
+	Meeting.update(self)
+	Hidden.update(self)
+	GoldNote.update(self)
 	EnvSys.update_pits(self)
 	_update_countdown()
 	if not delayed_tolls.is_empty() and delayed_tolls[0] <= tick:
@@ -688,6 +736,7 @@ func _apply_room_layout(n: Dictionary) -> void:
 	cx = (ax0 + ax1) / 2
 	cy = (ay0 + ay1) / 2
 	_apply_layout_from(Layout.build_room(n, n.kind != "start"))
+	Hidden.add_master(self, n)
 
 
 ## Il punto libero più vicino a (x, y), fuori dalle colonne.
@@ -721,9 +770,11 @@ func _make_checkpoint(n: Dictionary, via: Variant) -> Dictionary:
 	var via_i := -1
 	if via is String and via == "crack":
 		via_i = -2
+	elif via is String and via == "hidden":
+		via_i = -3
 	elif via is Dictionary:
 		via_i = n.doors.find(via)
-	return {
+	var cp := {
 		"v": 2, "node": n.id, "via": via_i, "map": map.duplicate(true), "biomeIndex": biome_index, "loop": loop, "tick": tick, "path": path.duplicate(), "rng": rng_state, "player": pl,
 		"relics": relics.duplicate(), "forms": forms.duplicate(), "counters": counters,
 		"notes": notes, "keys": keys, "partitura": partitura, "maxHpBonus": max_hp_bonus, "nextId": next_id,
@@ -733,6 +784,9 @@ func _make_checkpoint(n: Dictionary, via: Variant) -> Dictionary:
 		"offerLog": Array(offer_log), "firstWinTicks": first_win_ticks, "trueEnding": true_ending,
 		"biomeTimer": biome_timer, "finalTimer": _final_timer, "victoryTimer": victory_timer,
 	}
+	if not secrets.is_empty():
+		cp.feats = {"muti": muti_biome, "campanara": not meet.has("campanara")}
+	return cp
 
 
 static func _set_of(list: Array) -> Dictionary:
@@ -758,7 +812,7 @@ func restore(cp: Dictionary) -> bool:
 		return false
 	var target: Dictionary = map.nodes[id]
 	var vi := int(cp.get("via", -1))
-	var via: Variant = "crack" if vi == -2 else (target.doors[vi] if vi >= 0 and vi < target.doors.size() else null)
+	var via: Variant = "crack" if vi == -2 else "hidden" if vi == -3 else (target.doors[vi] if vi >= 0 and vi < target.doors.size() else null)
 	tick = int(cp.tick)
 	path = cp.path.map(func(v): return int(v))
 	for k in rng:
@@ -798,6 +852,10 @@ func restore(cp: Dictionary) -> bool:
 	biome_timer = int(cp.biomeTimer)
 	_final_timer = int(cp.finalTimer)
 	victory_timer = int(cp.victoryTimer)
+	if cp.has("feats"):
+		muti_biome = int(cp.feats.muti)
+		if cp.feats.campanara:
+			meet.erase("campanara")
 	phase = "room"
 	over_ticks = 0
 	node = {}
@@ -837,11 +895,14 @@ func enter_node(n: Dictionary, via: Variant = null) -> void:
 	event = null
 	altar = null
 	passage = null
+	custode = null
+	meeting = null
 	fight_reward = null
 	crack = null
+	hidden = null
 	if extra_voices > 0:
 		extra_voices = 0
-		set_voice_count(int(stats.voices))
+		apply_voices()
 	buffs = []
 	_apply_room_layout(n)
 
@@ -861,6 +922,12 @@ func enter_node(n: Dictionary, via: Variant = null) -> void:
 	p.invuln = 30
 	p.dash_cd = 0
 	rec.reset(tick + 1)
+	encores.clear()
+	encore_voices.clear()
+	last_blow = -1
+	gold = {}
+	gold_answer = false
+	p.rest_ticks = 0
 	for v in voices:
 		v.active = false
 		v.stolen_by = 0
@@ -874,6 +941,11 @@ func enter_node(n: Dictionary, via: Variant = null) -> void:
 		if via is String and via == "crack" and crack != null:
 			p.x = crack.x - crack.side * 16
 			p.y = crack.y
+			p.px = p.x
+			p.py = p.y
+		elif via is String and via == "hidden" and hidden != null:
+			p.x = hidden.x
+			p.y = hidden.y + 18
 			p.px = p.x
 			p.py = p.y
 		offer_log.append("back:%s:%d" % [biome.id, n.id])
@@ -916,6 +988,8 @@ func enter_node(n: Dictionary, via: Variant = null) -> void:
 				var side := -1 if room_rng.chance(0.5) else 1
 				crack = {"x": ax0 if side < 0 else ax1, "y": room_rng.range_f(70, 210), "side": side, "open": false}
 				_clear_crack()
+			if n.get("hiddenId", -1) >= 0:
+				Hidden.setup(self, n)
 		"event":
 			if n.event != null:
 				seen_events[n.event] = true
@@ -940,6 +1014,9 @@ func enter_node(n: Dictionary, via: Variant = null) -> void:
 			cleared = true
 		"offering":
 			pedestals = [{"kind": "box", "x": cx, "y": 118.0, "relic": null, "timbro": null, "price": _offering_price(0), "sold": false, "given": 0}]
+			cleared = true
+		"meet":
+			Meeting.setup(self, n)
 			cleared = true
 		"shop":
 			_setup_shop()
@@ -1106,6 +1183,7 @@ func _clear_room() -> void:
 	if fight_reward != null:
 		RunEvents.apply_outcomes(self, fight_reward)
 		fight_reward = null
+		Feats.fight_won(self)
 	if node.cursed:
 		var first := reward_pos
 		reward_pos = _free_spot(first.x + 30, first.y)
@@ -1149,6 +1227,11 @@ func _spawn_reward() -> void:
 		reward_pos = _free_spot(first.x + 34, first.y)
 		_add_pickup("pile", E.rewardNotesBase + E.rewardNotesPerLayer * depth)
 		reward_pos = first
+	if n.has("gift"):
+		# La prima volta: l'oggetto segreto del bioma.
+		_add_pickup("relic", 0, n.gift)
+		offer_log.append("relic:%s" % n.gift)
+		return
 	match n.reward:
 		"relic", "ambush":
 			var unique = _pick_unique() if n.kind == "secret" and loot_rng.chance(0.3) else null
@@ -1300,7 +1383,7 @@ func _offer_notes(ped: Dictionary) -> void:
 
 ## Il frammento di storia di una segreta: uno di quelli del bioma, scelto dal seed della stanza.
 func _fragment(n: Dictionary) -> Dictionary:
-	var pool := GameData.FRAGMENTS.filter(func(f): return f.biome == biome.id)
+	var pool := GameData.FRAGMENTS.filter(func(f): return f.id == n.page if n.has("page") else f.biome == biome.id)
 	if pool.is_empty():
 		pool = GameData.FRAGMENTS
 	return pool[int(n.seed) % pool.size()]
@@ -1344,13 +1427,40 @@ func _reroll() -> void:
 	_log_shop()
 
 
+## C'è nel Sagrato? Chi manca non si vede, non si urta e non parla.
+func is_here(id: String) -> bool:
+	return here == null or id == "eco" or here.has(id)
+
+
+## La Custode arriva quando il passaggio si apre; le si può parlare.
+func near_custode() -> bool:
+	return custode != null and passage_ready() and MathX.hypot(player.x - custode.x, player.y - custode.y) < CUSTODE_REACH
+
+
+## Nella Navata del primo giro, se manca ancora: un posto libero di fianco al passaggio. Non usa il caso della run.
+func _place_custode() -> void:
+	if passage == null or not meet.has("custode") or biome_index != 0 or loop > 0:
+		return
+	var best := Vector2(passage.x + CUSTODE_AWAY, passage.y)
+	var found := false
+	for r: float in [CUSTODE_AWAY, CUSTODE_AWAY + 14, CUSTODE_AWAY + 28]:
+		for a: float in [0, 180, 30, 150, -30, 210, 60, 120, -60, 240]:
+			var q: Vector2 = Vector2(passage.x, passage.y) + Vector2.from_angle(deg_to_rad(a)) * r
+			if found or q.x < ax0 + 20 or q.x > ax1 - 20 or q.y < ay0 + 24 or q.y > ay1 - 14 or _in_pool(q.x, q.y):
+				continue
+			if not obstacles.any(func(o): return MathX.hypot(q.x - o.x, q.y - o.y) < o.r + 14):
+				best = q
+				found = true
+	custode = {"x": roundf(best.x), "y": roundf(best.y), "said": -1}
+
+
 ## Personaggio del Sagrato abbastanza vicino per parlarci (o null).
 func near_npc() -> Variant:
 	var best = null
 	var bd := 26.0
 	for n in GameData.HUB.HUB_NPCS:
 		var d := MathX.hypot(player.x - n.x, player.y - n.y)
-		if d < bd:
+		if d < bd and is_here(n.id):
 			bd = d
 			best = n.id
 	return best
@@ -1372,6 +1482,12 @@ func _interact() -> void:
 			biome_timer = DESCEND_TICKS
 			emit({"type": "descend", "x": p.x, "y": p.y, "to": GameData.BIOMES[0].id})
 		return
+	if near_custode():
+		custode.said = tick
+		emit({"type": "custode", "x": custode.x, "y": custode.y})
+		return
+	if Meeting.interact(self):
+		return
 	if near_passage():
 		biome_timer = DESCEND_TICKS
 		offer_log.append("descend:%s" % passage.to)
@@ -1382,6 +1498,10 @@ func _interact() -> void:
 		al.used = true
 		phase = "event"
 		emit({"type": "eventOpen"})
+		# Il testo è davanti a chi gioca: il foglio è letto, comunque scelga poi.
+		if pages.has(event.id):
+			pages.erase(event.id)
+			emit({"type": "page", "id": event.id})
 		return
 	var c = crack
 	if c != null and not c.open and cleared and absf(p.x - c.x) < 22 and absf(p.y - c.y) < 18:
@@ -1454,6 +1574,7 @@ func _make_event_choice(i: int) -> void:
 	offer_log.append("event:%s:%s" % [ev.id, opt.id])
 	RunEvents.pay_cost(self, opt)
 	RunEvents.apply_outcomes(self, opt.outcomes)
+	Feats.chose(self, ev.id, opt.id)
 	emit({"type": "eventDone", "id": ev.id, "option": opt.id})
 
 
@@ -1498,6 +1619,8 @@ func _update_pickups() -> void:
 			"relic":
 				if pk.relic != null:
 					add_relic(pk.relic, pk.x, pk.y)
+					if pk.has("secret"):
+						Trophies.taken(self, pk.secret)
 			"score":
 				if pk.relic != null:
 					set_partitura(pk.relic, pk.x, pk.y)
@@ -1530,13 +1653,17 @@ func _check_doors() -> void:
 		var sec: Dictionary = map.nodes[node.secretId]
 		enter_node(sec, sec.doors[0])
 		return
+	if Hidden.at_gap(self):
+		var room: Dictionary = map.nodes[hidden.sec]
+		enter_node(room, room.doors[0])
+		return
 	for d in doors:
 		if not _at_door(d):
 			continue
 		if int(d.nodeId) >= 0:
 			var t: Dictionary = map.nodes[d.nodeId]
 			if node.kind == "secret":
-				enter_node(t, "crack")
+				enter_node(t, "hidden" if node.has("hidden") else "crack")
 			else:
 				enter_node(t, _door_back(t, d))
 			return
@@ -1651,6 +1778,10 @@ func _save_room_state() -> void:
 		"altar": altar.duplicate() if altar != null else null, "crack": crack.duplicate() if crack != null else null, "rerolls": rerolls,
 		"passage": passage.duplicate() if passage != null else null,
 	}
+	if hidden != null:
+		node.state.hidden = hidden.open
+	if meeting != null:
+		node.state.meeting = Meeting.state(self)
 
 
 ## La crepa non sta mai su una porta.
@@ -1677,9 +1808,14 @@ func _restore_room_state(n: Dictionary) -> void:
 	crack = st.crack.duplicate() if st.crack != null else null
 	# Una stanza vicina aperta dopo può aver aggiunto una porta su quel muro.
 	_clear_crack()
+	if n.get("hiddenId", -1) >= 0:
+		Hidden.setup(self, n, st.get("hidden", false))
 	rerolls = int(st.rerolls)
 	if st.get("passage") != null:
 		passage = {"x": float(st.passage.x), "y": float(st.passage.y), "to": st.passage.to, "t": PASSAGE_OPEN}
+		_place_custode()
+	if n.kind == "meet":
+		Meeting.restore(self, st.meeting)
 	if n.kind == "event":
 		event = GameData.EVENT_BY_ID.get(n.event if n.event != null else "")
 	elif n.kind == "secret" and n.reward == "lore":
@@ -1721,8 +1857,11 @@ func on_boss_death(b: Enemy) -> void:
 			PrimaVoce.fall(self, b.boss)
 		mini = bool(GameData.BOSSES[b.boss.id].get("mini", false))
 		(minibosses_killed if mini else bosses_killed).append(b.boss.id)
+		Feats.boss_left(self, b.boss)
 	if mini:
 		return
+	Feats.boss_down(self)
+	Trophies.boss_down(self, b)
 	# Il boss di un bioma lascia una reliquia unica.
 	if not biome.get("final"):
 		var u = _pick_unique()
@@ -1747,12 +1886,18 @@ func on_boss_death(b: Enemy) -> void:
 			var q: Array = boss.boss.def().passageAt
 			at = {"x": float(q[0]), "y": float(q[1])}
 		passage = {"x": at.x, "y": at.y, "to": GameData.BIOMES[biome_index + 1].id, "t": -int(boss.boss.def().get("passageWait", PASSAGE_WAIT)) if boss != null and boss.boss != null else -PASSAGE_WAIT}
+		_place_custode()
+		# Salva da subito, prima ancora che la si veda: chi muore o chiude il gioco la ritrova lo stesso nel Sagrato.
+		if custode != null:
+			emit({"type": "rescued", "npc": "custode"})
 
 
-## Una reliquia unica non ancora posseduta (dallo stream del bottino).
+## Una reliquia unica non ancora posseduta (dallo stream del bottino). Le segrete già trovate escono la metà delle altre:
+## alla pari toglievano troppo posto a quelle di sempre (docs/plan/segreti.md §16).
 func _pick_unique() -> Variant:
 	var waiting := waiting_items()
-	var avail := GameData.UNIQUE_RELICS.filter(func(r): return not relics.has(r.id) and not waiting.has(r.id))
+	var secret := Hidden.pool(self)
+	var avail := (GameData.UNIQUE_RELICS + (GameData.UNIQUE_RELICS + secret if not secret.is_empty() else [])).filter(func(r): return not relics.has(r.id) and not waiting.has(r.id))
 	return loot_rng.pick(avail).id if not avail.is_empty() else null
 
 
@@ -1852,6 +1997,9 @@ func _update_projectiles() -> void:
 			emit({"type": "projHit", "x": pr.x, "y": pr.y, "deflect": false, "reflect": pr.friendly})
 			continue
 		if pr.friendly:
+			var note := GoldNote.target(self, pr.src) if pr.kind == "weapon" else null
+			if note != null and HurtBox.dist(note, pr.x, pr.y) < pr.r + GoldNote.RADIUS:
+				GoldNote.struck(self)
 			for e in enemies:
 				if e.dead or e.under or (pr.hit_ids != null and pr.hit_ids.has(e.id)):
 					continue
@@ -2018,7 +2166,7 @@ func debug_room(kind: String) -> Dictionary:
 				pick = g
 				found = true
 		if not found and MapGen.next_choice(map) >= min_c:
-			if want == "miniboss" and biome.minibosses.is_empty():
+			if (want == "miniboss" and biome.minibosses.is_empty()) or (want == "meet" and not Meeting.WHO.has(biome.id)):
 				return {}
 			var d: Dictionary = map.nodes[pick[0]].doors[pick[1]]
 			d.offer = MapGen._make_offer(map, want, Rng.new(Rng.hash_string("%s::debug::%s" % [map.key, want])), [])
@@ -2031,6 +2179,27 @@ func debug_room(kind: String) -> Dictionary:
 		if found and id >= 0 and is_kind.call(map.nodes[id]):
 			return map.nodes[id]
 	return {}
+
+
+## Entra nella stanza con la prova nascosta, già pulita, davanti al segno.
+func debug_hidden() -> void:
+	for guard in 24:
+		var at: int = map.nodes.find_custom(func(n): return n.has("hiddenId"))
+		var f := MapGen.frontier(map)
+		if at >= 0:
+			enter_node(map.nodes[at], map.nodes[at].doors[0])
+			room_waves = []
+			room_wave_timer = 0
+			enemies.clear()
+			spawns.clear()
+			player.x = hidden.x
+			player.y = hidden.y + 34
+			player.px = player.x
+			player.py = player.y
+			return
+		if f.is_empty():
+			return
+		MapGen.open_door(map, f[0][0], f[0][1])
 
 
 ## Esplora da sola `count` scelte (sempre la prima porta): minimappa piena per le verifiche. Con `branch` sceglie

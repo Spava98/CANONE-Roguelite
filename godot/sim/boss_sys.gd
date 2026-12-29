@@ -347,6 +347,7 @@ static func update(w: World, e: Enemy) -> Array:
 		b.spent -= 1
 		if b.spent == 0:
 			b.read = false
+			Trophies.rise(w, e, b)
 		e.state = "recover"
 		return out
 	var dx := p.x - e.x

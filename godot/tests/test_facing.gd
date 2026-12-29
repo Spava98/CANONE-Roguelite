@@ -1,7 +1,7 @@
 extends SimCase
 ## Le otto direzioni dell'eroe e delle Voci (view/facing.gd, art/aseprite/heroes.lua): solo grafica.
 
-const HEROES := ["corifea", "solista", "gemella", "organista", "campanaro", "muta"]
+const HEROES := ["corifea", "solista", "gemella", "organista", "campanaro", "muta", "amanuense", "prima_voce"]
 
 
 func _walk(w: World, d: Vector2, ticks := 20) -> void:

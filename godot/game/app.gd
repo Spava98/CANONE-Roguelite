@@ -12,8 +12,8 @@ extends Node
 ##   press=<n>: con screen=splash, preme il tasto al frame n
 ##   shot=<file.png> frames=<n>: salva uno screenshot dopo n frame ed esce.
 
-const MAIN_IDS := ["continue", "sagrato", "newrun", "seedrun", "challenges", "codex", "options", "save", "controls"]
-const PAUSE_IDS := ["resume", "items", "options", "controls", "saveexit", "abandon"]
+const MAIN_IDS := ["continue", "sagrato", "newrun", "seedrun", "challenges", "codex", "options", "save", "report", "controls"]
+const PAUSE_IDS := ["resume", "items", "options", "controls", "report", "saveexit", "abandon"]
 const CODEX_CATS := ["biomi", "nemici", "boss", "reliquie", "timbri", "lore"]
 const CODEX_COLS := 12
 ## Griglie del Codex coi disegni grandi (nemici e boss): colonne, casella, righe visibili.
@@ -38,6 +38,7 @@ var mode := "splash"
 var game: Game
 var audio: AudioEngine
 var music: Music
+var window_mode := WindowMode.new()
 var splash_scene: SplashScene
 ## Nero sopra tutto: il menu ne esce dopo la schermata iniziale.
 var _black: ColorRect
@@ -58,6 +59,7 @@ var _hymn := 0.0
 # Menu principale
 var menu_screen := "main"
 var menu_message := ""
+var pause_message := ""   # avviso nella pausa, mostrato una volta
 var reset_armed := false
 var capturing := ""
 var controls_msg := ""
@@ -97,6 +99,11 @@ var outcome := "dead"
 var last_echi := 0
 var last_unlock := ""
 var last_lore: Array = []
+## I personaggi e i fogli trovati in questa run, e le scritte che aspettano.
+var last_feats: Array = []
+var last_pages: Array = []
+var last_hidden: Array = []
+var _news: Array = []
 var last_heat_record := false
 var last_challenge: Variant = null
 var epilogue: Array = []
@@ -120,6 +127,15 @@ func _ready() -> void:
 	else:
 		profile = Profile.load_profile(profile_path)
 		_save_blocked = Profile.load_status == "future"
+	# `ritorni=maestro,liutaio`: chi è tornato nel Sagrato (vuoto: nessuno). Il profilo resta com'è: non si salva.
+	if args.has("ritorni"):
+		profile.returns = {}
+		for id in String(args.ritorni).split(",", false):
+			profile = Profile.rescue(profile, id)
+			# `visti`: sono già di casa, senza l'animazione dell'arrivo.
+			if args.has("visti"):
+				profile = Profile.seen_back(profile, id)
+		_save_enabled = false
 	if args.has("lang"):
 		profile.settings.lang = args.lang
 	GameData.lang = profile.settings.lang
@@ -161,6 +177,11 @@ func _ready() -> void:
 	game.room_entered.connect(_save_run_now)
 	game.talk.connect(start_talk)
 	game.portal.connect(_enter_portal)
+	game.rescued.connect(_on_rescued)
+	game.feat.connect(_on_feat)
+	game.page.connect(_on_page)
+	game.hidden_found.connect(_on_hidden)
+	game.view.sagrato.returned.connect(_on_returned)
 	game.descended.connect(play_descent)
 	game.stations.connect(show_stations)
 	game.pause_requested.connect(_on_pause_requested)
@@ -168,7 +189,9 @@ func _ready() -> void:
 	apply_settings()
 
 	# Effetti e note della musica si calcolano in sottofondo mentre c'è lo splash.
-	audio.prewarm(Music.tones())
+	audio.prewarm(Music.tones() + _return_tones())
+	for biome in Music.TRACKS:
+		Music.pieces(biome)
 
 	if _quick_run_requested():
 		_quick_run()
@@ -195,6 +218,11 @@ func _process(delta: float) -> void:
 	game.hud.partitura_key = "LB" if game.sampler.using_pad else keys.partitura
 	_update_hints()
 	_update_hymn()
+	_idle_music(delta)
+	# La scritta aspetta quelle del gioco (la Forma, il boss battuto).
+	if mode == "play" and not _news.is_empty() and game.fx.banner_life <= 0 and game.w != null and game.w.phase != "event":
+		var news: Array = _news.pop_front()
+		game.fx._banner(news[0], 2.8, news[1])
 	_frames += 1
 	# `wade`: verifica dell'acqua viva; l'eroe attraversa la prima pozza avanti e indietro (solo per le foto).
 	if args.has("wade") and game.w != null and not game.w.pools.is_empty():
@@ -267,6 +295,32 @@ func _notification(what: int) -> void:
 
 func _menu_scene() -> bool:
 	return mode == "splash" or mode == "title" or ((mode == "setup" or mode == "heat") and setup_from != "hub") or (mode == "codex" and codex_from == "menu")
+
+
+## In pausa e nelle scelte la simulazione non batte: il brano del livello va avanti da solo, piano.
+var _idle_tick := -1
+var _idle_time := 0.0
+
+
+func _idle_music(delta: float) -> void:
+	var w := game.w
+	if w == null or w.mode != "run" or not mode in ["play", "pause"] or w.phase in ["dead", "victory"] or w.tick != _idle_tick:
+		_idle_tick = w.tick if w != null else -1
+		_idle_time = 0.0
+		return
+	_idle_time += delta
+	# Il primo quarto di secondo può essere un colpo che ferma l'azione.
+	if _idle_time > 0.25 and get_window().has_focus() and music.was_playing(w.tick):
+		music.idle(delta)
+
+
+## F11 o Alt+Invio: schermo intero, ovunque. Non mentre si assegna un tasto.
+func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and capturing == "" and (e.keycode == KEY_F11 or (e.keycode == KEY_ENTER and e.alt_pressed)):
+		get_viewport().set_input_as_handled()
+		adjust_option("window", 0)
+		if screen != null and (mode == "title" and menu_screen == "options" or mode == "pause" and pause_screen == "options"):
+			refresh()
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -382,7 +436,7 @@ func _update_hymn() -> void:
 	elif _menu_scene():
 		level = HYMN_MENU
 		fade = 2.0
-	elif game.w != null and game.w.mode == "hub":
+	elif game.w != null and game.w.mode == "hub" and game.w.is_here("maestro"):
 		level = HYMN_HUB
 		fade = 3.0
 	if level == _hymn:
@@ -444,11 +498,11 @@ func show_menu_screen(select := 0) -> void:
 			var saved = RunSave.read(run_path)
 			var labels := {
 				"continue": _t("menu.continue"), "sagrato": _t("menu.play"), "newrun": _t("menu.newrun"), "seedrun": _t("menu.seedrun"),
-				"challenges": _t("menu.challenges"), "codex": _t("codex.title"), "options": _t("menu.options"), "save": _t("menu.save"), "controls": _t("menu.controls"),
+				"challenges": _t("menu.challenges"), "codex": _t("codex.title"), "options": _t("menu.options"), "save": _t("menu.save"), "report": _t("report.title"), "controls": _t("menu.controls"),
 			}
 			var items := []
 			for id in _main_ids():
-				var desc := _t("menu.%s.desc" % id)
+				var desc := _t("report.desc" if id == "report" else "menu.%s.desc" % id)
 				if id == "continue" and saved != null:
 					desc = _t("menu.continue.desc", {
 						"biome": GameData.t("biome." + saved.info.biome), "room": int(saved.info.layer) + 1, "rooms": saved.info.rooms,
@@ -458,7 +512,7 @@ func show_menu_screen(select := 0) -> void:
 			var s := _menu(Rect2(8, 0, 246, 270), "")
 			s.frame = false
 			s.message = menu_message
-			s.list(items, {"y": 80, "row": 14, "w": 190})
+			s.list(items, {"y": 80, "row": 13, "w": 190})
 			s.desc_y = 212
 			s.desc_lines = 4 if menu_message == "" else 0   # l'avviso prende il posto della descrizione
 			s.drawer = func(c: Control) -> void: _draw_logo(c, 15)
@@ -535,6 +589,9 @@ func on_menu(id: String) -> void:
 					menu_screen = id
 					reset_armed = false
 					show_menu_screen()
+				"report":
+					menu_message = copy_report()
+					show_menu_screen(keep)
 				"back":
 					show_splash()
 			return
@@ -605,6 +662,9 @@ func option_items() -> Array:
 	var onoff := func(v: bool) -> String: return _t("options.on" if v else "options.off")
 	return [
 		{"id": "lang", "label": "%s: %s" % [_t("options.lang"), _t("options.lang." + s.lang)], "adjustable": true},
+		{"id": "window", "label": "%s: %s" % [_t("options.window"), _t("options.window." + s.window)], "desc": _t("options.window.desc"), "adjustable": true},
+		{"id": "scale", "label": "%s: %s" % [_t("options.scale"), WindowMode.label(int(s.scale))], "desc": _t("options.scale.desc"), "adjustable": true},
+		{"id": "vsync", "label": "%s: %s" % [_t("options.vsync"), onoff.call(s.vsync)], "desc": _t("options.vsync.desc"), "adjustable": true},
 		{"id": "volume", "label": "%s: %s" % [_t("options.volume"), _pct(s.volume)], "meter": float(s.volume), "adjustable": true},
 		{"id": "music", "label": "%s: %s" % [_t("options.music"), _pct(s.music)], "meter": float(s.music), "adjustable": true},
 		{"id": "sfx", "label": "%s: %s" % [_t("options.sfx"), _pct(s.sfx)], "meter": float(s.sfx), "adjustable": true},
@@ -634,8 +694,8 @@ func _options_screen() -> MenuScreen:
 	s.title = _t("menu.options")
 	s.hint = _keys("options.hint")
 	s.set_meta("hint", "options.hint")
-	s.list(option_items(), {"y": 24, "row": 13})
-	s.desc_y = 204
+	s.list(option_items(), {"y": 24, "row": 11})
+	s.desc_y = 206
 	s.desc_lines = 4
 	_wire(s, _route)
 	s.adjusted.connect(func(id: String, dir: int) -> void:
@@ -665,6 +725,12 @@ func adjust_option(id: String, dir: int) -> void:
 	match id:
 		"lang":
 			s.lang = "en" if s.lang == "it" else "it"
+		"window":
+			s.window = "window" if s.window == "full" else "full"
+		"scale":
+			s.scale = _cycle(WindowMode.scales(), WindowMode.fit(int(s.scale)), dir)
+		"vsync":
+			s.vsync = not s.vsync
 		"volume":
 			s.volume = num.call(float(s.volume), 0.1)
 		"music":
@@ -707,6 +773,8 @@ func apply_settings() -> void:
 	var actions := get_node_or_null("/root/Actions")
 	if actions != null:
 		actions.apply_keys(s.keys)
+	if not args.has("perf"):
+		window_mode.apply(s.window == "full", int(s.scale), bool(s.vsync))
 	audio.apply(float(s.volume), float(s.music), float(s.sfx), bool(s.muted))
 	T.shake_scale = float(s.shake)
 	T.flash_scale = float(s.flash)
@@ -864,6 +932,19 @@ func char_name(id: String) -> String:
 	return _t("char.corifea.name" if id == "corifea" else "unlock.char_%s.name" % id)
 
 
+## «La Prima Voce» → «Prima Voce»: per le carte strette.
+func _no_article(s: String) -> String:
+	for a in ["La ", "Il ", "L’", "The "]:
+		if s.begins_with(a):
+			return s.trim_prefix(a)
+	return s
+
+
+## Il nome che può leggere chi riceve un codice: di un segreto non ancora trovato non si dice niente.
+func char_seen(id: String) -> String:
+	return _t("feat.unknown") if GameData.CHARACTER_BY_ID[id].get("secret", false) and not char_unlocked(id) else char_name(id)
+
+
 func char_desc(id: String) -> String:
 	return _t("char.corifea.desc" if id == "corifea" else "unlock.char_%s.desc" % id)
 
@@ -896,6 +977,8 @@ func lock_note(unlock: Variant) -> String:
 	var u = GameData.UNLOCK_BY_ID.get(unlock) if unlock is String else null
 	if u == null:
 		return ""
+	if u.kind == "character":
+		return _t("feat.locked")
 	var note := _t("setup.lockedCost", {"n": int(u.cost)})
 	for r in u.get("requires", []):
 		if not profile.unlocks.has(r):
@@ -943,7 +1026,7 @@ func show_setup() -> void:
 		var ranked := RunCode.is_ranked(code, profile.unlocks, heat_open())
 		var b := s.add(MenuScreen.button({"id": "start", "label": _t("setup.start"), "primary": true}), Rect2(150, 116, 180, 20))
 		b.align = 1
-		b.desc = _t("code.valid", {"char": char_name(code.character), "weapon": _weapon_name(code.weapon), "arr": arr_name(code.arrangement), "heat": Rules.heat_level(code.heat)}) \
+		b.desc = _t("code.valid", {"char": char_seen(code.character), "weapon": _weapon_name(code.weapon), "arr": arr_name(code.arrangement), "heat": Rules.heat_level(code.heat)}) \
 			+ ("" if ranked else " " + _t("code.unranked"))
 		s.desc_y = 150
 		s.desc_lines = 6
@@ -955,10 +1038,13 @@ func show_setup() -> void:
 		s.desc_y = 171
 		s.desc_lines = 3
 		s.drawer = _draw_setup.bind(s)
-		_setup_row(s, 0, 35, GameData.CHARACTERS.map(func(c): return {
-			"id": c.id, "label": char_name(c.id), "color": c.tint if c.get("tint") != null else "#f1e6c0", "locked": not char_unlocked(c.id), "card": true,
-			"icon": PixelArt.sprite("corifea" if c.id == "corifea" else "char_" + c.id), "desc": char_desc(c.id), "unlock": c.get("unlock"), "selected": c.id == setup_char,
-		}), 68, 46)
+		# I due segreti non ci sono, nemmeno come sagoma, finché non li trovi; con loro le carte si stringono.
+		var people := GameData.CHARACTERS.filter(func(c): return not c.get("secret", false) or char_unlocked(c.id))
+		_setup_row(s, 0, 35, people.map(func(c): return {
+			"id": c.id, "label": char_name(c.id) if char_unlocked(c.id) else _t("setup.locked"), "color": c.tint if c.get("tint") != null else "#f1e6c0", "locked": not char_unlocked(c.id), "card": true,
+			"short": "" if people.size() <= 6 or not char_unlocked(c.id) else _no_article(char_name(c.id)),
+			"icon": PixelArt.sprite("corifea" if c.id == "corifea" else "char_" + c.id) if char_unlocked(c.id) else PixelArt.silhouette("char_" + c.id), "desc": char_desc(c.id) if char_unlocked(c.id) else _t("feat.%s.hint" % c.id), "unlock": c.get("unlock"), "selected": c.id == setup_char,
+		}), mini(68, (436 - (people.size() - 1) * 3) / people.size()), 46)
 		_setup_row(s, 1, 96, GameData.WEAPON_IDS.map(func(id): return {
 			"id": id, "label": _weapon_name(id), "color": GameData.WEAPONS[id].color, "icon": PixelArt.weapon_icon(id, weapon_icon_color(id)),
 			"desc": _t(GameData.WEAPONS[id].descKey), "selected": id == weapon_id,
@@ -1038,7 +1124,7 @@ func _draw_setup(c: Control, s: MenuScreen) -> void:
 		name = _t("setup.ready")
 		col = GOLD
 	elif f.locked and f.id != "heat":
-		name = "%s · %s · %s" % [f.label, _t("setup.closed"), lock_note(f.get_meta("unlock"))]
+		name = _t("feat.locked") if setup_row == 0 else "%s · %s · %s" % [f.label, _t("setup.closed"), lock_note(f.get_meta("unlock"))]
 		col = "#ff8a7a"
 	PixelArt.big_text(c, name, 240, 159, col, 1, 1)
 
@@ -1256,6 +1342,9 @@ func codex_entries(cat: String) -> Array:
 					"detail": "%s · %s · %s" % [_t("codex.mini" if b.get("mini", false) else "codex.boss"), _t("biome." + b.biome), _codex_count(b.id)] + _codex_story(b.id)})
 		"reliquie":
 			for r in GameData.ALL_RELICS:
+				# Un oggetto segreto non lascia un posto vuoto: compare quando ce l'hai.
+				if GameData.SECRET_RELICS.has(r) and not s.relics.has(r.id):
+					continue
 				var tags := [_t("rarity." + r.rarity)]
 				for t in GameData.relic_timbri(r.id):
 					tags.append(_t("timbro." + t))
@@ -1271,6 +1360,10 @@ func codex_entries(cat: String) -> Array:
 		_:
 			for l in GameData.LORE:
 				out.append({"icon": PixelArt.category_icon("partitura"), "seen": s.lore.has(l.id), "name": _t("lore.%s.title" % l.id), "color": "#9be7ff", "detail": _t("lore.%s.text" % l.id)})
+			# I fogli delle stanze segrete: un gruppo a parte, sotto le storie.
+			for f in GameData.FRAGMENTS:
+				out.append({"icon": PixelArt.category_icon("partitura"), "seen": profile.pages.has(f.id), "name": _t("event.%s.title" % f.id), "color": "#f1e6c0",
+					"detail": _t("event.%s.text" % f.id), "group": "pages"})
 	return out
 
 
@@ -1287,6 +1380,18 @@ func _codex_cat(i: int) -> void:
 	codex_cat = posmod(i, CODEX_CATS.size())
 	codex_index = 0
 	show_codex()
+
+
+## Quanti segreti senza un posto vuoto da nessuna parte (sei oggetti e due personaggi) mancano ancora.
+func secrets_left() -> int:
+	return Hidden.split(profile.secrets).missing.size() + GameData.CHARACTERS.filter(func(c): return c.get("secret", false) and not char_unlocked(c.id)).size()
+
+
+## Il contatore del Codex: solo dopo la prima vittoria, e senza dire quali sono.
+func secrets_line() -> String:
+	if profile.wins <= 0:
+		return ""
+	return _t("codex.secretsAll") if secrets_left() == 0 else _t("codex.secrets", {"n": secrets_left()})
 
 
 ## Codex: schede in alto, griglia d'icone (scorre), scheda della voce col focus sotto.
@@ -1309,10 +1414,18 @@ func show_codex() -> void:
 	for i in entries.size():
 		var e: Dictionary = entries[i]
 		cells.append({"id": "e:%d" % i, "label": "", "icon": e.icon, "card": true, "locked": not e.seen, "color": e.color, "aura": e.get("aura")})
-	var big: Array = CODEX_BIG.get(CODEX_CATS[codex_cat], [CODEX_COLS, Vector2(34, 28), 5])
-	s.grid(cells, {"x": 36 if big[0] == CODEX_COLS else 24, "y": 44, "cols": big[0], "cell": big[1], "rows": big[2]})
+	var big: Array = CODEX_BIG.get(CODEX_CATS[codex_cat], [CODEX_COLS, Vector2(34, 34), 4])
+	var pages_from := entries.find_custom(func(e): return e.get("group", "") == "pages")
+	if pages_from > 0:
+		s.sections([
+			{"label": _t("codex.lore"), "color": "#9be7ff", "items": cells.slice(0, pages_from)},
+			{"label": _t("codex.pages"), "color": "#f1e6c0", "items": cells.slice(pages_from)},
+		], {"x": 36, "y": 44, "w": CODEX_COLS * 34, "h": 142, "cell": Vector2(34, 34)})
+	else:
+		s.grid(cells, {"x": 36 if big[0] == CODEX_COLS else 24, "y": 44, "cols": big[0], "cell": big[1], "rows": big[2]})
 	s.drawer = func(c: Control) -> void:
 		PixelArt.text_shadow(c, count, 460, 13, "#8c95bd", 1, 2)
+		PixelArt.text_shadow(c, secrets_line(), 20, 13, GOLD if secrets_left() == 0 else "#8c95bd")
 		var i := codex_index
 		var f := screen.focused() if screen != null else null
 		if f != null and f.id.begins_with("cat:"):
@@ -1362,7 +1475,8 @@ func enter_hub() -> void:
 	mode = "hub"
 	liutaio_spoke = false
 	_close_screen()
-	game.start(World.new("SAGRATO", {"mode": "hub", "weapon": weapon_id, "character": setup_char, "arrangement": setup_arr, "unlocks": RunCode.pool_of(profile.unlocks)}))
+	game.start(World.new("SAGRATO", {"mode": "hub", "weapon": weapon_id, "character": setup_char, "arrangement": setup_arr, "unlocks": RunCode.pool_of(profile.unlocks),
+		"here": profile.returns.keys()}))
 	game.view.sagrato.set_progress(profile)
 
 
@@ -1376,6 +1490,61 @@ func _rebuild_hub() -> void:
 	if at != null:
 		liutaio_spoke = spoke
 		_place_hero(at)
+
+
+## Salvato in run: subito nel profilo, qualunque cosa succeda dopo.
+func _on_rescued(npc: String) -> void:
+	profile = Profile.rescue(profile, npc)
+	_save()
+
+
+## Un personaggio trovato: subito nel profilo, qualunque cosa succeda dopo. Chi c'è già non si ritrova.
+func _on_feat(id: String) -> void:
+	if profile.unlocks.has("char_" + id):
+		return
+	profile = profile.duplicate(true)
+	profile.unlocks.append("char_" + id)
+	last_feats.append(id)
+	_news.append([_t("feat.done", {"name": char_name(id)}), GOLD])
+	_save()
+
+
+## Un foglio letto: resta nel Codex, comunque finisca la run.
+func _on_page(id: String) -> void:
+	if profile.pages.has(id):
+		return
+	profile = Pages.read(profile, id)
+	last_pages.append(id)
+	_news.append([_t("page.found"), "#9be7ff"])
+	_save()
+
+
+## Una stanza nascosta trovata, o un oggetto segreto vinto da un boss: resta tuo comunque finisca la run.
+func _on_hidden(id: String) -> void:
+	if profile.secrets.has(id):
+		return
+	profile = profile.duplicate(true)
+	profile.secrets.append(id)
+	last_hidden.append(id)
+	_save()
+
+
+## Qualcuno arriva nel Sagrato davanti ai tuoi occhi: scritta e accordo, e da ora è di casa.
+func _on_returned(id: String) -> void:
+	profile = Profile.seen_back(profile, id)
+	_save()
+	game.fx._banner(_t("hub.back." + id), 2.6, _npc(id).color)
+	var chord: Array = SagratoView.CHORDS[id]
+	for i in chord.size():
+		audio.tone(chord[i], SagratoView.CHORD_DUR, "triangle", 0.12, i * 0.14)
+
+
+static func _return_tones() -> Array:
+	var out := []
+	for chord in SagratoView.CHORDS.values() + [MeetingView.SONG]:
+		for f in chord:
+			out.append([f, SagratoView.CHORD_DUR, "triangle"])
+	return out
 
 
 ## Il Portale: la run comincia subito, con personaggio e Strumento con cui si gira per il Sagrato.
@@ -1432,7 +1601,9 @@ func start_talk(npc: String) -> void:
 		liutaio_spoke = true
 	if conv == null:
 		return
-	talk_state = {"npc": npc, "conv": conv.id, "lines": int(conv.lines), "line": 1}
+	talk_state = {"npc": npc, "conv": conv.id, "lines": int(conv.lines), "line": 1, "hint": conv.get("when", {}).get("hint", "") if conv.get("when") is Dictionary else ""}
+	if conv.id == "archivista_foglio":
+		talk_state.page = Pages.gift(profile)
 	mode = "talk"
 	game.paused = true
 	game.view.sagrato.talking = npc
@@ -1449,7 +1620,8 @@ func show_talk_line() -> void:
 	s.show_desc = false
 	var box := Rect2(36, 170, 408, 84)
 	s.add(MenuScreen.button({"id": "next", "label": ""}), box).modulate = Color(1, 1, 1, 0)
-	var text := _t("dlg.%s.%d" % [talk_state.conv, talk_state.line])
+	var page: String = talk_state.get("page", "")
+	var text := _t("dlg.%s.%d" % [talk_state.conv, talk_state.line], {} if page == "" else {"title": _t("event.%s.title" % page), "text": _t("event.%s.text" % page)})
 	var line := "%d/%d" % [talk_state.line, talk_state.lines]
 	s.drawer = func(c: Control) -> void:
 		c.draw_rect(box.grow(1), Color("#05060c"))
@@ -1482,8 +1654,7 @@ func next_talk_line() -> void:
 		talk_state.line += 1
 		show_talk_line()
 		return
-	profile = Dialogue.mark_heard(profile, talk_state.conv)
-	_save()
+	_heard()
 	var station = _npc(talk_state.npc).get("station")
 	talk_state = null
 	game.view.sagrato.talking = ""
@@ -1499,22 +1670,33 @@ func next_talk_line() -> void:
 			_back_to_hub()
 
 
+## Finita (o chiusa) una conversazione: detta, col foglio dell'Archivista nel Codex e l'indizio dell'Eco contato.
+func _heard() -> void:
+	profile = Dialogue.mark_heard(profile, talk_state.conv)
+	if talk_state.get("page", "") != "":
+		profile = Pages.read(profile, talk_state.page)
+	if talk_state.get("hint", "") != "":
+		profile = Pages.hinted(profile, talk_state.hint)
+	_save()
+
+
 func close_talk() -> void:
 	if talk_state != null:
-		profile = Dialogue.mark_heard(profile, talk_state.conv)
-		_save()
+		_heard()
 	talk_state = null
 	_back_to_hub()
 
 
 ## Scorciatoia (Tab o Select): l'elenco delle stazioni; scelta una, l'eroe è già lì davanti.
 func show_stations() -> void:
-	if mode != "hub" or game.w.descending:
+	if mode != "hub" or game.w.descending or game.view.sagrato.scene():
 		return
 	mode = "stations"
 	game.paused = true
 	var items := [{"id": "portal", "label": _t("stations.portal"), "desc": _t("stations.portal.desc")}]
 	for id in ["liutaio", "custode", "archivista", "maestro", "campanara", "eco"]:
+		if not game.w.is_here(id):
+			continue
 		items.append({"id": id, "label": _t("npc." + id), "desc": _t("stations.%s.desc" % id)})
 	items.append({"id": "back", "label": _t("menu.back")})
 	var s := MenuScreen.new()
@@ -1650,11 +1832,28 @@ func settle_saved_run() -> void:
 func launch(cfg: Dictionary, ranked: bool, challenge: Variant = null, resume_save: Variant = null) -> void:
 	if resume_save == null and _can_save():
 		settle_saved_run()
+	# Chi manca si incontra solo nelle run valide e fuori dalle sfide. Sta nella run salvata, non nel codice da condividere.
+	if resume_save == null:
+		cfg = cfg.duplicate()
+		cfg.meet = Profile.missing(profile) if ranked and challenge == null else []
+		cfg.secrets = Feats.missing(profile) if ranked and challenge == null else []
+		cfg.pages = Pages.missing(profile) if ranked and challenge == null else []
+		cfg.hidden = Hidden.split(profile.secrets) if ranked and challenge == null else {}
 	run_cfg = cfg
 	run_ranked = ranked
 	run_challenge = challenge
 	weapon_id = cfg.weapon
 	var w: World = RunSave.resume(resume_save) if resume_save != null else null
+	last_feats = []
+	last_pages = []
+	last_hidden = []
+	_news = []
+	if w != null:
+		# Trovato dopo l'ultimo salvataggio della run: non serve più.
+		w.secrets = w.secrets.filter(func(id): return Feats.missing(profile).has(id))
+		w.pages = w.pages.filter(func(id): return not profile.pages.has(id))
+		if not w.hidden_ids.is_empty():
+			w.hidden_ids = Hidden.split(profile.secrets)
 	if w == null:
 		w = RunSave.world_for(cfg, ranked and challenge == null and true_final_ready())
 	mode = "play"
@@ -1802,6 +2001,10 @@ func _challenge_line() -> String:
 	return _t("summary.chal.official", {"score": c.score}) if c.official else _t("summary.chal.practice", {"score": c.score, "official": c.best.score})
 
 
+## Le righe dell'ultimo riepilogo: [testo, colore].
+var summary_lines := []
+
+
 func show_summary() -> void:
 	mode = "summary"
 	var w := game.w
@@ -1814,6 +2017,14 @@ func show_summary() -> void:
 		lines.append([_t("summary.heatRecord", {"weapon": _weapon_name(weapon_id), "n": w.chosen_heat_level}), "#ff8a3d"])
 	if last_unlock != "":
 		lines.append([_t("summary.unlocked", {"name": _t("unlock.%s.name" % last_unlock)}), GOLD])
+	# Una riga per genere, coi nomi in fila: una run fortunata non esce dal pannello.
+	var found := func(key: String, ids: Array, color: String, name_of: Callable) -> void:
+		if not ids.is_empty():
+			lines.append([_t(key, {"name": ", ".join(ids.map(name_of))}), color])
+	found.call("summary.unlocked", last_feats, GOLD, char_name)
+	found.call("summary.page", last_pages, "#9be7ff", func(id): return _t("event.%s.title" % id))
+	found.call("summary.hidden", last_hidden.filter(func(id): return not Trophies.GIFTS.has(id)), GOLD, func(id): return _t("hidden.%s" % id))
+	found.call("summary.trophy", last_hidden.filter(func(id): return Trophies.GIFTS.has(id)), GOLD, func(id): return _t("relic.%s.name" % Trophies.GIFTS[id]))
 	for id in last_lore:
 		lines.append([_t("summary.lore", {"name": _t("lore.%s.title" % id)}), "#9be7ff"])
 	if _challenge_line() != "":
@@ -1823,6 +2034,7 @@ func show_summary() -> void:
 		lines.append([_t("code.unranked"), "#ff8a8a"])
 	var title := _t({"dead": "summary.dead", "victory": "summary.victory"}.get(outcome, "summary.abandon"))
 	var tcol: String = {"dead": "#ff6b6b", "victory": GOLD}.get(outcome, "#8c95bd")
+	summary_lines = lines
 	var s := MenuScreen.new()
 	s.panel = Rect2(40, 20, 400, 230)
 	s.dim = 0.5
@@ -1954,7 +2166,7 @@ func _items_screen() -> MenuScreen:
 			cells.append({"id": "i:%d" % all.size(), "icon": e.icon, "aura": e.aura, "locked": e.locked})
 			all.append(e)
 		view.append({"label": sec.label, "color": sec.color, "items": cells})
-	s.sections(view, {"x": 20, "y": 40, "w": 266, "h": 206, "cell": Vector2(26, 25)})
+	s.sections(view, {"x": 20, "y": 40, "w": 266, "h": 206, "cell": Vector2(33, 32)})
 	s.drawer = func(c: Control) -> void:
 		var r := Rect2(298, 40, 162, 206)
 		c.draw_rect(r, Color(0.04, 0.05, 0.1, 0.9))
@@ -2018,17 +2230,19 @@ func show_pause(select := 0) -> void:
 	s.info = "%s · %s" % [GameData.t("biome." + w.biome.id), _stats(w)]
 	s.hint = _keys("pause.keys")
 	s.set_meta("hint", "pause.keys")
-	s.message = _t("pause.abandon.warn") if abandon_armed else ""
-	s.message_color = "#ff8a8a"
+	s.message = _t("pause.abandon.warn") if abandon_armed else pause_message
+	s.message_color = "#ff8a8a" if abandon_armed else "#ffd166"
+	pause_message = ""
 	s.list([
 		{"id": "resume", "label": _t("pause.resume"), "primary": true},
 		{"id": "items", "label": _t("pause.items"), "desc": _t("pause.items.desc")},
 		{"id": "options", "label": _t("menu.options")},
 		{"id": "controls", "label": _t("menu.controls")},
+		{"id": "report", "label": _t("report.title"), "desc": _t("report.desc")},
 		{"id": "saveexit", "label": _t("pause.saveexit"), "desc": _t("pause.saveexit.desc")},
 		{"id": "abandon", "label": _t("pause.abandon.confirm" if abandon_armed else "pause.abandon"), "desc": _t("pause.abandon.desc"), "color": "#ff8a8a"},
-	], {"y": 64})
-	s.desc_y = 158
+	], {"y": 62, "row": 14})
+	s.desc_y = 168
 	s.drawer = func(c: Control) -> void:
 		# La mappa del bioma, a sinistra del pannello.
 		if w.mode == "run":
@@ -2051,6 +2265,10 @@ func on_pause(id: String) -> void:
 				pause_screen = id
 				abandon_armed = false
 				show_pause()
+			"report":
+				abandon_armed = false
+				pause_message = copy_report()
+				show_pause(keep)
 			"saveexit":
 				# La run è già salvata all'ingresso della stanza: si esce e basta.
 				_clear_hints()
@@ -2075,6 +2293,13 @@ func on_pause(id: String) -> void:
 		return
 	adjust_option(id, 0)
 	show_pause(keep)
+
+
+## Copia negli appunti il testo di una segnalazione; torna l'avviso da mostrare.
+func copy_report() -> String:
+	var w: World = game.w if mode != "title" else null
+	DisplayServer.clipboard_set(BugReport.text(profile, w, run_code() if w != null else ""))
+	return _t("report.done")
 
 
 func _resume() -> void:
@@ -2163,13 +2388,47 @@ func _quick_run() -> void:
 	_save_enabled = false
 	run_cfg = null
 	run_ranked = false
-	var w := World.new(s, {"weapon": weapon, "biome": int(args.get("biome", "0")), "character": args.get("char", "corifea"), "arrangement": args.get("arr", "%s_base" % weapon)})
+	# `segreto=solista|gemella|organista|muta|campanaro`: davanti all'impresa di quel personaggio (docs/plan/segreti.md);
+	# `segreto=amanuense|prima_voce`: davanti all'Amanuense che canta, o alla Prima Voce quasi vinta.
+	# `segreto=muro|giro|ascolta|ora`: davanti alla prova di quella stanza nascosta, già pulita.
+	# `segreto=tromba|nastro`: davanti al boss che lo dà (Ottonaio in terza fase, Scampanio a Fanfara già battuta).
+	var secret: String = args.get("segreto", "")
+	if secret in ["solista", "campanaro"]:
+		args.boss = ""
+		args.biome = "3" if secret == "campanaro" else args.get("biome", "0")
+	elif secret in ["gemella", "muta"]:
+		args.room = "event"
+		args.event = GameData._module("secrets_gd").FEAT_EVENTS[secret]
+	elif secret == "tromba":
+		args.merge({"biome": "1", "boss": "", "bossid": "ottonaio", "bosshp": "0.29", "bossatk": "fusione"}, true)
+	elif secret == "amanuense":
+		args.merge({"biome": "2", "boss": "", "bossid": "amanuense", "bosshp": "0.39", "bossatk": "canto"}, true)
+	elif secret == "prima_voce":
+		args.merge({"biome": "4", "boss": "", "bossid": "prima_voce", "bosshp": "0.1"}, true)
+	elif secret == "nastro":
+		args.merge({"biome": "3", "boss": "", "bossid": "scampanio"}, true)
+	elif Hidden.GIFTS.has(secret):
+		args.biome = str(Hidden.GIFTS.keys().find(secret))
+	var w := World.new(s, {"weapon": weapon, "biome": int(args.get("biome", "0")), "character": args.get("char", "corifea"), "arrangement": args.get("arr", "%s_base" % weapon),
+		"meet": Profile.missing(profile) if args.has("ritorni") else [],
+		"secrets": [secret] if Feats.IDS.has(secret) else [],
+		"hidden": {"missing": [secret], "found": []} if Hidden.gifts().has(secret) else {}})
+	if secret == "nastro":
+		w.bosses_killed = ["fanfara"]
+	if secret == "organista":
+		# Due canne in mano e la terza a terra.
+		var pipes: Array = GameData.RELICS.filter(func(r): return GameData.relic_timbri(r.id).has("organo") and not w.relics.has(r.id)).slice(0, 3)
+		w.add_relic(pipes[0].id)
+		w.add_relic(pipes[1].id)
+		w._add_pickup("relic", 0, pipes[2].id)
 	mode = "play"
 	game.bot = args.has("bot")
 	game.keep_panels = args.has("room")
 	if args.has("pick"):
 		game.pick_option = int(args.pick)
 	game.start(w)
+	if Hidden.GIFTS.has(secret):
+		w.debug_hidden()
 	if args.has("boss"):
 		var boss_node: Dictionary = w.debug_boss_room()
 		# Verifica di un boss preciso e di una sua fase: `bossid=organaro bosshp=0.5` (vita in frazione).
@@ -2230,6 +2489,15 @@ func _quick_run() -> void:
 				if n.kind == "reliquary" or n.kind == "offering":
 					w.player.x = w.pedestals[0].x
 					w.player.y = w.pedestals[0].y + 14
+				# `room=meet`: `at=x,y` mette l'eroe lì, `fatto` è già salva, `chiusi=0,3` libri già sbagliati.
+				if w.meeting != null:
+					var spot := String(args.get("at", "240,196")).split(",")
+					w.player.x = float(spot[0])
+					w.player.y = float(spot[1])
+					for i in String(args.get("chiusi", "")).split(",", false):
+						w.meeting.closed.append(int(i))
+					if args.has("fatto"):
+						Meeting._save(w)
 				if w.altar != null:
 					# Davanti all'altare: con `bot` l'evento si apre al primo tasto Interagisci.
 					w.player.x = w.altar.x
@@ -2249,6 +2517,13 @@ func _quick_run() -> void:
 		w.on_boss_death(bs)
 		if w.passage != null and String(args.get("passaggio", "")).is_valid_int():
 			w.passage.t = int(args.passaggio)
+		# `custode` (con `ritorni=` in cui manca): il passaggio è aperto, le si è davanti; `custode=parla` dice la sua battuta.
+		if args.has("custode") and w.custode != null:
+			w.passage.t = World.PASSAGE_OPEN
+			w.player.x = w.custode.x
+			w.player.y = w.custode.y + 18
+			if args.custode == "parla":
+				w.custode.said = w.tick
 		# `scendi=<tick>`: l'eroe sta già entrando nel passaggio.
 		if args.has("scendi"):
 			w.passage.t = World.PASSAGE_OPEN
@@ -2275,6 +2550,14 @@ func _quick_run() -> void:
 	# `door`: l'ultima stanza aperta, pulita, con le porte da scegliere e le loro icone (screenshot).
 	if args.has("door"):
 		w.debug_frontier_room()
+	# `offerte=elite,cursed,combat`: cosa c'è dietro le porte ancora da aprire della stanza di adesso.
+	if args.has("offerte"):
+		var kinds := String(args.offerte).split(",", false)
+		for d in w.node.doors:
+			if int(d.to) < 0 and not d.dead and not kinds.is_empty():
+				d.offer = MapGen._make_offer(w.map, kinds[0], Rng.new(1), [])
+				kinds.remove_at(0)
+		w.doors = w._build_doors(w.node)
 	# `serrature=2`: va davanti a una porta chiusa a chiave, con n chiavi in tasca e una a terra (con 0, ci spinge contro).
 	if args.has("serrature"):
 		w.debug_frontier_room()
@@ -2375,6 +2658,7 @@ func _debug_lock_room(w: World) -> void:
 ## Profilo dimostrativo per gli screenshot: qualche run, una vittoria, metà delle cose viste.
 func _demo_profile() -> Dictionary:
 	var p := Profile.new_profile(0)
+	p.returns = Profile.all_returned()
 	p.runs = 14
 	p.wins = 2
 	p.echi = 640

@@ -77,6 +77,7 @@ func start(w: World, a: Actor, s: Dictionary) -> void:
 		return
 	if s.kind == "detonate":
 		var count := 0
+		var rested := Trophies.take_rest(w, a)
 		for e in w.enemies:
 			if e.dead or e.stuck <= 0:
 				continue
@@ -86,7 +87,7 @@ func start(w: World, a: Actor, s: Dictionary) -> void:
 			w.emit({"type": "explode", "x": e.x, "y": e.y, "r": 10 + n * 2})
 			Combat.hit_enemy(w, e, {
 				"amount": n * d.detonatePerNote * w.stats.detonateDamage, "src": a.src, "dx": 0.0, "dy": 0.0,
-				"knock": 0.0, "hitstop": 2, "heavy": n >= 5, "combo": 2, "kind": "weapon", "depth": 0,
+				"knock": 0.0, "hitstop": 2, "heavy": n >= 5, "combo": 2, "kind": "weapon", "depth": 0, "mult": rested,
 			})
 		if a.src < 0:
 			ws.cd = int(d.detonateCooldown)

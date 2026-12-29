@@ -36,6 +36,7 @@ const THEMES := {
 	"offertorio": {"wall": {2: "lamp", 3: "loans", 4: "panel", 5: "skylight", 8: "panel", 9: "bust", 10: "loans", 11: "lamp"}, "pool": ["gaps", "panel", "books"], "rugs": [Rect2(176, 106, 128, 64)], "paper": 0.012},
 	"fonte": {"wall": {1: "bust", 3: "lamp", 5: "skylight", 10: "lamp", 12: "bust"}, "pool": ["panel", "books"], "ink": 0.045, "paper": 0.012},
 	"evento": {"wall": {0: "books", 1: "gaps", 2: "books", 3: "lamp", 4: "ladder", 5: "books", 8: "skylight", 9: "bust", 10: "lamp", 11: "bust", 12: "panel", 13: "bust"}, "pool": ["books", "panel"]},
+	"libro_mancante": {"wall": {0: "gaps", 2: "lamp", 5: "skylight", 11: "lamp", 13: "gaps"}, "pool": ["gaps", "books"], "rugs": [Rect2(224, 118, 32, 96)], "paper": 0.03, "ink": 0.004},
 	"reliquiario": {"wall": {1: "lamp", 5: "skylight", 12: "lamp"}, "pool": ["chained"], "rugs": [Rect2(144, 106, 192, 64)], "paper": 0.008},
 	"segreta": {"wall": {1: "gaps", 2: "written", 3: "lamp", 4: "written", 5: "written", 6: "written", 7: "written", 8: "written", 9: "written", 10: "lamp", 11: "written", 12: "gaps"}, "pool": ["gaps"], "ink": 0.05, "missing": 0.03},
 	"anticamera": {"wall": {2: "lamp_off", 4: "lamp_off", 5: "skylight", 9: "lamp_off", 11: "lamp_off", 1: "bust", 12: "bust"}, "pool": ["panel", "gaps"], "rugs": [Rect2(224, 38, 32, 192)], "paper": 0.02},
@@ -242,7 +243,7 @@ static func pillar_prop(w: World, ob: Dictionary, i: int) -> String:
 			return "press" if rad >= 9 else "pile_m_%d" % (i % 3)
 		"evento":
 			return "bust_%d" % (i / 2 % 2) if ob.x > w.cx else "pile_m_%d" % (i % 3)
-		"fonte", "offertorio":
+		"fonte", "offertorio", "libro_mancante":
 			return "bust_%d" % (i % 2)
 		"reliquiario":
 			return "lectern"

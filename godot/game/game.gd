@@ -13,6 +13,14 @@ signal room_entered
 signal descended(from: String, to: String)
 signal talk(npc: String)
 signal portal
+## In questa run hai salvato qualcuno: va scritto subito nel profilo.
+signal rescued(npc: String)
+## Riuscita un'impresa: sblocca il personaggio `id`.
+signal feat(id: String)
+## Letto un foglio che il profilo non aveva.
+signal page(id: String)
+## Una stanza nascosta aperta per la prima volta.
+signal hidden_found(id: String)
 ## Tab o Select nel Sagrato: l'elenco delle stazioni.
 signal stations
 signal pause_requested
@@ -113,7 +121,10 @@ func _process(delta: float) -> void:
 			# Passaggio a un nuovo bioma: l'acqua che scende (main.ts).
 			if w.phase == "room" and w.biome_timer == 1 and fx.audio != null:
 				fx.audio.play("water", 0.8)
-			w.step(_bot_input() if bot else sampler.sample(w, mouse))
+			if view.sagrato.scene():
+				w.step(sampler.still())
+			else:
+				w.step(_bot_input() if bot else sampler.sample(w, mouse))
 			_handle_events()
 			_acc -= STEP
 			steps += 1
@@ -133,6 +144,8 @@ func _process(delta: float) -> void:
 	view.interact_key = hud.interact_key
 	view.sagrato.paused = paused
 	hud.cam = view.cam
+	hud.bars = view.sagrato.bars()
+	hud.scene = view.sagrato.scene()
 	hud.pad = sampler.using_pad
 	hud.paused = false
 
@@ -148,7 +161,7 @@ func _handle_events() -> void:
 	sim_events.emit(evs)
 	for ev in evs:
 		match ev.type:
-			"roomEnter", "passage": # col passaggio aperto il boss è battuto: si salva anche lì
+			"roomEnter", "passage", "met": # col passaggio aperto il boss è battuto, e chi hai incontrato è salvo: si salva anche lì
 				room_entered.emit()
 			"biome":
 				if ev.has("from"):
@@ -156,6 +169,14 @@ func _handle_events() -> void:
 			"talk":
 				if w.mode == "hub":
 					talk.emit(ev.npc)
+			"rescued":
+				rescued.emit(ev.npc)
+			"feat":
+				feat.emit(ev.id)
+			"page":
+				page.emit(ev.id)
+			"hiddenFound":
+				hidden_found.emit(ev.id)
 			"hubPortal":
 				if w.mode == "hub":
 					portal.emit()

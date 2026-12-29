@@ -74,6 +74,8 @@ static func update(w: World, inp: InputFrame) -> void:
 	else:
 		var st = impl.control(w, p, inp)
 		if st != null:
+			if EchoSys.ACTING.has(st.kind) or st.kind == "place":
+				w.last_blow = w.tick
 			impl.start(w, p, st)
 			p.started = st
 		var a := T.player_accel / 60
@@ -81,6 +83,7 @@ static func update(w: World, inp: InputFrame) -> void:
 		p.vx = MathX.approach(p.vx, inp.move_x * speed, a)
 		p.vy = MathX.approach(p.vy, inp.move_y * speed, a)
 	impl.tick(w, p)
+	Trophies.rest(w)
 	# Tremolo: l'arma va al doppio della velocità.
 	if w.has_buff("tremolo"):
 		impl.tick(w, p)

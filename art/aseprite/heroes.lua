@@ -1,4 +1,4 @@
--- Animazioni dei sei eroi giocabili, generate in Aseprite headless:
+-- Animazioni degli eroi giocabili, generate in Aseprite headless:
 --   aseprite.exe -b --script art/aseprite/heroes.lua      (poi costumes.lua)
 -- Stessa resa della schermata iniziale (lume_kit.lua): ogni eroe è un modello che gira (`yaw`), così le cinque viste
 -- (SCH.DIRS) escono dallo stesso disegno: cappuccio o capelli, volto, veste con pieghe e ricami, maniche, gambe.
@@ -432,6 +432,60 @@ HEROES.muta = {
   end,
 }
 
+-- Amanuense (personaggio segreto): il copista del Canto a memoria, dritto e senza tavoletta. Saio color polvere, maniche e
+-- dita d'inchiostro, sciarpa fino al naso, calamaio alla cintura e la penna d'oca infilata sopra l'orecchio.
+local DUST = K.ramp({ "#16141a", "#2e2a2e", "#4c4644", "#6e665c", "#948a78", "#bab09a", "#dcd4bc" })
+local SCARF = K.ramp({ "#120e14", "#2a2026", "#46343a", "#664c4c", "#8a6c62", "#b0927e" })
+local INK_CLOTH = K.ramp({ "#080a16", "#10162c", "#1a2244", "#26305a", "#3a4880", "#5a6ab0", "#8a98c8" })
+HEROES.amanuense = {
+  arm = { "#3a4880", "#10162c", "#26305a" },
+  draw = function(g, c)
+    shoes(g, c, K.HAIR)
+    garment(g, c, { y0 = 11, y1 = 23.4, w = K.curve { { 0, 3.4 }, { 0.12, 5.1 }, { 0.45, 4.7 }, { 1, 6 + c.legs[5] } }, mat = function(u, t)
+      -- Cordone in vita e i suoi capi.
+      if (t > 0.46 and t < 0.54) or (abs(u + 0.3) < 0.13 and t > 0.54 and t < 0.82) then return K.IVORY, -0.2 end
+      -- Orlo macchiato d'inchiostro, a gocce diseguali.
+      if t > 0.93 - 0.1 * math.max(0, sin(u * 5 + 1)) then return INK_CLOTH, -0.04 end
+      if abs(u) < 0.1 and t < 0.46 then return DUST, -0.22 end
+      return DUST, 0.06 + folds(u, t, 6)
+    end })
+    arms(g, c, { ramp = INK_CLOTH, cuff = INK_CLOTH, hand = INK_CLOTH, r = 1.8 })
+    -- Calamaio alla cintura.
+    if not c.away then
+      local x = ({ s = 11, se = 12, e = 10 })[c.dir] + c.tx
+      g.part()
+      g.px(x, 17 + c.ty, "#ffcf5c") g.px(x + 1, 17 + c.ty, "#ac7c30")
+      for j = 18, 19 do g.px(x, j + c.ty, "#3a4880") g.px(x + 1, j + c.ty, "#10162c") end
+    end
+    face(g, c, { iris = "#26305a", mouth = false, brow = "#432620" })
+    if #c.v.eyes > 0 then for _, ex in ipairs(c.v.eyes) do g.px(ex + c.hx, 8 + c.hy, "#b07a68") end end
+    -- Capelli corti e arruffati.
+    shell(g, c, { y1 = 9, w = K.curve { { 0, 3.4 }, { 0.14, 5.4 }, { 0.42, 6.5 }, { 0.8, 6.2 }, { 1, 5 } }, hole = { 1.06, 0.4, 1.6 }, mat = function(u, t, e)
+      if e < 0.5 then return K.HAIR, -0.06 end
+      return K.HAIR, 0.1 - 0.24 * math.max(0, sin(u * 7 + t * 6)) ^ 2
+    end })
+    for _, p in ipairs(({ s = { { 4, 0 }, { 10, -1 }, { 13, 2 } }, se = { { 5, 0 }, { 11, -1 }, { 2, 3 } }, e = { { 5, -1 }, { 9, -1 }, { 1, 4 } }, ne = { { 5, -1 }, { 11, 0 } }, n = { { 4, 0 }, { 9, -1 }, { 13, 2 } } })[c.dir]) do g.set(p[1] + c.hx, p[2] + c.hy, K.HAIR, 0.5) end
+    -- Sciarpa: copre naso e bocca, un capo scende sulla schiena.
+    g.lathe { cx = 8 + c.hx * 0.7 + sin(c.v.yaw) * 0.6, y0 = 8.6 + c.hy, y1 = 12.4 + c.ty, w = K.curve { { 0, 5.4 }, { 0.5, 6 }, { 1, 5.2 } }, yaw = c.v.yaw, k = 0.06, mat = function(u, t)
+      return SCARF, 0.12 - 0.22 * math.max(0, sin(t * 7 + u * 1.5)) ^ 2
+    end }
+    if c.dir ~= "s" and c.dir ~= "se" then
+      local x = ({ e = 3, ne = 5, n = 9 })[c.dir] + c.tx
+      local w = c.tag == "dash" and -3 or c.sway
+      g.limb { x0 = x, y0 = 12 + c.ty, x1 = x + w, y1 = 17 + c.ty, r0 = 1.5, r1 = 1.2, ramp = SCARF, k = 0.06 }
+    end
+    -- La penna sopra l'orecchio: punta avanti, piuma che sale all'indietro.
+    local q = ({ s = { 2, 5, -1, -1 }, se = { 4, 5, -1, -1 }, e = { 7, 5, -1, -1 }, ne = { 12, 4, 1, -1 }, n = { 13, 5, 1, -1 } })[c.dir]
+    g.part()
+    for i = 0, 6 do
+      local x, y = q[1] + q[3] * floor(i * 0.55) + c.hx, q[2] + q[4] * i + c.hy
+      g.px(x, y, i < 2 and "#c8b890" or "#fff6e0")
+      if i >= 2 and i <= 5 then g.px(x + q[3], y, i % 2 == 0 and "#dcd4bc" or "#f1e6c0") end
+    end
+    if c.tag == "idle" and c.i == 2 and not c.away then g.fxp(17, 22, "#26305a") g.fxp(17, 23, "#3a4880") end
+  end,
+}
+
 -- ─── Composizione ───────────────────────────────────────────────────────
 
 local function frame(hero, i, f, dir, swap)
@@ -463,7 +517,7 @@ end
 
 local ONLY = app.params.only
 local report = {}
-for _, id in ipairs({ "corifea", "solista", "gemella", "organista", "campanaro", "muta" }) do
+for _, id in ipairs({ "corifea", "solista", "gemella", "organista", "campanaro", "muta", "amanuense" }) do
   local hero = HEROES[id]
   if not ONLY or ONLY == id then
   local spr = Sprite(FW, FH, ColorMode.RGB)
@@ -521,6 +575,8 @@ for _, id in ipairs(report) do
   if HEROES[id].twin then twins[#twins + 1] = '"' .. id .. '"' end
   armc[#armc + 1] = string.format('"%s":["%s"]', id, table.concat(HEROES[id].arm, '","'))
 end
+-- La Prima Voce (foglio di prima_voce.lua): le maniche della Corifea coi suoi colori più pieni.
+armc[#armc + 1] = '"prima_voce":["#396bc7","#1a2f6b","#ffdca7"]'
 local fh = io.open(ROOT .. "godot/assets/anim/heroes.json", "w")
 fh:write(string.format('{"w":%d,"h":%d,"lift":%d,"tags":{%s},"dirs":%d,"twins":[%s],"head":[%s],"torso":[%s],"arm":{%s}}\n', FW, FH, H - 20,
   table.concat(tags, ","), #SCH.DIRS, table.concat(twins, ","), table.concat(heads, ","), table.concat(offs, ","), table.concat(armc, ",")))

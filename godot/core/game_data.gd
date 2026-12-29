@@ -27,6 +27,7 @@ static func _lang(code: String) -> Dictionary:
 	out.merge(_module("bosses_gd").I18N.get(code, {}), true)
 	out.merge(_module("hub_gd").I18N.get(code, {}), true)
 	out.merge(_module("passages").I18N.get(code, {}), true)
+	out.merge(_module("secrets_gd").I18N.get(code, {}), true)
 	return out
 
 
@@ -77,7 +78,9 @@ static var ARRANGEMENT_BY_ID: Dictionary = _by_id(ARRANGEMENTS)
 
 # --- Build ---
 static var RELICS: Array = _module("relics").RELICS
-static var ALL_RELICS: Array = _module("relics").ALL_RELICS
+## Gli oggetti delle stanze nascoste (docs/plan/segreti.md §6): fuori da ogni sorteggio finché non li trovi.
+static var SECRET_RELICS: Array = _module("secrets_gd").SECRET_RELICS
+static var ALL_RELICS: Array = _module("relics").ALL_RELICS + SECRET_RELICS
 static var RELIC_BY_ID: Dictionary = _by_id(ALL_RELICS)
 static var DISSONANCES: Array = _module("relics").DISSONANCES
 static var FUSIONS: Array = _module("relics").FUSIONS
@@ -107,7 +110,8 @@ static var FRAGMENTS: Array = _module("fragments").FRAGMENTS
 static var EVENT_BY_ID: Dictionary = _by_id(EVENTS)
 static var MUTATORS: Array = _module("mutators").MUTATORS
 static var MUTATOR_BY_ID: Dictionary = _by_id(MUTATORS)
-static var CHARACTERS: Array = _module("characters").CHARACTERS
+## I due segreti stanno in fondo: i codici già condivisi restano validi, le sfide non li sorteggiano (segreti.md §4, §8).
+static var CHARACTERS: Array = _module("characters").CHARACTERS + _module("secrets_gd").SECRET_CHARACTERS
 static var CHARACTER_BY_ID: Dictionary = _by_id(CHARACTERS)
 
 # --- Meta ---
@@ -120,9 +124,10 @@ static var CONVERSATIONS: Array = _conversations()
 static var CONTRAPPUNTO: Dictionary = _module("contrappunto")
 
 
-## Le battute sui boss rifatti (bosses_gd.json) si aggiungono a quelle di TS; con lo stesso id ne prendono il posto.
+## Le battute sui boss rifatti (bosses_gd.json) e quelle del Sagrato desolato (hub_gd.json) si aggiungono a quelle di TS;
+## con lo stesso id ne prendono il posto.
 static func _conversations() -> Array:
-	var ours: Array = _module("bosses_gd").CONVERSATIONS
+	var ours: Array = _module("bosses_gd").CONVERSATIONS + _module("hub_gd").CONVERSATIONS + _module("secrets_gd").CONVERSATIONS
 	var ids := ours.map(func(c): return c.id)
 	return _module("dialogue").CONVERSATIONS.filter(func(c): return not ids.has(c.id)) + ours
 

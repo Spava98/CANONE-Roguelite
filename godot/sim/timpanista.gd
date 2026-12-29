@@ -186,3 +186,41 @@ static func verb(w: World, e: Enemy, b: BossState, def: Dictionary, A: Dictionar
 				w.emit({"type": "slam", "x": e.x, "y": e.y, "r": float(A.radius)})
 			return t >= windup + 34
 	return false
+
+
+# ─── Per il bot ─────────────────────────────────────────────────────────
+
+static func _mine(w: World) -> BossState:
+	var e := w.boss
+	return e.boss if e != null and not e.dead and e.boss != null and e.boss.def().has("beat") else null
+
+
+## Il primo tremito annunciato: {side, at…}, o vuoto.
+static func _soon(w: World, b: BossState) -> Dictionary:
+	var best := {}
+	for q in b.strikes:
+		if q.tuned or q.hit or w.tick < int(q.t0) + Trombettiere.REACT:
+			continue
+		if best.is_empty() or int(q.at) < int(best.at):
+			best = q
+	return best
+
+
+## Passa dall'altra parte del Timpanista, e ci resta.
+static func away(w: World) -> Vector2:
+	var b := _mine(w)
+	if b == null:
+		return Vector2.ZERO
+	var q := _soon(w, b)
+	return Vector2(-int(q.side), 0) if not q.is_empty() and (w.player.x - w.boss.x) * int(q.side) > -5 else Vector2.ZERO
+
+
+static func hurry(w: World) -> bool:
+	var b := _mine(w)
+	if b == null:
+		return false
+	var p := w.player
+	var q := _soon(w, b)
+	if not q.is_empty() and int(q.at) - w.tick in range(1, 4) and (p.x - w.boss.x) * int(q.side) > -2:
+		return true
+	return b.pulses.any(func(o): return not o.hit and MathX.hypot(p.x - o.x, p.y - o.y) - o.r > 0 and MathX.hypot(p.x - o.x, p.y - o.y) - o.r < 14 and not covered(o, p.x, p.y, b.def()))

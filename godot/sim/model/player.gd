@@ -28,6 +28,8 @@ var next_mult := 1.0
 var next_burst := false
 ## Tick consecutivi da fermo e senza attaccare (Corona).
 var still_ticks := 0
+## Tick dall'ultimo colpo (Tromba che sa smettere).
+var rest_ticks := 0
 ## Tick da quando il giocatore non si muove (Staccato).
 var move_idle := 0
 ## Ostinato rosso: ultimo bersaglio colpito e colpi consecutivi su di lui.

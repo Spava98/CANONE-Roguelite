@@ -72,7 +72,7 @@ Si arriva a (480, 330), già con la vetrata davanti. I tempi sono a passo normal
 
 ## 5. Il Sagrato che cambia (approvato)
 
-Si legge tutto dal profilo che c'è già: nessun salvataggio nuovo.
+Si legge tutto dal profilo che c'è già: nessun salvataggio nuovo. L'inizio desolato e il ritorno dei personaggi sono in `sagrato-desolato.md` (attivo per i profili nuovi).
 
 - **Ogni boss maggiore diverso riporta un corista** nel riflesso, alla prima uccisione; le successive non contano. Sono 14, sette per vasca: i tre di ogni bioma, il Silenzio e la Prima Voce. I miniboss non contano. All'inizio le vasche sono vuote.
 - **Ogni bioma raggiunto accende** tre spicchi del rosone; il Silenzio accende il centro.

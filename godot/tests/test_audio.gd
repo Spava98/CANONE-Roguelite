@@ -126,6 +126,10 @@ func test_note_della_musica_preparate() -> void:
 class Spy extends AudioEngine:
 	var sounds: Array = []
 	var tones: Array = []
+	var clips: Array = []
+
+	func play_clip(stream: AudioStream, vol: float) -> void:
+		clips.append([stream, vol])
 
 	func play(id: String, pitch := 1.0, vol := 1.0, bus := BUS_SFX) -> void:
 		sounds.append([id, pitch, vol, bus])
@@ -154,6 +158,7 @@ func test_una_run_suona_come_fx_ts() -> void:
 		check(AudioEngine.SFX.has(s[0]), "effetto esistente: %s" % s[0])
 	for id in ["kick", "swing", "hit", "kill", "dash"]:
 		check(ids.has(id), "si sente «%s»" % id)
+	check(spy.clips.size() > 60, "il brano del livello suona (%d pezzi)" % spy.clips.size())
 	check(spy.tones.size() > 20, "la musica suona (%d note)" % spy.tones.size())
 	# La batteria va sul canale della musica, gli effetti sul loro.
 	for s in spy.sounds:
@@ -161,4 +166,79 @@ func test_una_run_suona_come_fx_ts() -> void:
 			check_eq(s[3], AudioEngine.BUS_MUSIC, "%s sul canale Musica" % s[0])
 		elif s[3] != AudioEngine.BUS_SFX:
 			check(false, "%s sul canale Effetti" % s[0])
+	spy.free()
+
+
+## Ogni livello ha il suo brano, coi pezzi che si leggono, e gli strati si aggiungono con la lotta e col boss.
+func test_un_brano_per_livello() -> void:
+	var seen := {}
+	for b in GameData._module("biomes").BIOMES:
+		var t: Dictionary = Music.TRACKS[b.id]
+		var p := Music.pieces(b.id)
+		check(not seen.has(str(t.progression)), "%s: brano suo" % b.id)
+		seen[str(t.progression)] = true
+		check_eq(t.progression.size() * 4, t.clips.fondo.size(), "%s: un accordo a misura" % b.id)
+		var bad := 0
+		for x in p:
+			if x == null or x.get_length() < 0.1 or x.get_length() > 9.0:
+				bad += 1
+		for layer in Music.LAYERS:
+			for c in t.clips[layer]:
+				if c != null and c >= p.size():
+					bad += 1
+		check_eq(bad, 0, "%s: pezzi interi" % b.id)
+		check(range(t.progression.size()).all(func(i): return t.clips.fondo[i * 4] != null), "%s: il fondo comincia a ogni misura" % b.id)
+		var spy := Spy.new()
+		var m := Music.new(spy)
+		m.set_context(b.id, 0)
+		var counts := []
+		for intensity in 3:
+			spy.clips.clear()
+			for n in 8:
+				m.on_beat(n, false, 0, intensity)
+			counts.append(spy.clips.size())
+		if t.silent:
+			check_eq(counts, [4, 8, 8], "%s: solo il cuore, più fitto in pericolo" % b.id)
+		else:
+			check(counts[0] == 8 and counts[1] > counts[0] and counts[2] > counts[1], "%s: strati %s" % [b.id, counts])
+		spy.free()
+
+
+## Nel Silenzio niente musica: né batteria, né arpeggio delle Voci, né fanfara. Restano le note dei colpi e la vittoria.
+func test_nel_silenzio_solo_il_cuore() -> void:
+	var spy := Spy.new()
+	var m := Music.new(spy)
+	m.set_context("silenzio", 3)
+	for n in 16:
+		m.on_beat(n, false, 3, 2)
+		m.on_beat(n, true, 3, 2)
+	m.fanfare()
+	check(spy.sounds.is_empty() and spy.tones.is_empty(), "solo il cuore (%s, %s)" % [spy.sounds.slice(0, 2), spy.tones.slice(0, 2)])
+	check_eq(spy.clips.size(), 16, "un colpo per battito")
+	m.hit_note(0, false)
+	check_eq(spy.tones.size(), 1, "i tuoi colpi suonano")
+	m.fanfare(true)
+	check(spy.tones.size() > 1, "battuto il Silenzio torna la musica")
+	spy.free()
+
+
+## Il brano segue la misura del gioco anche dopo una pausa, e tace dove i boss vogliono silenzio.
+func test_brano_a_tempo_e_in_pausa() -> void:
+	var spy := Spy.new()
+	var m := Music.new(spy)
+	for n in range(1, 6):
+		m.on_beat(n, false, 0, 1)
+		check_eq(m._pos % 4, n % 4, "battito %d della misura" % n)
+	spy.clips.clear()
+	for i in 92:
+		m.idle(1.0 / 60.0)
+	check_eq(spy.clips.size(), 3, "in pausa il fondo continua: un pezzo ogni mezzo secondo")
+	check(spy.clips[0][1] < float(Music.TRACKS.navata.gain), "più piano")
+	m.on_beat(6, false, 0, 0)
+	check_eq(m._pos % 4, 2, "riprende al suo posto nella misura")
+	check(m.was_playing(6 * T.beat_ticks + 20), "stava suonando")
+	check(not m.was_playing(9 * T.beat_ticks), "zitta da tre battiti: la pausa resta zitta")
+	m.set_context("canneto", 0)
+	m.on_beat(8, false, 0, 0)
+	check_eq(m._pos, 0, "livello nuovo: brano dall'inizio")
 	spy.free()

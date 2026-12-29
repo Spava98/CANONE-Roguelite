@@ -1199,6 +1199,7 @@ Pianta i piedi e batte. Si sposta solo col *Tonfo*, coi timpani in spalla. Atter
 Approvata il 2026-12-24 con le due proposte: la seconda fila non si colpisce, una nota accordata la ferma una volta per ciclo. Differenze fra scheda e gioco:
 
 - **Vita 28000** (21000 in gioco), non 26000: col bot 20 scontri durano 44–185 s, mediana 79. Il bot non accorda le canne.
+- **Alleggerita il 2026-12-28** (`bilanciamento-stanze.md`, «Boss del Canneto»): vita **22000** (16500 in gioco); note di ventagli, *Grancassa* e *Ultimo squillo* da 10 a **8**, onda da 14 a **12**; le due canne sparano ogni **8 battiti** invece di 4, sempre alternate. Mosse, avvisi, varchi e corse (18) sono quelli della scheda.
 - **Verbi suoi anche per Squillo, Passo di marcia e Chiamata** (`volley`, `tread`, `muster`): il varco si annuncia a terra prima del muro, e i rinforzi arrivano dalla strada, dalla parte lontana da te.
 - **La nota accordata mira a dove lei sarà** quando arriva: mirando a dov'era, da una canna lontana la mancava.
 - **Se resta stordita**, corse, ventagli e battiti slittano di altrettanto e riprendono da dov'erano.

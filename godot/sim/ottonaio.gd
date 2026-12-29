@@ -7,6 +7,10 @@ class_name Ottonaio
 ## nextFire di una canna che aspetta il suo turno.
 const NEVER := 1 << 40
 const CANE_R := 8.0
+## Morte: lascia cadere le mani, cammina davanti allo stampo e ci sale, poi lo stampo si riempie di luce.
+const HANDS := 24
+const LIGHT := 48
+const MOULD := Vector2(240, 58)
 
 
 static func canes(w: World) -> Array:
@@ -208,6 +212,17 @@ static func window(b: BossState, A: Dictionary) -> int:
 	return int(A.contrattempo) if b.tuned_n >= 2 else int(A.window)
 
 
+## Il suo ultimo cammino: prima davanti allo stampo, poi su. Così non passa sopra incudine e crogiolo.
+static func last_turn(y: float) -> Vector2:
+	return Vector2(MOULD.x, maxf(y, 112))
+
+
+## Quanti tick dura, da dove ha i piedi.
+static func last_walk(x: float, y: float) -> int:
+	var turn := last_turn(y)
+	return clampi(int((Vector2(x, y).distance_to(turn) + turn.distance_to(MOULD)) / 1.7), 50, 150)
+
+
 # ─── Banco ──────────────────────────────────────────────────────────────
 
 ## Prossimo attacco legato a un posto del banco ("anvil", "crucible"), guardando avanti nel ciclo.
@@ -329,6 +344,28 @@ static func verb(w: World, e: Enemy, b: BossState, def: Dictionary, A: Dictionar
 				b.canon_hold = false
 				b.canon_at = b.rep + int(def.sow.canon) * T.beat_ticks * 2
 				b.spent = window(b, A)
+				Trophies.bow(w, b)
 				return true
 			return false
 	return true
+
+
+# ─── Per il bot ─────────────────────────────────────────────────────────
+
+## Canne vive: di lato alla corsa, da quando ha scelto la direzione.
+static func away(w: World) -> Vector2:
+	var e := w.boss
+	if e == null or e.dead or e.boss == null or not e.boss.def().has("sow") or e.boss.attack == "":
+		return Vector2.ZERO
+	var b: BossState = e.boss
+	var A: Dictionary = b.def().attacks[b.attack]
+	if A.verb != "wake":
+		return Vector2.ZERO
+	var wind := int(A.windup) if b.rep == 0 else int(A.gap)
+	if b.at < wind - 6:
+		return Vector2.ZERO
+	return Trombettiere.sidestep(w, e.x, e.y, b.aim_x, b.aim_y, float(A.speed) * (int(A.ticks) - maxi(0, b.at - wind)) / 60.0, e.def.radius + SimConst.PLAYER_R + 5)
+
+
+static func hurry(w: World) -> bool:
+	return away(w) != Vector2.ZERO and MathX.hypot(w.player.x - w.boss.x, w.player.y - w.boss.y) < 36

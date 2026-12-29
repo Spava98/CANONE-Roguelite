@@ -5,7 +5,7 @@ class_name RunSave
 ## RunSave = {v: 1, version, savedAt, cfg, ranked, challenge, trueFinal, cp, info: {biome, layer, rooms, loop}}.
 
 const STORAGE_PATH := "user://run.json"
-const GAME_VERSION := "1.1.0"
+const GAME_VERSION := "1.2.0-beta1"
 
 
 ## Il mondo di una run da una configurazione (runWorld in src/main.ts).
@@ -13,6 +13,7 @@ static func world_for(cfg: Dictionary, true_final: bool) -> World:
 	return World.new(cfg.seed, {
 		"weapon": cfg.weapon, "unlocks": cfg.pool, "character": cfg.character, "arrangement": cfg.arrangement,
 		"heat": cfg.heat, "rules": Rules.mutator_rules(cfg.get("mutator")), "trueFinal": true_final,
+		"meet": cfg.get("meet", []), "secrets": cfg.get("secrets", []), "pages": cfg.get("pages", []), "hidden": cfg.get("hidden", {}),
 	})
 
 

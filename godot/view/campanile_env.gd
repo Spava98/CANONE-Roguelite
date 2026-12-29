@@ -54,6 +54,7 @@ const THEMES := {
 	"evento": {"wall": {1: "saint", 3: "crest", 4: "arch", 5: "brick", 8: "lamp", 9: "arch", 10: "crest", 12: "saint"}, "pool": ["brick"], "paint": [["fresco", Vector2(240, 138)]], "patches": 1, "crack": 0.02,
 		"ribs": [[Vector2(150, 74), Vector2(330, 74)], [Vector2(150, 202), Vector2(330, 202)], [Vector2(150, 74), Vector2(150, 202)], [Vector2(330, 74), Vector2(330, 202)],
 			[Vector2(16, 22), Vector2(150, 74)], [Vector2(464, 22), Vector2(330, 74)], [Vector2(150, 202), Vector2(16, 254)], [Vector2(330, 202), Vector2(464, 254)]]},
+	"tre_rintocchi": {"wall": {1: "arch", 3: "ropes", 4: "lamp", 5: "brick", 8: "bifora", 9: "ropes", 10: "arch", 12: "bifora"}, "pool": ["brick", "ropes_cut"], "paint": [["vault", Vector2(240, 138)]], "patches": 1, "rope": 0.012},
 	"reliquiario": {"wall": {4: "lamp", 9: "arch"}, "pool": ["clappers"], "patches": 1, "keys": [Vector2(240, 138)],
 		"ribs": [[Vector2(16, 138), Vector2(464, 138)], [Vector2(240, 22), Vector2(240, 254)]]},
 	"segreta": {"wall": {4: "bell", 9: "bifora"}, "pool": ["brick", "ropes", "ring"], "paint": [["vault", Vector2(240, 138)]], "patches": 2, "rope": 0.012},

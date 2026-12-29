@@ -74,6 +74,18 @@ func test_sfide() -> void:
 		check_eq(Challenges.check_result_code(row[0]), row[1], "codice-risultato %s" % row[0])
 
 
+## TS non sa chi è tornato nel Sagrato.
+func _no_returns(p: Dictionary) -> Dictionary:
+	var q := p.duplicate()
+	for k in ["returns", "pages", "secrets", "hints"]:
+		q.erase(k)
+	# Le opzioni di finestra ci sono solo in Godot.
+	q.settings = q.settings.duplicate()
+	for k in ["window", "scale", "vsync"]:
+		q.settings.erase(k)
+	return q
+
+
 func test_catena_di_run_sul_profilo() -> void:
 	var g = golden("meta.json")
 	if g == null:
@@ -81,6 +93,8 @@ func test_catena_di_run_sul_profilo() -> void:
 	# TS non ha le battute sui boss rifatti (bosses_gd.json): qui si parla con il solo elenco esportato.
 	var all: Array = GameData.CONVERSATIONS
 	GameData.CONVERSATIONS = GameData._module("dialogue").CONVERSATIONS
+	# Differenza voluta da TS: da noi i personaggi non si comprano (sim/feats.gd).
+	Unlocks.ts_rules = true
 	var p := Profile.new_profile(0)
 	var i := 0
 	for row in g.chain:
@@ -115,11 +129,12 @@ func test_catena_di_run_sul_profilo() -> void:
 		check_eq(_null_if_empty(debut.unlocked), row.debut, "run %d debutto" % i)
 		check_same(lore.found, row.lore, "run %d lore" % i)
 		check_same(shop, row.shop, "run %d Organo" % i)
-		check_same(p, _no_boons(row.profile), "run %d profilo" % i)
+		check_same(_no_returns(p), _no_boons(row.profile), "run %d profilo" % i)
 		check_same(_meta_cmp(_sets(MetaConfig.from_unlocks(p.unlocks))), _meta_cmp(row.meta), "run %d configurazione" % i)
 		i += 1
-	check_same(p, _no_boons(g.final), "profilo finale")
+	check_same(_no_returns(p), _no_boons(g.final), "profilo finale")
 	GameData.CONVERSATIONS = all
+	Unlocks.ts_rules = false
 
 
 func test_esportazione() -> void:
@@ -127,7 +142,11 @@ func test_esportazione() -> void:
 	if g == null:
 		return
 	# Una stringa esportata dal browser si importa identica.
-	check_same(Profile.import_profile(g.exported), g.final, "importazione dal browser")
+	# In più ha la Prima Voce: quel profilo ha già visto il finale vero (docs/plan/segreti.md §4).
+	var got: Dictionary = _no_returns(Profile.import_profile(g.exported))
+	check(got.unlocks.has("char_prima_voce"), "finale vero: la Prima Voce")
+	got.unlocks = got.unlocks.filter(func(u): return u != "char_prima_voce")
+	check_same(got, g.final, "importazione dal browser")
 	# Andata e ritorno in Godot.
 	var p = Profile.import_profile(g.exported)
 	if p == null:
@@ -145,7 +164,7 @@ func test_migrazioni() -> void:
 	if g == null:
 		return
 	for row in g.migrations:
-		check_same(Profile.migrate(row.raw), _no_boons(row.out), "migrazione di %s" % JSON.stringify(row.raw))
+		check_same(_no_returns(Profile.migrate(row.raw)), _no_boons(row.out), "migrazione di %s" % JSON.stringify(row.raw))
 
 
 func test_tasti() -> void:

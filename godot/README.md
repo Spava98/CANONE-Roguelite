@@ -16,7 +16,7 @@ Dalla radice del repo, dopo una modifica a `src/data` o all'arte:
 npm run export-data
 ```
 
-Fanno eccezione i dati che ormai vivono solo in Godot: reliquie, Timbri e Forme (`relics.json`), sblocchi e pacchetti (`unlocks.json`), eventi, economia e i loro testi in `i18n_*.json`. Da quando i doni sono diventati oggetti (`docs/plan/doni-in-oggetti.md`) non vanno più riesportati da TS: si modificano direttamente in `godot/data/json/`. `boons.json` non esiste più. Le icone degli oggetti vengono da `art/aseprite/items.lua`, i costumi (anche quelli delle Forme) da `art/aseprite/costumes.lua`; si rigenerano con Aseprite senza finestra, per esempio `aseprite.exe -b --script art/aseprite/items.lua`.
+Fanno eccezione i dati che ormai vivono solo in Godot: reliquie, Timbri e Forme (`relics.json`), sblocchi e pacchetti (`unlocks.json`), eventi, economia e i loro testi in `i18n_*.json`. Da quando i doni sono diventati oggetti (`docs/plan/doni-in-oggetti.md`) non vanno più riesportati da TS: si modificano direttamente in `godot/data/json/`. `boons.json` non esiste più. Le icone degli oggetti (24×24, stile «lume») vengono da `art/aseprite/items.lua`: un disegno per oggetto nei file di `art/aseprite/oggetti/`, con le forme di `oggetti/kit.lua`; la rarità la dà l'aura, non il contorno, i costumi (anche quelli delle Forme) da `art/aseprite/costumes.lua`; si rigenerano con Aseprite senza finestra, per esempio `aseprite.exe -b --script art/aseprite/items.lua`.
 
 ```powershell
 npm run bake-art
@@ -42,7 +42,9 @@ Senza argomenti il gioco parte dallo splash e dal menu. Dopo `--` accetta:
 - una schermata: `screen=title` (oppure `options`, `controls`, `challenges`, `save`, `setup`, `seedrun`, `heat`, `codex` con `cat=0..5`, `hub` con `at=<stazione>`, `char=<eroe>`, `coro=0..14` e `perf` per i tempi per fotogramma, `stations`, `talk` con `npc=liutaio`, `organ`, `pause`, `encore`, `summary`, `epilogue`);
 - con `screen=setup` o `seedrun` (Leggio): `sel=<id>` mette il focus su una voce (`solista`, `arco`, `start`), `codice=<testo>` scrive il seed o il codice run, `da=sagrato` o `da=hub` lo apre come prima del Sagrato o dal Liutaio;
 - `demo` (un profilo con progressi, mai salvato), `profile=user://altro.json`, `lang=en`, `pad` (aiuti del gamepad);
-- mappa esplorabile (`docs/plan/mappa-esplorabile.md`): `explore=<n>` attraversa da sola n porte (sempre la prima; minimappa piena), `door` porta nell'ultima stanza aperta, pulita, con le porte da scegliere e le icone del loro tipo, `serrature=<n>` va davanti a una porta chiusa a chiave con n chiavi, `resti=<n>` pulisce e attraversa n stanze lasciando tutto a terra (icone degli oggetti rimasti), `pausa` apre la pausa con la mappa del bioma, `pausa=oggetti` la sezione Oggetti (`sel=<n>` sceglie la casella; con `relics=` e `partitura=` la si riempie) (es. `seed=MAPPA3 explore=3 door`);
+- `room=meet ritorni=<lista>` con `biome=0|2|3`: la stanza d'incontro del Liutaio, dell'Archivista o della Campanara, se manca dalla lista; `at=x,y` sposta l'eroe, `chiusi=0,3` chiude dei libri, `fatto` salva subito;
+- `ritorni=<lista>` (`docs/plan/sagrato-desolato.md`): chi è tornato nel Sagrato, per esempio `screen=hub ritorni=maestro,custode`; vuoto, non c'è nessuno oltre all'Eco. Li si vede arrivare; con `visti` sono già di casa. Non salva nulla. In una run diretta con `passaggio`, `custode` mette davanti alla Custode, `custode=parla` le fa dire la sua battuta;
+- mappa esplorabile (`docs/plan/mappa-esplorabile.md`): `explore=<n>` attraversa da sola n porte (sempre la prima; minimappa piena), `door` porta nell'ultima stanza aperta, pulita, con le porte da scegliere e le icone del loro tipo, `offerte=elite,shop,combat` decide cosa c'è dietro le porte ancora da aprire della stanza in cui sei (con `door`, di quella), `serrature=<n>` va davanti a una porta chiusa a chiave con n chiavi, `resti=<n>` pulisce e attraversa n stanze lasciando tutto a terra (icone degli oggetti rimasti), `pausa` apre la pausa con la mappa del bioma, `pausa=oggetti` la sezione Oggetti (`sel=<n>` sceglie la casella; con `relics=` e `partitura=` la si riempie) (es. `seed=MAPPA3 explore=3 door`);
 - passaggi fra i livelli (`docs/plan/passaggi.md`): `passaggio` (boss già sconfitto e passaggio aperto, anche con `biome=` e `bossid=`), `passaggio=<tick>` durante l'apertura, `passaggio scendi=<tick>` mentre l'eroe scende, `discesa` la discesa verso il bioma dopo; con `screen=hub`, `scendi=<tick>` l'immersione nella pozza;
 - `shot=<file.png> frames=<n>`: salva uno screenshot ed esce.
 - `perf frames=<n>`: tempi per fotogramma, anche divisi per numero di Voci che suonano. **Da rifare dopo ogni animazione nuova, col caso peggiore**: con `--fixed-fps 60` prima di `--` (un tick per fotogramma), cinque Voci e il bot, per esempio `--fixed-fps 60 --path . -- seed=NAVATA1 weapon=arco relics=fuga_perpetua,canone_doppio,legatura,coro_infinito,voce_rubata bot perf frames=3000`. Una misura alla volta: in parallelo i tempi si falsano.
@@ -116,6 +118,17 @@ Ogni metodo `test_*` dei file `tests/test_*.gd` è un test; un errore di script 
 - `test_endgame`: Contrappunto, Da capo, run salvata a metà.
 - `test_profile`: porting di `profile.test.ts` (salvataggio, migrazioni, Sagrato, dialoghi, sblocchi, personaggi, Arrangiamenti).
 - `test_passages`: si scende solo con Interagisci, il passaggio resta aperto tornando indietro, è libero in ogni stanza di boss; scossa dello schermo con gli Accordi a raffica.
+- `test_incontri`: stanze d'incontro del Liutaio, dell'Archivista e della Campanara (offerta sulla mappa, prove, ripresa, vista, salvataggio immediato).
+- `test_imprese`: le imprese che sbloccano i personaggi (`docs/plan/segreti.md`), Organo e debutti senza personaggi, sagome al Leggio. A mano: `segreto=solista|gemella|organista|muta|campanaro`.
+- `test_fogli`: i fogli delle stanze segrete (frequenza, Codex), quello dell'Archivista e gli indizi dell'Eco (`meta/pages.gd`).
+- `test_nascoste`: le quattro stanze nascoste e i loro oggetti (`sim/hidden.gd`): sempre raggiungibili, prove giocate con l'input vero e senza Voci, mappa identica quando non servono. A mano: `segreto=muro|giro|ascolta|ora`.
+- `test_trofei`: la Tromba che sa smettere e il Nastro della festa (`sim/trophies.gd`): prova, consegna, mappa col boss forzato, effetti con tutti gli Strumenti. A mano: `segreto=tromba|nastro`.
+- `test_segreti_pg`: l'Amanuense e la Prima Voce (`sim/feats.gd`, `sim/gold_note.gd`): imprese, nota d'oro con tutti gli Strumenti, Leggio, codici, sfide. A mano: `segreto=amanuense|prima_voce`, `char=`.
+- `test_segnalazione`: il testo di «Segnala un problema» (`game/bug_report.gd`), senza il nome utente.
+- `test_finestra`: misure della finestra (solo ingrandimenti interi, mai più grandi dello schermo). Schermo, dimensione e vsync sono nelle Opzioni (`game/window_mode.gd`); F11 o Alt+Invio per lo schermo intero.
+- `test_correnti`: i canali della Navata disegnati dallo shader, non pixel per pixel; il gorgo come un fiume solo ad anello (`view/navata_loop.gd`), mai canali che si tagliano.
+- `test_segreti_insieme`: tutti i segreti nello stesso profilo, salvataggio e ripresa, sfide, riepilogo e contatore del Codex.
+- `test_ritorni`: chi torna nel Sagrato (profilo, presenze, luci, arrivo, Maestro, Custode accanto al passaggio) e run identica con o senza incontri.
 - `test_audio`: sintetizzatore, mixer a canali, cache degli effetti, note della musica preparate e una run che suona come `fx.ts`.
 - `test_costumes`: aspetto dell'eroe secondo la build (costume per slot, scintille delle reliquie scoperte, costumi delle Forme) e coerenza delle strisce generate da `art/aseprite/costumes.lua`.
 - `test_campane_view`: un modello per variante, pose del corpo, cerchi del raggio. Lancio, ritorno e anteprima delle Campane sono in `test_weapons`.
@@ -132,6 +145,8 @@ Come `npm run sim`, con gli stessi seed: i due report si confrontano riga per ri
 ```powershell
 & "$env:USERPROFILE\Desktop\Godot_v4.6.2-stable_win64.exe\Godot_v4.6.2-stable_win64_console.exe" --headless --path . -s res://tools/sim.gd -- runs=40
 ```
+
+Con `incontri` in ogni run mancano tutti e cinque dal Sagrato; `righe` stampa un esito per seed. `tutto` li fa mancare con ogni altro segreto, `char=` sceglie il personaggio. `res://tools/carriere.gd` conta quante run servono per i personaggi e i fogli (`profili=2 from=0`, `danni=2`). `res://tools/ritorni.gd` conta quante run servono perché tornino tutti (`profili=2 from=0`, `danni=2`, `salta=0.5`). `res://tools/scontri.gd` misura ogni scontro coi boss (`runs=6 from=0`, `fino=1` si ferma dopo il Canneto).
 
 ## Esportare per Windows
 
@@ -150,7 +165,7 @@ Poi, dalla cartella `godot/`:
 | `core/` | RNG, matematica, tuning, azioni di input. Porting 1:1 dalla versione TS. `synth.gd` e `audio_engine.gd`: effetti sintetizzati come in `audio.ts`, in cache, sul mixer Musica/Effetti → Mix → Master con compressore. |
 | `sim/` | Simulazione deterministica, senza nodi: World, sistemi, armi, mappa, direttore, inventario. |
 | `data/json/` | Dati di gioco esportati da `src/data` con `npm run export-data`. |
-| `view/` | Resa in pixel art a 480×270: `world_view.gd` (porting di render.ts, Sagrato compreso), `fx.gd`, `pixel_art.gd` (atlanti e font), `splash_scene.gd` (la cattedrale della schermata iniziale e dei menu), `music.gd` (musica adattiva guidata dai battiti). |
+| `view/` | Resa in pixel art a 480×270: `world_view.gd` (porting di render.ts, Sagrato compreso), `fx.gd`, `pixel_art.gd` (atlanti e font), `splash_scene.gd` (la cattedrale della schermata iniziale e dei menu), `music.gd` (musica guidata dai battiti: un brano per livello in tre strati, fondo, lotta e boss; nel Silenzio niente musica, solo il cuore di chi gioca. Composto da `art/audio/levels_music.py`; si rigenera con `uv run art/audio/levels_music.py`). |
 | `game/` | Scena principale `app.tscn` (`app.gd`: menu, Sagrato, run, pausa, riepilogo), il gioco (`game.gd`), input, HUD e pannelli; `ui/` ha voci e schermate dei menu e il filtro per il daltonismo. |
 | `meta/` | Profilo, sblocchi, codici run, sfide, dialoghi, run salvata: porting di `src/meta`. |
 | `assets/art/` | Pixel art cotta dal codice TS con `npm run bake-art` (sprite, boss, oggetti, glifi). |

@@ -15,6 +15,8 @@ static func update_voices(w: World) -> void:
 	var mirror_flag := w.flags.has("echoMirror")
 	var flip_flag := w.flags.has("echoFlip")
 	var unison := w.has_buff("unison")
+	if w.gold_answer:
+		answer(w)
 	for i in w.voices.size():
 		var v: Voice = w.voices[i]
 		if v.stolen_by:
@@ -61,6 +63,8 @@ static func update_voices(w: World) -> void:
 		v.muted = muted
 		if muted:
 			continue
+		if w.encores.has(f.tick):
+			_book(w, i, f, x, y, sx, sy, T.beat_ticks)
 		if f.has_start:
 			var s := f.start
 			if s.kind == "cancel":
@@ -82,6 +86,7 @@ static func update_voices(w: World) -> void:
 					v.aim_x = dx
 					v.aim_y = dy
 				impl.start(w, v, WeaponImpl.action(s.kind, dx, dy, s.value))
+				Hidden.voice_blow(w, s.kind, x, y)
 				if ACTING.has(s.kind):
 					Bus.fire(w, "echoAct", Bus.ctx(x, y, null, i, 0))
 		if f.dash_start:
@@ -91,3 +96,80 @@ static func update_voices(w: World) -> void:
 		if f.dashing and w.dash_strike != null:
 			Combat.dash_strike_at(w, x, y, v.aim_x, v.aim_y, v.dash_hit, i)
 		impl.tick(w, v)
+	_play_encores(w)
+
+
+# ─── Il bis (Nastro della festa) ────────────────────────────────────────
+
+## Il bis arriva un battito dopo la ripetizione normale, e non dura più di così.
+const ENCORE_LIFE := 45
+
+
+## Un tuo Accordo: il colpo che l'ha fatto verrà ripetuto due volte da ogni Voce. Ogni colpo una volta sola, così un Accordo
+## nato da un bis non ne chiama altri. Col raggio acceso il colpo è il battito di adesso.
+static func encore(w: World) -> void:
+	if not w.flags.has("encore"):
+		return
+	var t: int = w.tick if w.player.ws.beam else w.last_blow
+	if t < 0 or w.encores.has(t):
+		return
+	w.encores.append(t)
+	if w.encores.size() > 32:
+		w.encores.pop_front()
+
+
+## Colpita la nota d'oro (sim/gold_note.gd): ogni Voce rifà subito, senza carica, il colpo che l'ha presa, verso il nemico più vicino. Il solito canone resta.
+static func answer(w: World) -> void:
+	w.gold_answer = false
+	var f := w.rec.at(w.tick if w.player.ws.beam else w.last_blow)
+	if f == null:
+		return
+	for i in w.voices.size():
+		_book(w, i, f, f.x, f.y, 1, 1, 0, GoldNote.BOOST)
+
+
+## Il colpo di `f` rifatto dalla Voce `i` fra `wait` tick: si segna dove e verso dove.
+static func _book(w: World, i: int, f: Recorder.RecFrame, x: float, y: float, sx: int, sy: int, wait: int, boost := 1.0) -> void:
+	var g := Voice.new(i)
+	g.x = x
+	g.y = y
+	g.px = x
+	g.py = y
+	g.face = f.face * sx
+	g.boost = boost
+	g.aim_x = (f.start.dx if f.has_start else f.aim_x) * sx
+	g.aim_y = (f.start.dy if f.has_start else f.aim_y) * sy
+	# Chi risponde alla nota d'oro mira il nemico più vicino: tu hai mirato la nota.
+	if w.voices_aim or wait == 0:
+		var e := Bus.nearest_enemy(w, x, y, 9999.0, null)
+		if e != null:
+			var d := maxf(0.01, MathX.hypot(e.x - x, e.y - y))
+			g.aim_x = (e.x - x) / d
+			g.aim_y = (e.y - y) / d
+	w.encore_voices.append({"at": w.tick + wait, "now": wait == 0, "voice": g, "kind": f.start.kind if f.has_start else "beamOn", "value": f.start.value if f.has_start else 0.0})
+
+
+static func _play_encores(w: World) -> void:
+	if w.encore_voices.is_empty():
+		return
+	var impl := WeaponImpl.of(w.weapon.id)
+	for q in w.encore_voices:
+		var g: Voice = q.voice
+		var t: int = w.tick - int(q.at)
+		if t < 0:
+			continue
+		if g.src >= w.voices.size() or w.voices[g.src].stolen_by or w.voices[g.src].muted or w.is_silenced(g.x, g.y):
+			impl.cancel(w, g)
+			q.at = -ENCORE_LIFE * 2
+			continue
+		if t == 0:
+			g.active = true
+			impl.start(w, g, WeaponImpl.action(q.kind, g.aim_x, g.aim_y, q.value))
+			if q.now:
+				impl.hasten(w, g)
+			w.emit({"type": "encore", "x": g.x, "y": g.y, "voice": g.src})
+		impl.tick(w, g)
+		# Del raggio si ripete un solo battito.
+		if g.ws.beam and w.tick % T.beat_ticks == 0:
+			impl.cancel(w, g)
+	w.encore_voices = w.encore_voices.filter(func(q): return w.tick - int(q.at) < ENCORE_LIFE)

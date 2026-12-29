@@ -27,6 +27,14 @@ static func cond_holds(c: Variant, p: Dictionary) -> bool:
 		return false
 	if c.has("unlock") and not p.unlocks.has(c.unlock):
 		return false
+	if c.has("here") and not Profile.is_back(p, c.here):
+		return false
+	if c.has("away") and Profile.is_back(p, c.away):
+		return false
+	if c.has("pageMissing") and Pages.gift(p) == "":
+		return false
+	if c.has("hint") and Pages.hint(p) != c.hint:
+		return false
 	if c.has("after") and not p.dialogue.seen.has(c.after):
 		return false
 	return true
@@ -34,6 +42,7 @@ static func cond_holds(c: Variant, p: Dictionary) -> bool:
 
 ## La conversazione che un personaggio fa adesso: la più importante tra quelle valide e non ancora dette
 ## (a parità di priorità, la prima nell'elenco); se non ce ne sono, una battuta di riserva. null se nessuna.
+## Quelle con `turn` a parità di priorità si danno il cambio: una per run, finché valgono.
 static func pick_conversation(npc: String, p: Dictionary) -> Variant:
 	var best = null
 	for c in GameData.CONVERSATIONS:
@@ -45,6 +54,9 @@ static func pick_conversation(npc: String, p: Dictionary) -> Variant:
 			continue
 		if best == null or c.priority > best.priority:
 			best = c
+	if best != null and best.get("turn", false):
+		var turns: Array = GameData.CONVERSATIONS.filter(func(c): return c.npc == npc and c.get("turn", false) and c.priority == best.priority and cond_holds(c.get("when"), p))
+		return turns[int(p.runs) % turns.size()]
 	return best
 
 

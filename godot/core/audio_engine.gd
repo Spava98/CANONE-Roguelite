@@ -10,6 +10,8 @@ const BUS_MIX := &"Mix"
 const BUS_MUSIC := &"Music"
 const BUS_SFX := &"Sfx"
 const VOICES := 32
+## Pezzi di musica insieme: tre strati, code fino a quasi cinque secondi, un battito ogni mezzo secondo.
+const CLIPS := 32
 ## Lo stesso effetto non riparte prima di 25 ms (come la versione browser).
 const RETRIGGER_MS := 25
 
@@ -19,6 +21,8 @@ var muted := false
 ## Brano registrato (la schermata iniziale): un player a parte sul canale Musica.
 var _track: AudioStreamPlayer
 var _track_tween: Tween
+## Chi suona i pezzi dei brani dei livelli.
+var _clip_players: Array[AudioStreamPlayer] = []
 var _players := {}
 var _next := {}
 var _cache := {}
@@ -48,6 +52,11 @@ func _ready() -> void:
 			list.append(p)
 		_players[bus] = list
 		_next[bus] = 0
+	for i in CLIPS:
+		var p := AudioStreamPlayer.new()
+		p.bus = BUS_MUSIC
+		add_child(p)
+		_clip_players.append(p)
 	_track = AudioStreamPlayer.new()
 	_track.bus = BUS_MUSIC
 	add_child(_track)
@@ -157,6 +166,23 @@ func _fade_track(to: float, secs: float) -> void:
 		_track_tween.kill()
 	_track_tween = create_tween()
 	_track_tween.tween_property(_track, "volume_linear", to, secs)
+
+
+## Un pezzo del brano di un livello.
+func play_clip(stream: AudioStream, vol: float) -> void:
+	if muted:
+		return
+	# Tutti occupati: si riprende quello partito da più tempo, che ormai è solo coda.
+	var p := _clip_players[0]
+	for cand in _clip_players:
+		if not cand.playing:
+			p = cand
+			break
+		if cand.get_playback_position() > p.get_playback_position():
+			p = cand
+	p.stream = stream
+	p.volume_linear = vol
+	p.play()
 
 
 ## Effetto registrato (non sintetizzato) sul canale Effetti.

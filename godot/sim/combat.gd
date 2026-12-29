@@ -116,6 +116,8 @@ static func hit_enemy(w: World, e: Enemy, o: Dictionary) -> void:
 	var kind: String = o.kind
 	var src: int = o.src
 	var direct := kind == "weapon" or kind == "dash"
+	if direct:
+		Trophies.struck(e)
 	if kind != "status":
 		dmg *= Bus.conditional_damage_mul(w, e, kind, o.heavy, src)
 	if direct:
@@ -208,6 +210,7 @@ static func hit_enemy(w: World, e: Enemy, o: Dictionary) -> void:
 		if sync and w.tick - e.last_chord > 20 and not w.is_silenced(e.x, e.y):
 			e.last_chord = w.tick
 			trigger_chord(w, e.x, e.y, o.depth)
+			EchoSys.encore(w)
 
 	Bus.fire(w, "hit", Bus.ctx(e.x, e.y, e, src, o.depth, {"kind": kind, "heavy": o.heavy, "crit": crit}))
 	if e.hp <= 0 and not e.dead:
@@ -238,26 +241,39 @@ static func trigger_chord(w: World, x: float, y: float, depth: int) -> void:
 	Bus.fire(w, "chord", Bus.ctx(x, y, null, -1, depth, {"radius": r}))
 
 
+## Il fendente da (x, y) verso `ang`, largo ±`half` e lungo `far`, tocca la zona dei colpi?
+static func _in_arc(e: Enemy, x: float, y: float, ang: float, half: float, far: float) -> bool:
+	if HurtBox.dist(e, x, y) > far + e.def.radius:
+		return false
+	var ex: float = e.x - x
+	var ey: float = e.y - y
+	var d := MathX.hypot(ex, ey)
+	if d > 9 and absf(MathX.ang_diff(atan2(ey, ex), ang)) > half + atan2(e.def.radius, d):
+		# Il centro è fuori dall'arco: vale anche il punto più vicino della zona dei colpi.
+		var qx := clampf(x, e.x - e.hurt_w, e.x + e.hurt_w) - x
+		var qy := clampf(y, e.y - e.hurt_up, e.y) - y
+		var q := MathX.hypot(qx, qy)
+		if q > 0.5 and absf(MathX.ang_diff(atan2(qy, qx), ang)) > half + atan2(e.def.radius, q):
+			return false
+	return true
+
+
 ## Test del fendente ad arco: colpisce i nemici e devia i proiettili. Ritorna quanti nemici nuovi ha colpito.
 static func swing_hits(w: World, x: float, y: float, dx: float, dy: float, s: Dictionary, hit_set: Dictionary, src: int, combo: int, heavy: bool, mult: float) -> int:
 	var ang := atan2(dy, dx)
 	var half: float = s.arc / 2
 	var hits := 0
+	var note := GoldNote.target(w, src)
+	if note != null and _in_arc(note, x, y, ang, half, s.range):
+		GoldNote.struck(w)
 	for e in w.enemies:
 		if e.dead or e.under or hit_set.has(e.id):
+			continue
+		if not _in_arc(e, x, y, ang, half, s.range):
 			continue
 		var ex: float = e.x - x
 		var ey: float = e.y - y
 		var d := MathX.hypot(ex, ey)
-		if HurtBox.dist(e, x, y) > s.range + e.def.radius:
-			continue
-		if d > 9 and absf(MathX.ang_diff(atan2(ey, ex), ang)) > half + atan2(e.def.radius, d):
-			# Il centro è fuori dall'arco: vale anche il punto più vicino della zona dei colpi.
-			var qx := clampf(x, e.x - e.hurt_w, e.x + e.hurt_w) - x
-			var qy := clampf(y, e.y - e.hurt_up, e.y) - y
-			var q := MathX.hypot(qx, qy)
-			if q > 0.5 and absf(MathX.ang_diff(atan2(qy, qx), ang)) > half + atan2(e.def.radius, q):
-				continue
 		hit_set[e.id] = true
 		hits += 1
 		# Contraccolpo: metà direzione del colpo, metà radiale.
@@ -337,7 +353,10 @@ static func hurt_player(w: World, amount: float, dx: float, dy: float, attacker:
 	var by_biome: Array = GameData.DIFFICULTY.damageByBiome
 	var biome_mul := float(by_biome[clampi(w.biome_index, 0, by_biome.size() - 1)])
 	var dmg := maxf(1, MathX.jround(amount * biome_mul * w.rules.enemyDamage * w.stats.damageTaken) - w.stats.damageFlat)
+	if w.mercy:
+		dmg = clampf(dmg, 0, p.hp - 1)
 	p.hp -= dmg
+	Hidden.hurt(w)
 	if attacker != null:
 		w.last_damage_by = attacker.def.id
 	elif w.boss != null and not w.boss.dead:

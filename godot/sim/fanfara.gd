@@ -469,3 +469,90 @@ static func verb(w: World, e: Enemy, b: BossState, def: Dictionary, A: Dictionar
 				b.spent = int(A.window)
 				return true
 	return false
+
+
+# ─── Per il bot ─────────────────────────────────────────────────────────
+
+static func _mine(w: World) -> BossState:
+	var e := w.boss
+	return e.boss if e != null and not e.dead and e.boss != null and e.boss.def().has("march") else null
+
+
+## La corsa che sta per passare di qui, della prima o della seconda fila: [direzione per uscirne, pixel che le mancano]. Vuoto se nessuna.
+static func _coming(w: World, b: BossState) -> Array:
+	var p := w.player
+	var half := float(b.def().march.half) + SimConst.PLAYER_R + 3
+	for q in b.runs:
+		if w.tick < int(q.t0) + Trombettiere.REACT:
+			continue
+		for late in ([0, echo(b.def())] if q.echo else [0]):
+			if w.tick > int(q.end) + late:
+				continue
+			var go := maxf(0.0, (w.tick - int(q.at) - late) * float(q.speed) / 60.0)
+			var side := Trombettiere.sidestep(w, q.x0 + q.dx * go, q.y0 + q.dy * go, q.dx, q.dy, q.len - go, half)
+			if side != Vector2.ZERO:
+				var wait := maxf(0.0, (int(q.at) + late - w.tick) * float(q.speed) / 60.0)
+				return [side, wait + (p.x - q.x0) * q.dx + (p.y - q.y0) * q.dy - go]
+	return []
+
+
+static func away(w: World) -> Vector2:
+	var b := _mine(w)
+	if b == null:
+		return Vector2.ZERO
+	var run := _coming(w, b)
+	if not run.is_empty():
+		return run[0]
+	# Passo di marcia: verso il varco del primo muro che deve ancora passare, e lì al centro finché non è passato.
+	var gap := _gap(w, b)
+	if gap != Vector2.ZERO:
+		var off := gap.y - w.player.y
+		if absf(off) > 3 and (gap.x < 40 or absf(off) > 10):
+			return Vector2(0, signf(off))
+	return Vector2.ZERO
+
+
+## Il varco del muro più vicino: (tick che mancano, y), o ZERO. Prima che parta lo dice il segno a terra, poi il muro stesso.
+static func _gap(w: World, b: BossState) -> Vector2:
+	var walls := {}
+	for pr in w.projectiles:
+		if pr.look == "passo" and pr.vy == 0.0 and not pr.dead and (w.player.x - pr.x) * signf(pr.vx) > -8:
+			var k := roundi(pr.x)
+			if not walls.has(k):
+				walls[k] = {"left": (w.player.x - pr.x) / pr.vx * 60, "ys": []}
+			walls[k].ys.append(pr.y)
+	var best := Vector2.ZERO
+	for k in walls:
+		var ys: Array = walls[k].ys
+		ys.sort()
+		for i in ys.size() - 1:
+			if ys[i + 1] - ys[i] > 26 and (best == Vector2.ZERO or walls[k].left < best.x):
+				best = Vector2(walls[k].left, (ys[i] + ys[i + 1]) / 2)
+	if best == Vector2.ZERO:
+		for q in b.walls:
+			if w.tick >= int(q.t0) + Trombettiere.REACT and w.tick < int(q.at):
+				return Vector2(200, q.y)
+	return best
+
+
+static func hurry(w: World) -> bool:
+	var b := _mine(w)
+	if b == null:
+		return false
+	var p := w.player
+	var run := _coming(w, b)
+	if not run.is_empty() and run[1] < BACK + 12:
+		return true
+	# Fuori dal varco e il muro è qui: lo attraversa.
+	var gap := _gap(w, b)
+	if gap != Vector2.ZERO and gap.x < 5 and absf(gap.y - p.y) > 14:
+		return true
+	return b.pulses.any(func(o): return not o.hit and MathX.hypot(p.x - o.x, p.y - o.y) - o.r > 0 and MathX.hypot(p.x - o.x, p.y - o.y) - o.r < 14)
+
+
+## Un muro sta per arrivare: chi è nel varco ci resta (niente scatti per una nota sola), chi è fuori smette di colpire e corre.
+static func brace(w: World) -> Dictionary:
+	var b := _mine(w)
+	var gap := _gap(w, b) if b != null else Vector2.ZERO
+	var off := absf(gap.y - w.player.y)
+	return {"hold": gap != Vector2.ZERO and gap.x < 40 and off < 16, "run": gap != Vector2.ZERO and off > 14}

@@ -270,3 +270,91 @@ static func verb(w: World, e: Enemy, b: BossState, A: Dictionary, t: int) -> Arr
 				_winded(w, e, b, A)
 				return [0.0, 0.0, true]
 	return [0.0, 0.0, false]
+
+
+# ─── Per il bot ─────────────────────────────────────────────────────────
+
+## Tick prima che chi gioca reagisca a un avviso.
+const REACT := 14
+
+
+static func _mine(w: World) -> BossState:
+	var e := w.boss
+	return e.boss if e != null and not e.dead and e.boss != null and e.boss.def().has("signal") else null
+
+
+## Fuori da una corsa larga `half` che parte da (x, y): di lato, o ZERO se non passa di qui.
+static func sidestep(w: World, x: float, y: float, dx: float, dy: float, reach: float, half: float) -> Vector2:
+	var p := w.player
+	var along: float = (p.x - x) * dx + (p.y - y) * dy
+	var lat: float = (p.x - x) * -dy + (p.y - y) * dx
+	if along < -half or along > reach + half or absf(lat) >= half:
+		return Vector2.ZERO
+	var s := 1.0 if lat >= 0 else -1.0
+	# Contro il muro non c'è posto: dall'altra parte.
+	var left := half - absf(lat) + 2
+	if not Rect2(w.ax0 + 6, w.ay0 + 6, w.ax1 - w.ax0 - 12, w.ay1 - w.ay0 - 12).has_point(Vector2(p.x - dy * s * left, p.y + dx * s * left)):
+		s = -s
+	return Vector2(-dy * s, dx * s)
+
+
+## Le corse in arrivo, sue e delle reclute: [x, y, dx, dy, strada, mezza larghezza, tick alla partenza].
+static func _rushes(w: World, b: BossState) -> Array:
+	var out := []
+	var e := w.boss
+	if b.attack != "":
+		var A: Dictionary = b.def().attacks[b.attack]
+		if A.verb == "rally":
+			var wind := int(A.windup) if b.rep == 0 else int(A.gap)
+			if b.at >= wind - 6:
+				out.append([e.x, e.y, b.aim_x, b.aim_y, float(A.speed) * (int(A.ticks) - maxi(0, b.at - wind)) / 60.0, e.def.radius + SimConst.PLAYER_R + 5, wind - b.at])
+	for q in b.orders:
+		if w.tick >= int(q.at) - int(q.wait) + REACT and w.tick < int(q.at) + int(q.ticks):
+			for o in recruits(w, e):
+				out.append([o.x, o.y, q.dx, q.dy, float(q.speed) * (int(q.ticks) - maxi(0, w.tick - int(q.at))) / 60.0, o.def.radius + SimConst.PLAYER_R + 5, int(q.at) - w.tick])
+	return out
+
+
+## Quanto manca al getto che ruota, in pixel lungo il cerchio: INF se è già passato o non arriva fin qui.
+static func _sweep(w: World, b: BossState) -> float:
+	if b.beam == null or b.attack == "" or b.def().attacks[b.attack].verb != "breath" or b.at < REACT:
+		return INF
+	var from := Vector2(w.player.x - w.boss.x, w.player.y - w.boss.y)
+	var gap := wrapf(from.angle() - float(b.beam.ang), -PI, PI) * b.side * from.length()
+	return gap if gap > -8 and from.length() < float(b.beam.len) + 12 else INF
+
+
+static func away(w: World) -> Vector2:
+	var b := _mine(w)
+	if b == null:
+		return Vector2.ZERO
+	var to := Vector2.ZERO
+	for q in _rushes(w, b):
+		to += sidestep(w, q[0], q[1], q[2], q[3], q[4], q[5])
+	for q in b.jets:
+		if w.tick < int(q.t0) + REACT:
+			continue
+		for i in q.pts.size() - 1:
+			var s := Vector2(q.pts[i][0], q.pts[i][1])
+			var n := Vector2(q.pts[i + 1][0], q.pts[i + 1][1])
+			var d := (n - s).normalized()
+			to += sidestep(w, s.x, s.y, d.x, d.y, (n - s).length(), JET_R + SimConst.PLAYER_R + 4)
+	var gap := _sweep(w, b)
+	if gap < 34:
+		# Con lo scatto pronto lo attraversa, altrimenti gli corre davanti.
+		var ahead := Vector2(w.player.x - w.boss.x, w.player.y - w.boss.y).orthogonal().normalized() * -b.side
+		to += ahead if w.player.dash_cd > 0 or gap > 16 else -ahead
+	return to
+
+
+static func hurry(w: World) -> bool:
+	var b := _mine(w)
+	if b == null:
+		return false
+	var p := w.player
+	if _sweep(w, b) < 16 and b.beam.on:
+		return true
+	for q in _rushes(w, b):
+		if q[6] < 3 and MathX.hypot(p.x - q[0], p.y - q[1]) < 42 and sidestep(w, q[0], q[1], q[2], q[3], q[4], q[5]) != Vector2.ZERO:
+			return true
+	return away(w) != Vector2.ZERO and b.jets.any(func(q): return int(q.at) - w.tick in range(0, 3))

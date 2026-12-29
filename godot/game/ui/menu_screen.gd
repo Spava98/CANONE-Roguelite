@@ -197,6 +197,7 @@ static func button(it: Dictionary) -> PixelButton:
 	b.meter = it.get("meter", -1.0)
 	b.icon = it.get("icon")
 	b.card = it.get("card", false)
+	b.short = it.get("short", "")
 	b.aura = it.get("aura")
 	b.choice = it.get("choice", false)
 	return b

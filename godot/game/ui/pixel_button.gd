@@ -21,6 +21,8 @@ var adjustable := false
 var meter := -1.0
 var icon: Texture2D = null
 var card := false
+## Carta stretta (Leggio con i personaggi segreti): questo nome, in piccolo, al posto di `label`.
+var short := ""
 ## Carta senza nome sotto (inventario): l'icona sta al centro.
 var bare := false
 ## Colore dell'aura attorno all'icona (rarità dell'oggetto); null: nessuna.
@@ -117,13 +119,17 @@ func _draw_choice(r: Rect2, focus: bool) -> void:
 	draw_rect(r.grow(-0.5), own if selected else Color(0.2, 0.23, 0.34), false, 1.0)
 	var ink := own if selected else (Color("#4c5374") if locked else Color("#9aa2c4"))
 	var tone := Color.WHITE if selected or focus else Color(0.62, 0.62, 0.7)
+	# I personaggi bloccati sono già sagome (PixelArt.silhouette).
 	if locked:
-		tone = Color(0.2, 0.21, 0.28)
+		tone = Color.WHITE if card else Color(0.2, 0.21, 0.28)
 	var room := int(size.x) - 6
 	if card:
 		if icon != null:
 			draw_texture(icon, Vector2(roundi((size.x - icon.get_width()) / 2), roundi((size.y - 12 - icon.get_height()) / 2) + 1), tone)
-		PixelArt.big_text(self, label if PixelArt.big_width(label) <= size.x - 2 else _fit(label, int(size.x) - 4), size.x / 2, size.y - 12, ink, 1, 1)
+		if short != "":
+			PixelArt.text(self, short, size.x / 2, size.y - 8, ink, 1, 1)
+		else:
+			PixelArt.big_text(self, label if PixelArt.big_width(label) <= size.x - 2 else _fit(label, int(size.x) - 4), size.x / 2, size.y - 12, ink, 1, 1)
 	else:
 		var iw := icon.get_width() + 5 if icon != null else 0
 		var text := label if PixelArt.big_width(label) <= room - iw else _fit(label, room - iw)

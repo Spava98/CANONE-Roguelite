@@ -177,9 +177,12 @@ static func prop_name(ob: Dictionary) -> String:
 static func draw_water(c: CanvasItem, w: World, layer: Node2D) -> void:
 	var tick: int = w.tick
 	_view = Rect2(-(c as Node2D).position, Vector2(WorldView.VIEW_W, WorldView.VIEW_H)).grow(WorldView.GROUND_MARGIN)
-	_sync_currents(layer, w)
+	_sync_currents(layer, c, w)
 	for ci in w.currents.size():
-		_draw_current(c, w, w.currents[ci], ci)
+		_draw_current(c, w, w.currents[ci], ci, _in_loop(ci))
+	for d in _loops:
+		if _view.intersects(d.loop.box):
+			NavataLoop.draw_leaves(c, d.loop, tick)
 	# Increspature vere: passi, scie, schizzi e gocce dal soffitto (view/water_ripples.gd); nei canali la corrente le porta via.
 	WaterRipples.draw(layer, w)
 	for pi in w.pools.size():
@@ -348,13 +351,85 @@ void fragment() {
 }
 """
 
+## Filoni e schiuma delle sponde. Prima erano rettangolini disegnati uno per uno: nei canali grandi (stanza «diagonale») quasi
+## tremila a fotogramma, 6 ms.
+const MAX_LANES := 96
+const LANE_SHADER := """
+shader_type canvas_item;
+uniform vec4 box;
+uniform vec4 fade;
+uniform bool hor;
+uniform bool down;
+uniform int lanes;
+uniform vec4 lane[96];   // di traverso, passo, prima scia, angolo per la lunghezza
+uniform vec2 wob[96];    // angolo dell'ondeggiare
+uniform vec2 foam;
+varying vec2 pos;
+void vertex() {
+	pos = VERTEX;
+}
+float shade(vec2 m) {
+	float k = 1.0;
+	if (fade.x > 0.0) k *= smoothstep(0.0, fade.x, m.x);
+	if (fade.y > 0.0) k *= smoothstep(0.0, fade.y, box.z - m.x);
+	if (fade.z > 0.0) k *= smoothstep(0.0, fade.z, m.y);
+	if (fade.w > 0.0) k *= smoothstep(0.0, fade.w, box.w - m.y);
+	return k;
+}
+void fragment() {
+	vec2 px = floor(pos);
+	float along = hor ? box.z : box.w;
+	float across = hor ? box.w : box.z;
+	float o = hor ? box.x : box.y;       // origine lungo la corrente
+	float ov = hor ? box.y : box.x;      // origine di traverso
+	float p = hor ? px.x : px.y;
+	float v = hor ? px.y : px.x;
+	vec4 col = vec4(0.0);
+	// Scie: la testa corre a valle, la coda sfuma.
+	int mid = int(floor((v - ov) / across * float(lanes)));
+	for (int l = max(mid - 1, 0); l <= min(mid + 1, lanes - 1); l++) {
+		vec4 q = lane[l];
+		float s = down ? p - o : o + along - 1.0 - p;
+		float first = floor((s - q.z) / q.y);
+		for (int j = 0; j < 2; j++) {
+			float a = q.z + (first + float(j)) * q.y;
+			float k = down ? floor(o + a + 0.5) - p : p - floor(o + along - a - 0.5);
+			float ps = a - k;
+			if (k < 0.0 || k > 9.0 || ps < 0.0 || ps + 1.0 > along) continue;
+			float len = 5.0 + floor(fract(sin(q.w + a * 1.29898) * 43758.5453) * 6.0);
+			if (k >= len) continue;
+			float w = sin(ps * 0.25 + wob[l].x) * 0.6;
+			if (floor(ov + q.x + sign(w) * floor(abs(w) + 0.5) + 0.5) != v) continue;
+			col = vec4(0.8, 0.97, 1.0, 0.65 * (1.0 - k / len));
+		}
+	}
+	// Schiuma lungo le sponde: puntini lenti che si accendono a tratti.
+	float r = v - floor(ov + 0.5);
+	float side = r == 1.0 ? 0.0 : 1.0;
+	if (r == 1.0 || r == floor(across + 0.5) - 2.0) {
+		float s = down ? p - floor(o + 0.5) : floor(o + along + 0.5) - 1.0 - p;
+		float fs = floor(s / 2.0) * 2.0;
+		float fv = sin(fs * 0.55 + side * 2.0 + foam.x) + sin(fs * 0.21 + side + foam.y);
+		if (fs >= 0.0 && fs + 2.0 <= along) {
+			if (fv > 1.05) col = vec4(0.85, 0.97, 1.0, 0.55);
+			else if (fv > 0.75 && s == fs) col = vec4(0.85, 0.97, 1.0, 0.3);
+		}
+	}
+	float k = shade(px + 0.5 - box.xy);
+	if (col.a <= 0.0 || k <= 0.02) discard;
+	COLOR = vec4(col.rgb, col.a * k);
+}
+"""
+
 static var _flow_shader: Shader
-static var _cur_nodes: Array = []   # per canale: [fondo, superficie, materiale]
+static var _lane_shader: Shader
+static var _cur_nodes: Array = []   # per canale: [fondo, superficie, filoni, i due materiali, _lanes, canale, indice]
 static var _cur_key := ""
+static var _loops: Array = []       # i gorghi: canali che si toccano agli angoli, disegnati come un fiume solo (NavataLoop)
 
 
 ## Tiene i nodi dei canali allineati a w.currents: i boss ne aggiungono a metà scontro.
-static func _sync_currents(c: CanvasItem, w: World) -> void:
+static func _sync_currents(c: CanvasItem, ground: CanvasItem, w: World) -> void:
 	var key := "%s:%s:%d:%d:%s:%d" % [w.seed_text, w.node.id, w.layout_version, w.currents.hash(), w.flooded, c.get_instance_id()]
 	if key != _cur_key:
 		clear_water()
@@ -362,7 +437,13 @@ static func _sync_currents(c: CanvasItem, w: World) -> void:
 		if _flow_shader == null:
 			_flow_shader = Shader.new()
 			_flow_shader.code = FLOW_SHADER
+			_lane_shader = Shader.new()
+			_lane_shader.code = LANE_SHADER
+		for g in ([] if w.flooded else NavataLoop.find(w)):
+			_loops.append(NavataLoop.build(c, ground, g))
 		for ci in w.currents.size():
+			if _in_loop(ci):
+				continue
 			var cu: Dictionary = w.currents[ci]
 			var bed := Node2D.new()
 			bed.draw.connect(func(): _draw_current_bed(bed, w, cu, ci))
@@ -382,26 +463,82 @@ static func _sync_currents(c: CanvasItem, w: World) -> void:
 			var box := Rect2(cu.x, cu.y, cu.w, cu.h).grow(1)
 			top.draw.connect(func(): top.draw_rect(box, Color.WHITE))
 			c.add_child(top)
-			_cur_nodes.append([bed, top, m])
+			# I filoni stanno sopra le increspature e sotto ciò che è disegnato a terra (rintocchi, buche, porte).
+			var lm := ShaderMaterial.new()
+			lm.shader = _lane_shader
+			for k in ["box", "fade", "hor", "down"]:
+				lm.set_shader_parameter(k, m.get_shader_parameter(k))
+			var lanes := _lanes(cu, ci)
+			lm.set_shader_parameter("lanes", lanes.size())
+			var over := Node2D.new()
+			over.material = lm
+			over.show_behind_parent = true
+			over.draw.connect(func(): over.draw_rect(box, Color.WHITE))
+			ground.add_child(over)
+			_cur_nodes.append([bed, top, over, m, lm, lanes, cu, ci])
 	for n in _cur_nodes:
-		n[2].set_shader_parameter("t", float(w.tick))
+		n[3].set_shader_parameter("t", float(w.tick))
+		_flow_lanes(n[4], n[5], n[6], n[7], w.tick)
+	for d in _loops:
+		NavataLoop.flow(d, w.tick)
+
+
+static func _in_loop(ci: int) -> bool:
+	return _loops.any(func(d): return ci >= d.loop.first and ci < d.loop.first + 4)
+
+
+## I filoni di un canale, più veloci al centro che ai bordi: [posizione di traverso, distanza fra una scia e l'altra, velocità, sfasamento].
+static func _lanes(cu: Dictionary, ci: int) -> Array:
+	var across: float = cu.h if absf(cu.dx) > 0 else cu.w
+	var sdn: float = ci * 7.31 + cu.x * 0.013 + cu.y * 0.029
+	var count := clampi(int(across / 5), 1, MAX_LANES)
+	var out := []
+	for l in count:
+		var lv := (l + 0.5) * across / count
+		var sd := RoomEnv.h01(sdn + l * 3.7)
+		out.append([lv, 26.0 + sd * 18, cu.strength / 60.0 * (0.55 + 0.75 * sin(PI * lv / across)), sd * 60])
+	return out
+
+
+## Dove sono le scie in questo tick. Gli angoli arrivano allo shader già ridotti a un giro: coi float a 32 bit, dopo minuti
+## di partita, il moto andrebbe a scatti.
+static func _flow_lanes(m: ShaderMaterial, lanes: Array, cu: Dictionary, ci: int, tick: int) -> void:
+	var t := float(tick)
+	var at := PackedVector4Array()
+	var wob := PackedVector2Array()
+	at.resize(MAX_LANES)
+	wob.resize(MAX_LANES)
+	for l in lanes.size():
+		var q: Array = lanes[l]
+		var run: float = t * q[2] + q[3]
+		at[l] = Vector4(q[0], q[1], fposmod(run, q[1]) - q[1], fposmod((floorf(run / q[1]) + l) * 12.9898, TAU))
+		wob[l] = Vector2(fposmod(l - t * q[2] * 0.25, TAU), 0)
+	m.set_shader_parameter("lane", at)
+	m.set_shader_parameter("wob", wob)
+	var back: float = t * cu.strength / 60.0 * 0.4
+	var sdn: float = ci * 7.31 + cu.x * 0.013 + cu.y * 0.029
+	m.set_shader_parameter("foam", Vector2(fposmod(sdn - back * 0.55, TAU), fposmod(-back * 0.21 - t * 0.05, TAU)))
 
 
 ## Toglie l'acqua della Navata (altri biomi, partita nuova).
 static func clear_water() -> void:
 	for n in _cur_nodes:
-		for k in 2:
+		for k in 3:
 			if is_instance_valid(n[k]):
 				n[k].queue_free()
+	for d in _loops:
+		for n in d.nodes:
+			if is_instance_valid(n):
+				n.queue_free()
+	_loops = []
 	_cur_nodes = []
 	_cur_key = ""
 	WaterRipples.clear()
 
 
-## Il flusso sopra il canale, ridisegnato a ogni tick solo dove è inquadrato: filoni più veloci al centro che ai bordi,
-## schiuma lungo le sponde e attorno a ciò che sbarra l'acqua, qualche foglia portata via. Le increspature dei passi
-## le aggiunge WaterRipples (e la corrente le trascina).
-static func _draw_current(c: CanvasItem, w: World, cu: Dictionary, ci: int) -> void:
+## Schiuma attorno a ciò che sbarra il canale e foglie portate via, ridisegnate a ogni tick solo dove è inquadrato. Filoni e schiuma delle sponde sono in LANE_SHADER;
+## le increspature dei passi le aggiunge WaterRipples (e la corrente le trascina).
+static func _draw_current(c: CanvasItem, w: World, cu: Dictionary, ci: int, looped := false) -> void:
 	if not _view.intersects(Rect2(cu.x, cu.y, cu.w, cu.h).grow(4)):
 		return
 	_set_fade(w, cu)
@@ -411,47 +548,6 @@ static func _draw_current(c: CanvasItem, w: World, cu: Dictionary, ci: int) -> v
 	var across: float = cu.h if hor else cu.w
 	var sp: float = cu.strength / 60.0
 	var sdn: float = ci * 7.31 + cu.x * 0.013 + cu.y * 0.029
-	# Solo il tratto inquadrato: s0..s1 lungo la corrente (s0 multiplo di 12, così i motivi restano in fase).
-	var a0: float = (_view.position.x - cu.x) if hor else (_view.position.y - cu.y)
-	var a1: float = (_view.end.x - cu.x) if hor else (_view.end.y - cu.y)
-	if (cu.dx + cu.dy) <= 0:
-		var tmp: float = a0
-		a0 = along - a1
-		a1 = along - tmp
-	var s0: int = maxi(0, floori(a0 / 12.0) * 12)
-	var s1: float = minf(along, a1)
-	# Filoni: scie chiare che corrono più veloci al centro, ondeggiano di un pixel, con la coda che sfuma.
-	var lanes := maxi(1, int(across / 5))
-	for l in lanes:
-		var lv := (l + 0.5) * across / lanes
-		var mid := sin(PI * lv / across)
-		var lsp := sp * (0.55 + 0.75 * mid)
-		var sd := RoomEnv.h01(sdn + l * 3.7)
-		var step := 26.0 + sd * 18
-		var a := fposmod(t * lsp + sd * 60, step) - step
-		a += step * maxf(0, floorf((s0 - a) / step))
-		while a < s1 + 12:
-			var ln := 5 + int(RoomEnv.h01(floorf((t * lsp + sd * 60) / step) + l + a * 0.1) * 6)
-			for k in ln:
-				var ps := a - k
-				if ps < 0 or ps >= along:
-					continue
-				var wob := roundi(sin((ps - t * lsp) * 0.25 + l) * 0.6)
-				var al := 0.65 * (1.0 - float(k) / ln)
-				_cur_rect(c, cu, ps, lv + wob, 1, 1, Color(0.8, 0.97, 1, al))
-			a += step
-	# Schiuma lungo le sponde: puntini che corrono lenti (l'acqua al bordo frena) e si accendono a tratti.
-	for side in 2:
-		var bv: float = 1 if side == 0 else across - 2
-		var fs := s0
-		while fs < s1:
-			var fx := fs - t * sp * 0.4
-			var fv := sin(fx * 0.55 + side * 2.0 + sdn) + sin(fx * 0.21 - t * 0.05 + side)
-			if fv > 1.05:
-				_cur_rect(c, cu, fs, bv, 2, 1, Color(0.85, 0.97, 1, 0.55))
-			elif fv > 0.75:
-				_cur_rect(c, cu, fs, bv, 1, 1, Color(0.85, 0.97, 1, 0.3))
-			fs += 2
 	# Ciò che sbarra il canale (colonne, statue): schiuma a monte, scia a V a valle.
 	for ob in w.obstacles:
 		var r: float = ob.get("r", 0.0)
@@ -478,6 +574,10 @@ static func _draw_current(c: CanvasItem, w: World, cu: Dictionary, ci: int) -> v
 				var wv: float = ov + sgn * spread
 				if wv > 1 and wv < across - 2:
 					_cur_rect(c, cu, os + r + d, wv, 2, 1, Color(0.8, 0.96, 1, al))
+	# In un gorgo le foglie fanno tutto il giro: le disegna NavataLoop.
+	if looped:
+		_fade = Vector4.ZERO
+		return
 	# Foglie e frammenti portati via: due o tre per canale, scuri, che girano piano.
 	var n := 2 + int(along / 120)
 	for k in n:

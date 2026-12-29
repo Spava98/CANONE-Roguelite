@@ -1,0 +1,63 @@
+﻿CANONE - versione 1.2.0-beta1 (Windows a 64 bit)
+
+Grazie di provarlo! È una versione di prova: qualcosa può rompersi.
+
+
+PER INIZIARE
+1. Estrai tutto lo zip in una cartella (non avviarlo da dentro lo zip).
+2. Avvia CANONE.exe. CANONE.pck deve restare accanto.
+3. Se Windows mostra "PC protetto da Windows": Ulteriori informazioni, poi Esegui comunque.
+   Succede perché il gioco non è firmato.
+
+L'IDEA
+Ogni cosa che fai viene ripetuta dalla tua Voce due battiti dopo. Se tu e la Voce colpite lo stesso
+nemico insieme, scatta un Accordo. Scegli Gioca per partire dal Sagrato.
+All'inizio il Sagrato è quasi vuoto: si ripopola giocando.
+
+COMANDI                TASTIERA E MOUSE           GAMEPAD
+Muoversi               WASD o frecce              Levetta sinistra
+Mirare                 Mouse                      Levetta destra
+Attaccare              Click sinistro o J         RT o X
+Scatto                 Spazio o Shift sinistro    A, RB o LT
+Speciale               Click destro o F           B
+Partitura              Q                          LB
+Interagire             E                          Y
+Pausa                  Esc o P                    Start
+Schermo intero         F11 o Alt+Invio
+
+Meglio con le cuffie: si gioca anche a orecchio.
+
+COSA CI INTERESSA SAPERE
+- Dove sei morto la prima volta, e se hai capito perché.
+- Hai capito da solo come si fa un Accordo? Dopo quanto?
+- Un nemico, una stanza o un boss ingiusto, noioso o confuso.
+- La musica dei livelli: ti piace, ti stanca, è troppo forte?
+- Scatti, blocchi, testi tagliati o sbagliati.
+- Quando hai smesso, e perché.
+
+SE QUALCOSA NON VA
+Nel menu principale o in pausa scegli "Segnala un problema": copia negli appunti i dati utili.
+Incollali (Ctrl+V) in un messaggio a chi ti ha dato il gioco e racconta cosa stavi facendo.
+Se il gioco si è chiuso da solo, riaprilo e fai lo stesso: ricorda gli ultimi errori.
+Il gioco non manda niente da solo.
+
+SALVATAGGI
+La run si salva all'ingresso di ogni stanza: la ritrovi in "Continua la run".
+I file stanno in %APPDATA%\Godot\app_userdata\CANONE e restano quando aggiorni il gioco.
+
+
+---------------------------------------------------------------------------------------------------
+ENGLISH
+
+Test version, things may break. Extract the whole zip, run CANONE.exe (if Windows warns you: More info,
+then Run anyway). To switch language press L in the main menu.
+
+Everything you do is repeated by your Voice two beats later. Hit the same enemy together with it to
+trigger a Chord. Pick Play to start.
+
+Move WASD / left stick - Aim mouse / right stick - Attack left click or J / RT or X
+Dash Space or left Shift / A, RB or LT - Special right click or F / B - Score Q / LB
+Interact E / Y - Pause Esc or P / Start - Fullscreen F11 or Alt+Enter
+
+If something goes wrong choose "Report a problem" in the main or pause menu: it copies useful data.
+Paste it in a message to whoever gave you the game and say what you were doing. Nothing is sent by itself.

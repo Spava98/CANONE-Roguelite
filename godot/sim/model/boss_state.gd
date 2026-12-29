@@ -57,6 +57,9 @@ var lament_t0 := 0
 ## Ottonaio (sim/ottonaio.gd): canne in arrivo ({x, y, at, out}), ordine di nascita, turno del canone (ultima che ha
 ## suonato, tick della prossima salva, fermo durante Tempra e scala), canne accordate nell'attacco, inizio dei canali (-1 = vuoti).
 var sow: Array = []
+## Tromba che sa smettere (sim/trophies.gd): piegato e non ancora toccato; tick in cui è stato risparmiato (-1 = mai).
+var sparing := false
+var spared := -1
 var cane_seq := 0
 var canon_last := 0
 var canon_at := 0
@@ -153,6 +156,9 @@ var blows: Array = []
 var sketches: Array = []
 var missing := {}
 var stained := false
+## Quante volte gli hai dato la nota che gli manca; andandosene ha lasciato la penna a te.
+var given := 0
+var pen := false
 ## Indice (sim/indice.gd): riquadro in cui sta (-1 = da decidere) e tick dell'ultimo salto, lettere scritte (-1 = elenco chiuso)
 ## e tick da cui se ne può cancellare un'altra, tappe del Rimando o della lettura, dove si è piantata la mano ({x, y, dx, dy}),
 ## perché è fermo ("incastrato", "senza_voce", "stanco", "si_contraddice", "condanna") e dove sei passato negli ultimi tick.

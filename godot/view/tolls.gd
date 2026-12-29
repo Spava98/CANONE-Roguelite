@@ -88,6 +88,8 @@ static func update(w: World) -> void:
 
 ## Il rintocco d'apertura del Campanaro nasce senza poterti ferire, e non viene né da una campana né da un boss.
 static func _is_mine(w: World, r: Dictionary) -> bool:
+	if r.has("hurts"):
+		return true  # Il tredicesimo rintocco.
 	if r.has("boss") or r.has("mine"):
 		return r.has("mine")
 	return r.hitPlayer and w.char_def.get("roomToll") != null \
@@ -396,7 +398,7 @@ static func _pose(w: World, ch: Dictionary) -> int:
 		h -= HOME_STEP * 4
 		return 11 if h < 9 else (12 if h < 20 else 13)
 	if w.cleared:
-		return 0
+		return HiddenView.bell_pose(w, ch)
 	var k := EnvSys.chime_warn(w, ch)
 	if k > 0:
 		return 1 if k < 0.35 else (2 if k < 0.7 else 3)

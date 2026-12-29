@@ -7,16 +7,19 @@ const TP := "user://test_app_profile.json"
 const TR := "user://test_app_run.json"
 
 
+## Senza `profile`, un profilo nuovo con il Sagrato già pieno: quello vuoto sta in test_ritorni.
 func _app(profile := {}) -> App:
 	for f in [TP, TR, TP + ".tmp", TR + ".tmp", TP + ".bak", TR + ".bak", TP + ".rovinato"]:
 		if FileAccess.file_exists(f):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 	if not profile.is_empty():
 		Profile.save_profile(profile, TP)
+	Profile.start_empty = false
 	var app := App.new()
 	app.profile_path = TP
 	app.run_path = TR
 	tree.root.add_child(app)
+	Profile.start_empty = true
 	return app
 
 
@@ -192,6 +195,16 @@ func test_opzioni_e_comandi() -> void:
 	app.adjust_option("lang", 1)
 	check_eq(GameData.lang, "en", "lingua cambiata")
 	app.adjust_option("lang", 1)
+	app.adjust_option("vsync", 1)
+	check(not app.profile.settings.vsync, "vsync spento")
+	app.show_menu_screen()
+	var f11 := InputEventKey.new()
+	f11.keycode = KEY_F11
+	f11.pressed = true
+	app._input(f11)
+	check_eq(app.profile.settings.window, "full", "F11: schermo intero")
+	app._input(f11)
+	check_eq(app.profile.settings.window, "window", "e di nuovo finestra")
 	# Comandi: Q allo Scatto lo toglie alla Partitura.
 	app.menu_screen = "controls"
 	check(app.on_controls("key:dash"), "cattura del tasto")
@@ -361,7 +374,7 @@ func test_leggio_scelta_guidata() -> void:
 	check_eq(app.screen.focused_id(), "corifea", "si parte dal personaggio")
 	# Tutto a destra, poi giù: cambiare riga non tocca le scelte.
 	_key(app, KEY_LEFT)
-	check_eq(app.setup_char, GameData.CHARACTERS[-1].id, "← dalla prima carta: giro da capo nella riga")
+	check_eq(app.setup_char, "muta", "← dalla prima carta: giro da capo nella riga")
 	_key(app, KEY_DOWN)
 	check_eq(app.screen.focused_id(), "diapason", "giù va sullo Strumento già scelto")
 	check_eq(app.weapon_id, "diapason", "e non lo cambia")
@@ -383,7 +396,7 @@ func test_leggio_scelta_guidata() -> void:
 	_key(app, KEY_ENTER)
 	_key(app, KEY_ENTER)
 	check_eq(app.mode, "play", "Inizia la run parte")
-	check_eq([app.run_cfg.character, app.run_cfg.weapon, app.run_cfg.arrangement], [GameData.CHARACTERS[-1].id, "arco", arr], "con le scelte fatte")
+	check_eq([app.run_cfg.character, app.run_cfg.weapon, app.run_cfg.arrangement], ["muta", "arco", arr], "con le scelte fatte")
 	_done(app)
 
 
@@ -444,6 +457,7 @@ func test_leggio_controller() -> void:
 ## Si sceglie prima di entrare, si cambia al Leggio e il Portale fa partire la run con quelle scelte.
 func test_scelta_prima_del_sagrato_e_portale() -> void:
 	var p := Profile.new_profile(0)
+	p.returns = Profile.all_returned()
 	p.unlocks = GameData.UNLOCKS.map(func(u): return u.id)
 	var app := _app(p)
 	app.show_title()

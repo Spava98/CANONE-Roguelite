@@ -1,22 +1,21 @@
--- Sprite degli oggetti, disegnati uno per uno (aseprite-live → run_lua: return dofile(<questo file>)).
--- Ogni reliquia, dissonanza, fusione e Partitura ha un disegno suo (item_defs_*.lua), niente sagome
--- condivise; più le icone delle categorie (porte, e la stanza di un Timbro tinta col suo colore).
--- Il contorno di ogni reliquia ha il colore della rarità, come l'aura che le disegna attorno il gioco (PixelArt.draw_aura).
--- Esce: godot/assets/anim/items.png (atlante 16×16, 32 colonne) + items.json { size, cols, keys }
+-- Sprite degli oggetti in stile «lume», disegnati uno per uno (aseprite.exe -b --script art/aseprite/items.lua).
+-- Ogni reliquia, dissonanza, fusione e Partitura ha un disegno suo (cartella oggetti/), più le icone delle categorie
+-- (porte, e la stanza di un Timbro tinta col suo colore). Il contorno è scuro come quello dei personaggi: la rarità
+-- la dice l'aura che il gioco disegna attorno (PixelArt.draw_aura).
+-- Esce: godot/assets/anim/items.png (atlante 24×24, 32 colonne) + items.json { size, cols, keys }
 -- e art/aseprite/preview_items.png (anteprima ingrandita, una fila di sezione per tipo).
 
 local ROOT = "C:/Users/loren/Desktop/RogueLite/"
-local K = dofile(ROOT .. "art/aseprite/item_kit.lua")
+local K = dofile(ROOT .. "art/aseprite/oggetti/kit.lua")
 local DEFS = {}
-for _, f in ipairs({ "item_defs_relics1", "item_defs_relics2", "item_defs_relics3", "item_defs_extra",
-  "item_defs_boons", "item_defs_misc", "item_defs_uniche" }) do
-  local path = ROOT .. "art/aseprite/" .. f .. ".lua"
-  if app.fs.isFile(path) then
-    for k, v in pairs(dofile(path)) do
-      if DEFS[k] then error("disegno doppio: " .. k) end
-      DEFS[k] = v
-    end
-  end
+local function hex(c) c = K.L.col(c) return Color { r = c[1], g = c[2], b = c[3], a = 255 } end
+local function def(key, fn)
+  if not key:find(":") then key = "relic:" .. key end
+  if DEFS[key] then error("disegno doppio: " .. key) end
+  DEFS[key] = fn
+end
+for _, f in ipairs(app.fs.listFiles(ROOT .. "art/aseprite/oggetti")) do
+  if f:match("%.lua$") and f ~= "kit.lua" then dofile(ROOT .. "art/aseprite/oggetti/" .. f)(def, K) end
 end
 
 local function readJson(name)
@@ -43,32 +42,23 @@ add("cat:dono:", "#fff0b0", 4); add("cat:reliquia:", "#fff0a0", 4); add("cat:par
 add("cat:note:", "#fff0a0", 4); add("cat:cura:", "#ffb0c0", 4)
 for _, t in ipairs(TIMBRI) do add("cat:dono:" .. t, TC[t], 4) end
 for _, t in ipairs(TIMBRI) do add("cat:forma:" .. t, TC[t], 5) end
+for _, t in ipairs({ "nota", "cura", "cambio" }) do add("cat:terra_" .. t .. ":", "#fff0a0", 5) end
+for _, t in ipairs({ "shop", "fountain", "event", "offering", "reliquary", "elite", "cursed", "miniboss", "boss", "liutaio", "archivista", "campanara" }) do add("cat:stanza_" .. t .. ":", "#fff0a0", 5) end
 
--- Il dono di categoria è lo stesso pacco tinto col colore del Timbro.
-local function defOf(key)
-  local d = DEFS[key]
-  if d then return d end
-  local t = key:match("^cat:dono:(%a+)$")
-  if t and DEFS["cat:dono:"] then
-    local base = DEFS["cat:dono:"]
-    local pal = {}
-    for k, v in pairs(base.pal) do pal[k] = v end
-    pal.A = TC[t]
-    return { pal = pal, rows = base.rows }
-  end
-  return nil
-end
+-- Gli oggetti delle stanze nascoste, in fondo: gli altri tengono il loro posto nell'atlante.
+local hidden = readJson("secrets_gd").SECRET_RELICS
+for i = 1, #hidden do add("relic:" .. hidden[i].id, RC.unique, 6) end
 
 local S, COLS = K.S, 32
 local missing, imgs = {}, {}
 for i, e in ipairs(entries) do
-  local d = defOf(e.key)
+  local d = DEFS[e.key]
   if d then
-    imgs[i] = K.build(d, e.rim, e.key)
+    imgs[i] = K.build(d, e.key)
   else
     missing[#missing + 1] = e.key
     local img = Image(S, S, ColorMode.RGB)
-    for y = 3, 12 do for x = 3, 12 do img:drawPixel(x, y, K.hex("#ff00ff")) end end
+    for y = 5, 18 do for x = 5, 18 do img:drawPixel(x, y, hex("#ff00ff")) end end
     imgs[i] = img
   end
 end
@@ -87,7 +77,7 @@ fh:write('{"size": ' .. S .. ', "cols": ' .. COLS .. ', "keys": {' .. table.conc
 fh:close()
 
 -- Anteprima: ×4 su fondo scuro, 16 per fila, ogni sezione su file nuove.
-local Z, PER, GAP = 4, 16, 2
+local Z, PER, GAP = 3, 16, 2
 local cell = S * Z + GAP * Z
 local layout, r, c, sec = {}, 0, 0, entries[1].sec
 for i, e in ipairs(entries) do
@@ -97,13 +87,19 @@ for i, e in ipairs(entries) do
   if c == PER then c = 0; r = r + 1 end
 end
 local prev = Image(PER * cell, (r + 1) * cell, ColorMode.RGB)
-prev:clear(K.hex("#1c1a28"))
+prev:clear(hex("#1c1a28"))
 for i in ipairs(entries) do
   local big = imgs[i]:clone()
   big:resize(S * Z, S * Z)
   prev:drawImage(big, Point(layout[i][1] * cell + GAP * Z // 2, layout[i][2] * cell + GAP * Z // 2))
 end
 prev:saveAs(ROOT .. "art/aseprite/preview_items.png")
+
+-- Disegni di oggetti che non esistono più nei dati: nomi scritti male.
+local known = {}
+for _, e in ipairs(entries) do known[e.key] = true end
+local extra = {}
+for k in pairs(DEFS) do if not known[k] then extra[#extra + 1] = k end end
 
 -- Anteprima di lavoro (solo con ITEMS_FOCUS = { da, a } impostato prima del dofile): ×6, 8 per fila.
 if ITEMS_FOCUS then
@@ -119,7 +115,7 @@ if ITEMS_FOCUS then
   local Z6, P8 = 6, 8
   local c6 = S * Z6 + 8
   local fp = Image(P8 * c6, math.max(1, math.ceil(#pick / P8)) * c6, ColorMode.RGB)
-  fp:clear(K.hex("#1c1a28"))
+  fp:clear(hex("#1c1a28"))
   for j0, i in ipairs(pick) do
     local big = imgs[i]:clone()
     big:resize(S * Z6, S * Z6)
@@ -129,4 +125,6 @@ if ITEMS_FOCUS then
   fp:saveAs(ROOT .. "art/aseprite/preview_focus.png")
 end
 
-return #entries .. " oggetti, mancano " .. #missing .. (#missing > 0 and (": " .. table.concat(missing, " ", 1, math.min(#missing, 12))) or "")
+local msg = #entries .. " oggetti, mancano " .. #missing .. (#missing > 0 and (": " .. table.concat(missing, " ", 1, math.min(#missing, 12))) or "")
+print(msg .. (#extra > 0 and ("; senza oggetto: " .. table.concat(extra, " ")) or ""))
+return msg

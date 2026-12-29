@@ -6,7 +6,7 @@ class_name MapGen
 ## scartate spariscono per il bioma (`UNIQUE`, `banned`), tranne il combattimento normale. Dopo `n` scelte l'unica porta nuova è l'Anticamera, poi il boss.
 ##
 ## La mappa: {seed, biome, key, n, choices, nodes, cells, counts, events, lastKinds, banned, ghosts, miniDone,
-## restNext, anteId, bossId}. `nodes[id]` è una stanza: le chiavi di sempre {id, layer, kind, reward, timbro,
+## restNext, anteId, bossId}, più {meet, meetAt, meetDone} se qui aspetta qualcuno che manca nel Sagrato (`_offer_meet`) e {wanted} se manca un personaggio legato a un evento (`_offer_wanted`). `nodes[id]` è una stanza: le chiavi di sempre {id, layer, kind, reward, timbro,
 ## template, mirror, seed, fountain, cursed, elite, event, secretId, boss} più {cell, size, parts, doors, visited,
 ## state, offgrid}. Una porta: {side ("n"/"e"/"s"/"w"), cell (cella assoluta della stanza su cui si apre), to (id o
 ## -1), dead, closed (chiusa perché scartata), offer (solo se inesplorata: {kind, reward, timbro?, event?, boss?, locked?})}.
@@ -21,15 +21,19 @@ const RISK_REWARD_WEIGHTS := [["relic", 45], ["notes", 30], ["partitura", 25]]
 ## Stanza segreta: al più una per bioma. Tesoro (relic), Note e una chiave (notes), agguato di élite che difende una
 ## reliquia (ambush) o un frammento di storia (lore).
 const SECRET_CHANCE := 0.35
+## Quanto spesso la segreta contiene un foglio, finché in quel bioma ne manca uno.
+const PAGE_CHANCE := 0.4
 const SECRET_WEIGHTS := [["relic", 40], ["notes", 25], ["ambush", 20], ["lore", 15]]
 ## Opzioni alle porte: [tipo, peso, dalla scelta].
 const OPTION_WEIGHTS := [["combat", 50, 1], ["elite", 10, 3], ["cursed", 6, 2], ["event", 14, 2], ["shop", 8, 3], ["fountain", 8, 3], ["offering", 20, 3]]
 const LIMITS := {"event": 1, "shop": 1, "fountain": 1, "offering": 1}
 ## Stanze uniche: se una porta le offriva e prendi un'altra porta, spariscono per il bioma.
 ## Vale per tutte tranne il combattimento normale, che deve poter sempre riempire le porte.
-const UNIQUE := ["shop", "fountain", "event", "miniboss", "reliquary", "offering", "elite", "cursed"]
+const UNIQUE := ["shop", "fountain", "event", "miniboss", "reliquary", "offering", "elite", "cursed", "meet"]
 ## Il Reliquiario è offerto una volta per bioma, dalla scelta RELIQUARY_FROM + 0…2; dal secondo bioma è chiuso a chiave.
 const RELIQUARY_FROM := 2
+## La stanza d'incontro (sim/meeting.gd): il Liutaio dalla scelta 2, gli altri dalla 2, 3 o 4.
+const MEET_FROM := 2
 ## Stanze chiuse a chiave (offer.locked): per entrarci la prima volta serve una chiave. Ogni stanza ha sempre almeno
 ## una porta nuova senza serratura, quante che siano le chiavi in tasca (_roll_offers).
 const LOCKED := ["shop"]
@@ -91,14 +95,28 @@ static func choices_for(rng: Rng, biome: Dictionary) -> int:
 
 
 ## Nuova mappa di un bioma: solo la stanza iniziale. Usa solo lo stream della mappa: le azioni di
-## combattimento non la cambiano.
-static func generate(seed_text: String, biome: Dictionary = GameData.BIOMES[0]) -> Dictionary:
+## combattimento non la cambiano. `meet`: chi manca nel Sagrato; vuoto, la mappa è quella di sempre.
+## `wanted`: gli eventi «?» da offrire più spesso (Feats.wanted_events). `pages`: i frammenti non ancora letti (Pages.missing).
+## `hidden`: la stanza nascosta del bioma, {id, found} (Hidden.for_map); vuoto, la mappa è quella di sempre.
+static func generate(seed_text: String, biome: Dictionary = GameData.BIOMES[0], meet: Array = [], wanted: Array = [], pages: Array = [], hidden: Dictionary = {}) -> Dictionary:
 	var m := {
 		"seed": seed_text, "biome": biome.id, "key": _key(seed_text, biome), "n": 0, "choices": 0, "nodes": [], "cells": {},
 		"counts": {}, "events": [], "lastKinds": [], "banned": [], "ghosts": {}, "miniDone": false, "restNext": false,
 		"anteId": -1, "bossId": -1, "relAt": 0, "relDone": false,
 	}
 	m.relAt = RELIQUARY_FROM + _rng(m, "reliquary").int_below(3)
+	var who := Meeting.who_in(biome.id, meet)
+	if who != "":
+		m.meet = who
+		m.meetAt = MEET_FROM + (0 if who == "liutaio" else _rng(m, "meet").int_below(3))
+		m.meetDone = false
+	if not wanted.is_empty():
+		m.wanted = wanted.duplicate()
+	var here := GameData.FRAGMENTS.filter(func(f): return f.biome == biome.id and pages.has(f.id)).map(func(f): return f.id)
+	if not here.is_empty():
+		m.pages = here
+	if not hidden.is_empty():
+		m.hidden = hidden.duplicate()
 	var rng := _rng(m, "start")
 	m.n = choices_for(rng, biome)
 	# Solo la prima stanza della run regala un oggetto; quelle dei biomi dopo lasciano Note.
@@ -312,6 +330,10 @@ static func _make_offer(m: Dictionary, kind: String, rng: Rng, taken: Array) -> 
 		o.boss = rng.pick(biome.minibosses)
 	elif kind == "reliquary" and biome.index > 0:
 		o.locked = true
+	elif kind == "meet":
+		o.who = m.get("meet", Meeting.WHO.get(m.biome, "liutaio"))
+		if o.who == "liutaio":
+			o.locked = true
 	if LOCKED.has(kind):
 		o.locked = true
 	return o
@@ -389,6 +411,50 @@ static func _roll_offers(m: Dictionary, n: Dictionary) -> void:
 		var o := _make_offer(m, bag[_weighted(rng, bag)][0], rng, taken)
 		taken.append(o)
 		n.doors[i].offer = o
+	_offer_wanted(m, n, idx, c)
+	_offer_meet(m, n, idx, fixed, need_fight)
+
+
+## Finché manca un personaggio legato a un evento, metà delle stanze «?» è una di quelle che servono. Sorteggio suo.
+static func _offer_wanted(m: Dictionary, n: Dictionary, idx: Array, c: int) -> void:
+	var ids: Array = m.get("wanted", []).filter(func(id): return not m.events.has(id))
+	if ids.is_empty():
+		return
+	var rng := _rng(m, "wanted:%s:%d" % [_ck(_v(n.cell)), c])
+	for i in idx:
+		var o: Dictionary = n.doors[i].offer
+		if o.kind == "event" and rng.chance(0.5):
+			o.event = rng.pick(ids)
+
+
+## Una volta per mappa, la persona che manca prende il posto di un'offerta già estratta, con un sorteggio suo: le altre
+## porte e le stanze dopo non si spostano. Mai al posto di mini-boss e Reliquiario, né dell'unico combattimento dovuto; la
+## porta a chiave non è mai la sola uscita (come il Reliquiario: aspetta, e all'ultima scelta si apre senza chiave).
+static func _offer_meet(m: Dictionary, n: Dictionary, idx: Array, fixed: Dictionary, need_fight: bool) -> void:
+	var c := next_choice(m)
+	if not m.has("meet") or m.meetDone or c < int(m.meetAt):
+		return
+	var last := c == int(m.n)
+	var spots := idx.filter(func(i): return not fixed.has(i))
+	if spots.is_empty() and last:
+		spots = idx.filter(func(i): return n.doors[i].offer.kind in ["shop", "fountain"])
+	if need_fight and not last:
+		spots = spots.filter(func(i): return idx.any(func(j): return j != i and FIGHTS.has(n.doors[j].offer.kind)))
+	if spots.is_empty():
+		return
+	var rng := _rng(m, "meet:%s:%d" % [_ck(_v(n.cell)), c])
+	var o := _make_offer(m, "meet", rng, [])
+	var free := func(i: int) -> bool: return idx.any(func(j): return j != i and not n.doors[j].offer.get("locked", false))
+	if o.has("locked"):
+		var ways := spots.filter(free)
+		if not ways.is_empty():
+			spots = ways
+		elif last:
+			o.erase("locked")
+		else:
+			return
+	n.doors[spots[rng.int_below(spots.size())]].offer = o
+	m.meetDone = true
 
 
 ## Attraversa una porta inesplorata: la stanza dietro nasce adesso e le altre porte inesplorate di `from_id` si
@@ -449,6 +515,10 @@ static func open_door(m: Dictionary, from_id: int, di: int) -> int:
 			r.template = "reliquiario"
 		"offering":
 			r.template = "offertorio"
+		"meet":
+			m.meetDone = true
+			r.who = o.who
+			r.template = Meeting.ROOM[o.who]
 		"miniboss":
 			r.boss = o.boss
 			r.template = boss_room(biome, o.boss)
@@ -468,6 +538,8 @@ static func open_door(m: Dictionary, from_id: int, di: int) -> int:
 			size = Vector2i(2, 1)
 		elif roll < 0.30:
 			size = Vector2i(1, 2)
+		if Hidden.due(m, c):
+			size = Vector2i.ONE
 	var origin := target
 	if size != Vector2i.ONE:
 		# Fra le posizioni possibili, quelle che toccano meno celle occupate.
@@ -520,16 +592,31 @@ static func open_door(m: Dictionary, from_id: int, di: int) -> int:
 		_roll_exits(m, r, rng, k)
 		_ensure_exit(m, r, rng)
 		# Stanza segreta: una crepa nel muro di un combattimento.
-		if r.kind == "combat" and c >= 2 and not m.nodes.any(func(q): return q.kind == "secret") and rng.chance(SECRET_CHANCE):
+		if r.kind == "combat" and c >= 2 and not m.nodes.any(func(q): return q.kind == "secret" and not q.has("gift")) and rng.chance(SECRET_CHANCE):
 			var sec := _node(m.nodes.size(), layer, "secret", SECRET_WEIGHTS[_weighted(rng, SECRET_WEIGHTS)][0], "segreta")
 			sec.seed = rng.next_u32()
 			sec.offgrid = true
 			sec.cell = r.cell.duplicate()
 			sec.doors = [{"side": "s", "cell": r.cell.duplicate(), "to": r.id, "dead": false}]
+			_put_page(m, sec)
 			m.nodes.append(sec)
 			r.secretId = sec.id
+		Hidden.place(m, r, c)
 		_roll_offers(m, r)
 	return r.id
+
+
+## Finché in questo bioma manca un foglio, la segreta lo contiene più spesso, e mai uno già letto. Sorteggio suo.
+static func _put_page(m: Dictionary, sec: Dictionary) -> void:
+	if not m.has("pages"):
+		return
+	var rng := _rng(m, "page:%d" % sec.id)
+	if rng.chance(PAGE_CHANCE):
+		sec.reward = "lore"
+		sec.page = rng.pick(m.pages)
+	elif sec.reward == "lore":
+		var rest := SECRET_WEIGHTS.filter(func(e): return e[0] != "lore")
+		sec.reward = rest[_weighted(rng, rest)][0]
 
 
 ## Collega la stanza nuova a tutte le stanze già aperte che le stanno accanto (nascono degli anelli, come in Isaac):
@@ -578,6 +665,8 @@ const BOSS_SIDES := ["n", "e", "w"]
 static func _place_boss(m: Dictionary, ante: Dictionary, rng: Rng, biome: Dictionary) -> void:
 	var bn := _node(m.nodes.size(), int(m.n) + 2, "boss", "none", biome.bossRoom)
 	bn.boss = rng.pick(biome.bosses)
+	if m.has("feast"):
+		bn.boss = m.feast  # Trophies.set_feast
 	bn.template = boss_room(biome, bn.boss)
 	bn.seed = rng.next_u32()
 	var a := _v(ante.cell)
@@ -620,6 +709,8 @@ static func normalize(m: Dictionary) -> Dictionary:
 	for k in ["n", "choices", "anteId", "bossId"]:
 		m[k] = int(m[k])
 	m.relAt = int(m.get("relAt", 0))
+	if m.has("meet"):
+		m.meetAt = int(m.meetAt)
 	for k in m.cells:
 		m.cells[k] = int(m.cells[k])
 	for k in m.counts:
@@ -627,6 +718,8 @@ static func normalize(m: Dictionary) -> Dictionary:
 	for n in m.nodes:
 		for k in ["id", "layer", "seed", "secretId"]:
 			n[k] = int(n[k])
+		if n.has("hiddenId"):
+			n.hiddenId = int(n.hiddenId)
 		n.cell = [int(n.cell[0]), int(n.cell[1])]
 		n.size = [int(n.size[0]), int(n.size[1])]
 		for p in n.parts:

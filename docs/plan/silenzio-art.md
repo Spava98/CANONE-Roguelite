@@ -97,6 +97,7 @@ Il colore è **solo racconto**: non dà vantaggi e non annuncia pericoli. Chi no
 - **La polvere non sale e non scende.** Sta ferma, e si sposta solo quando ci passi in mezzo.
 - **I passi lasciano un segno** chiaro che sparisce dopo due battute: è lo stesso ritardo delle tue Voci, e prepara la mossa *Il tuo passo* della Prima Voce.
 - **I nemici sono muti**, come da storia: niente versi né colpi loro. Restano i tuoi suoni, quelli delle Voci e il segnale di quando vieni ferita. Prima di togliere un suono va controllato, attacco per attacco, che ci sia già un segnale visivo: qui l'orecchio non aiuta. La musica del livello non cambia.
+- **Niente musica** (2026-12-29): solo il cuore di chi gioca, un battito ogni due a stanza vuota e uno per battito in pericolo. Suonano i tuoi colpi e gli Accordi con le Voci. La musica torna quando canta la Prima Voce e quando lo batti.
 
 ---
 

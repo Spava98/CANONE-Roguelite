@@ -11,6 +11,12 @@ const STORAGE_PATH := "user://profile.json"
 const EXPORT_PREFIX := "CANONE"
 const TUTORIAL_ALL := ["move", "attack", "voice", "dash", "chord", "pickup", "doors", "fiato", "shop", "event", "boss"]
 
+## Chi può tornare nel Sagrato (docs/plan/sagrato-desolato.md); l'Eco c'è sempre. In `returns` del profilo c'è chi è
+## tornato: 0 salvato ma non ancora visto arrivare, 1 già visto. Chi manca, non c'è.
+const RETURNS := ["maestro", "custode", "liutaio", "archivista", "campanara"]
+## Un profilo nuovo comincia nel Sagrato vuoto. Le prove della sala piena lo spengono.
+static var start_empty := true
+
 ## Ultimo errore di `migrate`/`import_profile` (vuoto se tutto è andato bene).
 static var last_error := ""
 
@@ -22,7 +28,8 @@ static func empty_seen() -> Dictionary:
 static func default_settings() -> Dictionary:
 	return {
 		"lang": "it", "volume": 0.7, "music": 1.0, "sfx": 1.0, "muted": false, "shake": 1.0, "flash": 1.0, "palette": "normal",
-		"speed": 1.0, "bold": false, "aim": 28, "hints": true, "keys": KeyMap.clone_keys(KeyMap.DEFAULT_KEYS),
+		"speed": 1.0, "bold": false, "aim": 28, "hints": true,
+		"window": "window", "scale": 3, "vsync": true, "keys": KeyMap.clone_keys(KeyMap.DEFAULT_KEYS),
 	}
 
 
@@ -33,7 +40,44 @@ static func new_profile(now := 0) -> Dictionary:
 		"dialogue": {"seen": [], "flags": []}, "settings": default_settings(),
 		"last": {"character": "corifea", "weapon": "diapason", "arrangement": ""}, "history": [], "heat": {}, "heatBest": {},
 		"challenges": {"daily": {}, "weekly": {}}, "bestLoop": 0, "endings": [], "tutorial": [],
+		"returns": {} if start_empty else all_returned(),
+		# I segreti (docs/plan/segreti.md): fogli letti, segreti trovati, indizi già dati dall'Eco (Pages).
+		"pages": [], "secrets": [], "hints": {"run": 0, "said": {}},
 	}
+
+
+static func all_returned() -> Dictionary:
+	var out := {}
+	for id in RETURNS:
+		out[id] = 1
+	return out
+
+
+static func is_back(p: Dictionary, id: String) -> bool:
+	return p.returns.has(id)
+
+
+## `id` è stato visto arrivare nel Sagrato: la prossima volta c'è e basta (nuovo profilo).
+static func seen_back(p: Dictionary, id: String) -> Dictionary:
+	if not p.returns.has(id):
+		return p
+	var q := p.duplicate(true)
+	q.returns[id] = 1
+	return q
+
+
+## Chi manca ancora, nell'ordine di RETURNS.
+static func missing(p: Dictionary) -> Array:
+	return RETURNS.filter(func(id): return not p.returns.has(id))
+
+
+## `id` è salvo: da ora sta nel Sagrato, dove non è ancora stato visto arrivare (nuovo profilo; lo stesso se c'era già).
+static func rescue(p: Dictionary, id: String) -> Dictionary:
+	if not RETURNS.has(id) or p.returns.has(id):
+		return p
+	var q := p.duplicate(true)
+	q.returns[id] = 0
+	return q
 
 
 ## I numeri del JSON arrivano tutti float: quelli interi tornano int, come nel profilo nuovo.
@@ -69,6 +113,8 @@ static func _migrate_step(v: int, p: Dictionary) -> Dictionary:
 			var v1 := new_profile()
 			v1.version = 1
 			v1.last = {"character": "corifea", "weapon": weapon, "arrangement": ""}
+			if p.get("weapon") is String:
+				v1.returns = all_returned()  # Aveva già giocato: tiene tutti.
 			v1.erase("history")
 			v1.erase("killedBy")
 			v1.erase("bossKills")
@@ -119,9 +165,26 @@ static func migrate(raw: Variant) -> Variant:
 		out.unlocks = []
 	if not p.get("endings") is Array:
 		out.endings = ["primo"] if out.wins > 0 else []
+	# Chi aveva già visto il finale vero ha già battuto la Prima Voce.
+	if out.endings is Array and out.endings.has("vero") and not out.unlocks.has("char_prima_voce"):
+		out.unlocks = out.unlocks + ["char_prima_voce"]
 	# Chi ha già giocato prima del tutorial non lo riceve da capo: solo i profili nuovi lo vedono.
 	if not p.get("tutorial") is Array:
 		out.tutorial = TUTORIAL_ALL.duplicate() if out.runs > 0 else []
+	# Chi ha già giocato tiene tutti: il Sagrato vuoto lo vede solo chi comincia.
+	if p.get("returns") is Dictionary:
+		out.returns = {}
+		for id in RETURNS:
+			if p.returns.has(id):
+				out.returns[id] = 1 if p.returns[id] is int and p.returns[id] != 0 else 0
+	else:
+		out.returns = {} if start_empty and out.runs == 0 else all_returned()
+	for k in ["pages", "secrets"]:
+		if not out[k] is Array:
+			out[k] = []
+	out.hints = _merged(d.hints, p.get("hints"))
+	if not out.hints.said is Dictionary or not out.hints.run is int:
+		out.hints = d.hints
 	out.heat = Rules.clamp_heat(out.heat if out.get("heat") is Dictionary else {})
 	if not out.get("heatBest") is Dictionary:
 		out.heatBest = {}
@@ -168,6 +231,9 @@ static func apply_run(p: Dictionary, r: Dictionary) -> Dictionary:
 	var heat: int = int(r.get("heat", 0))
 	var loops: int = int(r.get("loops", 0))
 	q.runs += 1
+	# Il Maestro ha sentito cantare: torna dopo la prima run, comunque sia finita. Gli altri si salvano durante la run.
+	if ranked and challenge == null:
+		q = rescue(q, "maestro")
 	# Nuova soglia di Contrappunto battuta con questo Strumento: premio per ogni grado in più.
 	var heat_record := 0
 	if r.outcome == "victory" and ranked and challenge == null:

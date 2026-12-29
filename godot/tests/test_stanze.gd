@@ -345,7 +345,7 @@ func test_ripari_biblioteca() -> void:
 ## Ogni stanza della Biblioteca ha tema, parete intera, pezzi che esistono e un disegno per ogni ostacolo.
 func test_pelle_biblioteca() -> void:
 	var rooms: Array = GameData.BIOMES[2].rooms.duplicate()
-	rooms.append_array(["evento", "bottega", "fonte", "reliquiario", "offertorio", "anticamera", "segreta"])
+	rooms.append_array(["evento", "bottega", "fonte", "reliquiario", "offertorio", "libro_mancante", "anticamera", "segreta"])
 	for t in rooms:
 		check(BibliotecaEnv.THEMES.has(t), "tema di %s" % t)
 		var w := World.new("PELLE", {"biome": 2})
@@ -416,7 +416,7 @@ func test_ripari_campanile() -> void:
 ## Ogni stanza del Campanile ha tema, parete intera, pezzi che esistono, un disegno per ogni ostacolo e una sola luce calda.
 func test_pelle_campanile() -> void:
 	var rooms: Array = GameData.BIOMES[3].rooms.duplicate()
-	rooms.append_array(["evento", "bottega", "fonte", "reliquiario", "offertorio", "anticamera", "segreta"])
+	rooms.append_array(["evento", "bottega", "fonte", "reliquiario", "offertorio", "tre_rintocchi", "anticamera", "segreta"])
 	for t in rooms:
 		check(CampanileEnv.THEMES.has(t), "tema di %s" % t)
 		var w := World.new("PELLE", {"biome": 3})
@@ -610,3 +610,66 @@ func test_arrivo_nel_silenzio() -> void:
 	w.tick += SilenzioEnv.SETTLE + 1
 	for i in SilenzioEnv.DUST + SilenzioEnv.FALLEN:
 		check_eq(SilenzioEnv.drop(w, i), 0.0, "ferma")
+
+
+## Solo le stanze speciali si annunciano: i combattimenti normali sono tutti uguali, élite e maledette hanno il loro
+## teschio ma non dicono la ricompensa.
+func test_porte_senza_ricompensa() -> void:
+	var icon := func(kind: String, reward: String) -> Array: return WorldView.node_icon(WorldView.offer_node({"kind": kind, "reward": reward}))
+	for r in MapGen.REWARD_WEIGHTS:
+		check_eq(icon.call("combat", r[0]), ["", WorldView.NORMAL_LIGHT], "combattimento con %s: niente icona, luce neutra" % r[0])
+	for r in MapGen.RISK_REWARD_WEIGHTS:
+		check_eq(icon.call("elite", r[0])[0], "elite", "élite con %s: solo il teschio" % r[0])
+		check_eq(icon.call("cursed", r[0])[0], "cursed", "maledetta con %s: solo il teschio" % r[0])
+	for kind in ["shop", "fountain", "event", "offering", "reliquary", "miniboss", "ante"]:
+		check(icon.call(kind, "none")[0] != "", "%s: ha la sua icona" % kind)
+	# Sulla porta ogni stanza speciale ha il suo disegno, sulla mappa il suo simbolo.
+	var keys: Dictionary = PixelArt._anim_index("items").keys
+	var small := {}
+	for kind in WorldView.ROOM_ICONS:
+		check(keys.has("cat:stanza_%s:" % kind), "%s: disegnata nell'atlante" % kind)
+		var offer := {"kind": "meet", "who": kind} if WorldView.MEET_ICONS.has(kind) else {"kind": "ante" if kind == "boss" else kind, "reward": "none"}
+		var name: String = WorldView.node_icon(WorldView.offer_node(offer))[0]
+		check(PixelArt.ICONS.has(name) and not small.has(name), "%s: simbolo suo sulla mappa" % kind)
+		small[name] = true
+	check(WorldView.room_icon(WorldView.offer_node({"kind": "combat", "reward": "relic"})) == null, "combattimento: niente disegno")
+
+
+## Il bot vede quello che vede chi gioca: la ricompensa nascosta non cambia la sua scelta.
+func test_bot_non_conosce_la_ricompensa() -> void:
+	var w := World.new("BOTCIECO")
+	for hp in [1.0, 0.3]:
+		w.player.hp = w.player.max_hp * hp
+		for kind in ["combat", "elite", "cursed"]:
+			var scores := ["relic", "notes", "heal", "key", "partitura"].map(func(r): return Bot.option_score(w, {"kind": kind, "reward": r}))
+			check(scores.all(func(s): return s == scores[0]), "%s, vita %s: stesso valore per ogni ricompensa" % [kind, hp])
+
+
+## Le icone escono a stanza pulita, una dopo l'altra, e non ci sono più verso le stanze già visitate.
+func test_icone_solo_a_stanza_pulita() -> void:
+	var w := World.new("SEGNALI")
+	var fx := Fx.new()
+	var fresh := w.doors.filter(func(d): return int(d.nodeId) < 0)
+	check(not fresh.is_empty(), "una porta da aprire")
+	for d in fresh:
+		w.node.doors[d.index].offer = {"kind": "elite", "reward": "relic"}
+	w.cleared = false
+	DoorSigns.update(w, fx)
+	check(DoorSigns.signs(w, 0.0).is_empty() and not DoorSigns.known(w), "in combattimento né icone né simboli sulla mappa")
+	w.cleared = true
+	w.tick += 1
+	DoorSigns.update(w, fx)
+	check(DoorSigns.signs(w, 0.0).is_empty(), "prima si alza la grata")
+	w.tick += DoorSigns.START
+	DoorSigns.update(w, fx)
+	check_eq(DoorSigns.signs(w, 0.0).size(), 1, "esce la prima")
+	check(DoorSigns.known(w), "e la mappa mostra i simboli")
+	w.tick += DoorSigns.STAGGER * 4
+	DoorSigns.update(w, fx)
+	check_eq(DoorSigns.signs(w, 0.0).size(), fresh.size(), "poi le altre")
+	var home: Dictionary = w.node
+	var pick: Dictionary = fresh[0]
+	w._open_door(pick)
+	DoorSigns.update(w, fx)
+	w.enter_node(home, home.doors[pick.index])
+	check(not w.doors.any(func(d): return DoorSigns.has_sign(w, d)), "tornando indietro nessuna icona")

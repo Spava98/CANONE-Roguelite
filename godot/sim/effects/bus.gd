@@ -254,6 +254,11 @@ static func _run_effect(w: World, e: Dictionary, cx: Dictionary, power: float) -
 				"x": c[0], "y": c[1], "r": e.radius, "t": 0, "dur": int(MathX.jround(e.beats * T.beat_ticks)), "every": 15,
 				"damage": e.damage * power * w.stats.damage, "src": cx.src, "depth": depth, "status": e.get("status"), "stacks": e.get("stacks", 0),
 			})
+		"toll":
+			# Un rintocco dalla tua parte: ferisce i nemici, boss compresi.
+			var c := _center(w, e.get("at"), cx)
+			EnvSys.add_toll(w, c[0], c[1], 0, EnvSys.TOLL.speed, true)
+			w.tolls[-1].hurts = e.damage * power * w.stats.damage
 		"resetDash":
 			w.player.dash_cd = 0
 		"notes":

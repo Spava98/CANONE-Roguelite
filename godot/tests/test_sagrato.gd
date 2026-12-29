@@ -113,6 +113,7 @@ func test_coro_un_corista_per_boss_unico() -> void:
 	check_eq(majors.size(), slots.size(), "nessun boss maggiore senza posto")
 	var v := _view()
 	var p := Profile.new_profile()
+	p.returns = Profile.all_returned()
 	v.set_progress(p)
 	check_eq(v.singers, 0, "all'inizio l'acqua è vuota")
 	check_eq(v.pipes, 0, "e l'organo è spento")

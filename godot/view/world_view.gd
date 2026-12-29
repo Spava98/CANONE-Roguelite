@@ -88,6 +88,7 @@ func _process(_delta: float) -> void:
 	if w == null:
 		return
 	sagrato.audio = fx.audio
+	DoorSigns.update(w, fx)
 	var key := "%s:%d" % [w.seed_text, w.layout_version]
 	if key != _floor_key:
 		_floor_key = key
@@ -101,6 +102,11 @@ func _process(_delta: float) -> void:
 	if w.mode == "hub":
 		cam = SagratoView.camera(w, Vector2(_lx(w.player), _ly(w.player)))
 	sagrato.update(_delta, w, cam)
+	# La scena di chi torna nel Sagrato avvicina la telecamera; il velo resta grande quanto lo schermo.
+	var shot := sagrato.shot(cam)
+	cam = Vector2(shot.x, shot.y)
+	scale = Vector2(shot.z, shot.z)
+	_layers.veil.scale = Vector2.ONE / shot.z
 	for k in _layers:
 		if k != "veil":
 			_layers[k].position = shake - cam
@@ -206,6 +212,8 @@ func _glow(c: CanvasItem, tex: Texture2D, x: float, y: float, col: Color) -> voi
 
 
 func _prompt(c: CanvasItem, x: float, y: float) -> void:
+	if sagrato.scene():
+		return
 	_rect(c, x - 4, y - 4, 9, 9, INK)
 	c.draw_rect(Rect2(roundi(x - 4) + 0.5, roundi(y - 4) + 0.5, 8, 8), _c("#f1e6c0"), false, 1.0)
 	PixelArt.text(c, interact_key, x + 1, y - 2, "#f1e6c0", 1, 1)
@@ -259,7 +267,7 @@ func _draw_floor(c: CanvasItem) -> void:
 	var aw := ARENA_X1 - ARENA_X0
 	var ah := ARENA_Y1 - ARENA_Y0
 	var boss: bool = w.node.kind == "boss"
-	var special: bool = w.node.kind in ["shop", "fountain", "reliquary", "offering"]
+	var special: bool = w.node.kind in ["shop", "fountain", "reliquary", "offering", "meet"]
 	var P: Dictionary = w.biome.palette
 	var rw := int(ARENA_X1 + SimConst.ARENA_X0)
 	var rh := int(ARENA_Y1 + VIEW_H - SimConst.ARENA_Y1)
@@ -329,9 +337,11 @@ func _draw_ground(c: CanvasItem) -> void:
 	SilenzioEnv.update(_layers.memories, w)
 	Silence.draw(_layers.silence, w)
 	Tolls.update(w)
+	MeetingView.update(w)
 	Tolls.draw_pits(c, w)
 	Tolls.draw_tolls(c, w)
 	_draw_water(c)
+	MeetingView.draw_ground(c, w)
 	_draw_doors(c)
 	Passages.draw(c, w)
 
@@ -376,20 +386,8 @@ func _draw_water(c: CanvasItem) -> void:
 			gy += step
 
 
-static func node_category(n: Dictionary) -> String:
-	if n.kind != "combat" and n.kind != "start":
-		return ""
-	match n.get("reward"):
-		"relic": return "reliquia"
-		"timbro": return "dono"
-		"notes": return "note"
-		"heal": return "cura"
-		"partitura": return "partitura"
-	return ""
-
-
-## La stanza dietro una porta inesplorata, dall'offerta della porta ({kind, reward, timbro?}), come la vedono
-## node_icon e node_category. L'Anticamera ha l'icona del boss.
+## La stanza dietro una porta inesplorata, dall'offerta della porta ({kind, reward, timbro?}), come la vede
+## node_icon. L'Anticamera ha l'icona del boss.
 static func offer_node(o: Dictionary) -> Dictionary:
 	var kind: String = o.kind
 	match kind:
@@ -397,50 +395,70 @@ static func offer_node(o: Dictionary) -> Dictionary:
 			return {"kind": "combat", "reward": o.reward, "timbro": o.get("timbro"), "elite": kind == "elite", "cursed": kind == "cursed"}
 		"ante":
 			return {"kind": "boss", "reward": "none"}
+		"meet":
+			return {"kind": "meet", "reward": "none", "who": o.get("who", "")}
 	return {"kind": kind, "reward": o.get("reward", "none")}
 
 
+## Luce del varco verso una stanza normale: la stessa per tutte, perché la ricompensa non si annuncia.
+const NORMAL_LIGHT := "#8c95bd"
+
+
+## L'icona 24×24 di una stanza speciale davanti alla porta (art/aseprite/oggetti/h_stanze.lua); null per quelle normali. Un
+## incontro ha il volto di chi aspetta.
+static func room_icon(n: Dictionary) -> Texture2D:
+	var kind: String = n.kind
+	if kind == "combat":
+		kind = "cursed" if n.get("cursed", false) else ("elite" if n.get("elite", false) else "")
+	elif kind == "meet":
+		kind = n.get("who", "")
+	return PixelArt.category_icon("stanza_" + kind) if kind in ROOM_ICONS else null
+
+
+## Sulla mappa chi aspetta ha il simbolo del suo mestiere.
+const MEET_ICONS := {"liutaio": "violin", "archivista": "book", "campanara": "bell"}
+const ROOM_ICONS := ["shop", "fountain", "event", "offering", "reliquary", "elite", "cursed", "miniboss", "boss", "liutaio", "archivista", "campanara"]
+
+
+## [icona 7×7 per la mappa, colore della luce] di una stanza. Solo le stanze speciali hanno un'icona: per un combattimento
+## normale è "". Élite e maledetta hanno il teschio, senza la ricompensa.
 static func node_icon(n: Dictionary) -> Array:
 	match n.kind:
 		"shop": return ["shop", "#ffd27a"]
 		"fountain": return ["fountain", "#6fd6ff"]
 		"reliquary": return ["reliquary", "#8affc8"]
 		"offering": return ["offering", "#ffa95c"]
-		"boss": return ["boss", "#ff5a7a"]
-		"miniboss": return ["boss", "#c89aff"]
-		"event": return ["event", "#c8d0ff"]
-	match n.get("reward"):
-		"relic": return ["relic", "#ffcf5c"]
-		"timbro": return ["timbro", GameData.TIMBRO_COLOR.get(n.get("timbro") if n.get("timbro") != null else "ottoni", "#ffffff")]
-		"notes": return ["notes", "#ffd27a"]
-		"heal": return ["heal", "#ff6b81"]
-		"key": return ["key_small", "#ffcf5c"]
-		"partitura": return ["score", "#9be7ff"]
-	return ["relic", "#8c95bd"]
+		"meet": return [MEET_ICONS.get(n.get("who", ""), "meet"), MeetingView.NAMES.get(n.get("who", ""), "#f1e6c0")]
+		"boss": return ["crown", "#ff5a7a"]
+		"miniboss": return ["hood", "#c89aff"]
+		"event": return ["event", "#d8b8ff"]
+	if n.get("cursed", false):
+		return ["cursed", "#b05cff"]
+	if n.get("elite", false):
+		return ["elite", "#ff5a5a"]
+	return ["", NORMAL_LIGHT]
 
 
-## Le porte sui quattro muri, con l'icona della stanza dietro (per una porta inesplorata, quella del tipo che offre).
+## Le porte sui quattro muri, con la luce della stanza dietro. Le icone sono in DoorSigns.
 func _draw_doors(c: CanvasItem) -> void:
 	var open: bool = w.cleared and not w.ending() and w.mode == "run"
 	_draw_dead_doors(c)
 	for d in w.doors:
 		if PrimaVoceView.covered(w, d.x, d.y):
 			continue
-		var n = w.map.nodes[d.nodeId] if int(d.nodeId) >= 0 else null
-		if n == null and w.node.has("doors") and int(d.index) < w.node.doors.size():
-			var off = w.node.doors[d.index].get("offer")
-			if off != null:
-				n = offer_node(off)
-		var ic := node_icon(n) if n != null else ["event", "#c8d0ff"]
+		var n = DoorSigns.behind(w, d)
+		# Si torna in una stanza già vista: niente da scegliere, luce neutra come per quelle normali.
+		var ic := node_icon(n) if DoorSigns.has_sign(w, d) else ["", NORMAL_LIGHT]
 		var x := roundi(d.x)
 		var y := roundi(d.y)
-		var cursed: bool = n != null and n.get("cursed", false) == true
+		# La grata prende il colore del pericolo solo quando si alza: in combattimento non dice cosa c'è dietro.
+		var cursed: bool = open and ic[0] == "cursed"
 		var side: String = d.get("side", "n")
 		# In apertura: chiusa finché non salta il lucchetto, poi il varco si apre dietro lo spartito.
 		var ut := _unlock_t(d)
 		var shut: bool = d.get("locked", false) or (ut >= 0 and ut < DoorLock.POP)
 		if RoomEnv.active(w):
-			var nd: Dictionary = d.merged({"locked": shut, "final": n != null and n.kind == "boss" and w.node.kind == "shop", "elite": n != null and n.get("elite", false) == true}, true)
+			var nd: Dictionary = d.merged({"locked": shut, "final": n != null and n.kind == "boss" and w.node.kind == "shop", "elite": open and ic[0] == "elite"}, true)
 			if side == "n":
 				RoomEnv.draw_door(c, w, nd, open, _c(ic[1]), cursed)
 			else:
@@ -449,24 +467,10 @@ func _draw_doors(c: CanvasItem) -> void:
 			_draw_door_plain(c, x, open and not shut, ic, cursed)
 		else:
 			_draw_door_side(c, side, x, y, open and not shut, ic, cursed)
-		var mod := Color(1, 1, 1, 1.0 if open else 0.45)
-		var at := _door_icon_at(side, x, y)
-		# In alto il lucchetto coprirebbe l'icona: va accanto all'arco.
-		if side == "n" and (shut or ut >= 0):
-			at += Vector2i(22, 2)
-		var cat := node_category(n) if n != null else ""
-		if cat != "":
-			_item(c, PixelArt.category_icon(cat, n.get("timbro") if cat == "dono" else null), at.x, at.y + 4, mod)
-		else:
-			_icon(c, ic[0], ic[1], at.x, at.y, mod)
 		if d.get("locked", false):
 			_draw_lock(c, d, open)
 		elif ut >= 0:
 			DoorLock.draw_unlock(c, d, ut)
-		if cursed:
-			_icon(c, "boss", "#b05cff", at.x + 10, at.y, mod)
-		if n != null and n.get("elite", false) == true:
-			_icon(c, "boss", "#ff5a5a", at.x - 10, at.y, mod)
 
 
 ## Porte dei rami scartati: chiuse per sempre, si vedono murate (nella Navata) o sbarrate con la X rossa.
@@ -508,15 +512,6 @@ func _unlock_t(d: Dictionary) -> int:
 	if left <= 0:
 		return -1
 	return floori(float(World.UNLOCK_TICKS - left) * DoorLock.UNLOCK_TICKS / World.UNLOCK_TICKS)
-
-
-## Dove sta l'icona di una porta: nel muro, accanto al passaggio.
-func _door_icon_at(side: String, x: int, y: int) -> Vector2i:
-	match side:
-		"s": return Vector2i(x + 22, int(ARENA_Y1) + 8)
-		"w": return Vector2i(int(ARENA_X0) - 8, y - 20)
-		"e": return Vector2i(int(ARENA_X1) + 8, y - 20)
-	return Vector2i(x, 4)
 
 
 ## Porta in basso o laterale: un varco nel muro con grata (chiusa) o luce (aperta).
@@ -807,6 +802,8 @@ func _draw_props_add(c: CanvasItem) -> void:
 	if RoomEnv.active(w):
 		RoomEnv.skin(w).draw_lights(self, c, w)
 	Tolls.draw_lights(self, c, w)
+	MeetingView.draw_lights(self, c, w)
+	DoorSigns.draw_lights(c, w, _glow40, alpha, fx.beat_pulse)
 	var bob := _bob()
 	var soft := Color(1, 1, 1, 0.35)
 	var gold := Color(1, 0.81, 0.36, 0.8)
@@ -820,6 +817,7 @@ func _draw_props_add(c: CanvasItem) -> void:
 	if al != null and not al.used:
 		var a := 0.25 + 0.15 * sin(w.tick * 0.08) if w.node.get("event") != null else 0.6 + 0.3 * sin(w.tick * 0.1)
 		_glow(c, _glow40, al.x - 20, al.y - 30, Color(soft, 0.35 * a))
+	HiddenView.draw_lights(self, c, w)
 	var cr = w.crack
 	if cr != null and cr.open:
 		var x: float = ARENA_X0 - 4 if cr.side < 0 else ARENA_X1 + 4
@@ -828,6 +826,8 @@ func _draw_props_add(c: CanvasItem) -> void:
 		if b.ring > 0 and b.fly <= 0:
 			_glow(c, _glow16, b.x - 8, b.y - 12, Color(gold, 0.8 * b.ring / 14.0))
 	for pk in w.pickups:
+		if pk.t < 0:
+			continue
 		var x := roundi(pk.x)
 		var y := roundi(pk.y)
 		match pk.kind:
@@ -852,6 +852,10 @@ func _draw_props(c: CanvasItem) -> void:
 			if w.near_portal():
 				_prompt(c, pt.x, pt.y - 54)
 	Passages.draw_label(self, c, w)
+	DoorSigns.draw(c, w, alpha)
+	if w.custode != null:
+		sagrato.draw_custode_label(self, c, w)
+	MeetingView.draw_labels(self, c, w)
 	var p := w.player
 	var bob := _bob()
 	var f = w.fountain
@@ -895,11 +899,12 @@ func _draw_props(c: CanvasItem) -> void:
 		_rect(c, x - 10, y - 5, 20, 2, _c("#5567a6"))
 		if not al.used:
 			if w.node.kind == "secret":
-				_item(c, PixelArt.category_icon("partitura"), x, y - 10 + bob)
+				_item(c, PixelArt.category_icon("partitura"), x, y - 14 + bob)
 			else:
 				_icon(c, "event", "#c8d0ff", x, y - 13 + bob)
 			if MathX.hypot(p.x - al.x, p.y - al.y) < 22:
 				_prompt(c, x, y - 24 + bob)
+	HiddenView.draw(c, w)
 	var cr = w.crack
 	if cr != null:
 		var x: float = ARENA_X0 - 4 if cr.side < 0 else ARENA_X1 + 4
@@ -914,17 +919,19 @@ func _draw_props(c: CanvasItem) -> void:
 		CampaneView.draw_ground(c, w, w.player, Vector2(_lx(w.player), _ly(w.player)))
 		CampaneView.draw_bells(c, w)
 	for pk in w.pickups:
+		if pk.t < 0:
+			continue  # Deve ancora cadere (Trophies).
 		var x := roundi(pk.x)
 		var y := roundi(pk.y)
 		match pk.kind:
 			"note":
-				_icon(c, "note", "#ffd27a", x, y)
+				_item(c, PixelArt.category_icon("terra_nota"), x, y)
 			"pile":
 				_item(c, PixelArt.category_icon("note"), x, y + bob)
 			"relic":
 				_loot(c, "relic", pk.relic, x, y + bob)
 			"heal":
-				_icon(c, "heal", "#ff6b81", x, y + bob)
+				_item(c, PixelArt.category_icon("terra_cura"), x, y + bob)
 			"score":
 				_loot(c, "partitura", pk.relic, x, y + bob)
 			"key":
@@ -937,29 +944,29 @@ func _draw_case(c: CanvasItem, ped: Dictionary, bob: int) -> void:
 	var y := roundi(ped.y)
 	var tc := _c(GameData.TIMBRO_COLOR[ped.timbro]) if ped.get("timbro") != null else _c("#5567a6")
 	var gold := _c("#c99a3a")
-	_rect(c, x - 14, y + 3, 28, 10, INK)
-	_rect(c, x - 13, y + 3, 26, 8, _c("#42548f"))
-	_rect(c, x - 13, y + 3, 26, 1, tc)
+	_rect(c, x - 17, y + 3, 34, 10, INK)
+	_rect(c, x - 16, y + 3, 32, 8, _c("#42548f"))
+	_rect(c, x - 16, y + 3, 32, 1, tc)
 	_rect(c, x - 9, y + 6, 18, 2, _c("#2b3764"))
 	if not ped.sold:
-		_rect(c, x - 11, y - 23, 22, 26, Color(0.55, 0.8, 1, 0.12))
-		_loot(c, "relic", ped.relic, x, y - 9 + bob)
-		_rect(c, x - 8, y - 20, 1, 12, Color(1, 1, 1, 0.45))
-		_rect(c, x - 6, y - 20, 1, 5, Color(1, 1, 1, 0.3))
+		_rect(c, x - 14, y - 29, 28, 32, Color(0.55, 0.8, 1, 0.12))
+		_loot(c, "relic", ped.relic, x, y - 13 + bob)
+		_rect(c, x - 11, y - 26, 1, 14, Color(1, 1, 1, 0.45))
+		_rect(c, x - 9, y - 26, 1, 6, Color(1, 1, 1, 0.3))
 	elif not ped.get("taken", false):
-		_rect(c, x - 11, y - 23, 22, 26, _c("#1a2036"))
-		for k in range(-20, 3, 4):
-			_rect(c, x - 11, y + k, 22, 1, _c("#38446f"))
+		_rect(c, x - 14, y - 29, 28, 32, _c("#1a2036"))
+		for k in range(-26, 3, 4):
+			_rect(c, x - 14, y + k, 28, 1, _c("#38446f"))
 	# Cornice: montanti, architrave e una piccola croce. Presa la reliquia, l'anta davanti resta aperta.
-	for sx in [-12, 11]:
-		_rect(c, x + sx, y - 23, 1, 26, gold)
-	_rect(c, x - 13, y - 25, 26, 2, gold)
-	_rect(c, x - 13, y - 25, 26, 1, _c("#ffe08a"))
-	_rect(c, x, y - 31, 1, 6, gold)
-	_rect(c, x - 2, y - 29, 5, 1, gold)
+	for sx in [-15, 14]:
+		_rect(c, x + sx, y - 29, 1, 32, gold)
+	_rect(c, x - 16, y - 31, 32, 2, gold)
+	_rect(c, x - 16, y - 31, 32, 1, _c("#ffe08a"))
+	_rect(c, x, y - 37, 1, 6, gold)
+	_rect(c, x - 2, y - 35, 5, 1, gold)
 	if ped.sold or MathX.hypot(w.player.x - x, w.player.y - y) >= 16:
 		return
-	_prompt(c, x, y - 40)
+	_prompt(c, x, y - 46)
 	# Nome ed effetto della reliquia: qui si sceglie, quindi si deve poter leggere prima.
 	var lines := PixelArt.wrap(PixelArt.plain(GameData.t("relic.%s.desc" % ped.relic)), 250)
 	var top := y + 34
@@ -1036,24 +1043,24 @@ func _draw_pedestal(c: CanvasItem, ped: Dictionary, bob: int) -> void:
 				_rect(c, x - 8, y + 2, 16, 1, tc)
 				_rect(c, x - 9, y + 3, 1, 5, tc)
 				_rect(c, x + 8, y + 3, 1, 5, tc)
-			_loot(c, "relic", ped.relic, x, y - 7 + bob)
+			_loot(c, "relic", ped.relic, x, y - 11 + bob)
 		"reroll":
-			_icon(c, "reroll", "#c8d0ff", x, y - 6 + bob)
+			_item(c, PixelArt.category_icon("terra_cambio"), x, y - 9 + bob)
 		"key":
 			_item(c, PixelArt.key_art(), x, y - 9 + bob)
 			PixelArt.text_shadow(c, "x%d" % int(ped.stock), x + 7, y - 4 + bob, "#fff2c4", 1)
 		_:
-			_icon(c, "heal", "#ff6b81", x, y - 6 + bob)
+			_item(c, PixelArt.category_icon("terra_cura"), x, y - 8 + bob)
 	PixelArt.text_shadow(c, str(int(ped.price)), x, y + 12, "#ffd27a" if w.notes >= ped.price else "#ff6b6b", 1, 1)
 	if MathX.hypot(w.player.x - ped.x, w.player.y - ped.y) < 16:
-		_prompt(c, x, y - 20 + bob)
+		_prompt(c, x, y - (29 if ped.kind == "relic" else 20) + bob)
 
 
 # ─── Entità ────────────────────────────────────────────────────────────
 
 func _hero_id() -> String:
 	var id := "char_%s" % w.character
-	return id if PixelArt.has_sprite(id) else "corifea"
+	return id if PixelArt.has_sprite(id) or PixelArt.has_hero_anim(w.character) else "corifea"
 
 
 func _draw_entities(c: CanvasItem) -> void:
@@ -1081,8 +1088,13 @@ func _draw_entities(c: CanvasItem) -> void:
 			items.append([e.y + e.def.radius, 1, i])
 	for i in w.voices.size():
 		if w.voices[i].active:
-			items.append([w.voices[i].y + 5, 2, i])
+			items.append([w.voices[i].y + 5, 2, i, w.voices[i]])
+	for q in w.encore_voices:
+		if q.voice.active:
+			items.append([q.voice.y + 5, 2, q.voice.src, q.voice])
 	items.append([w.player.y + 5, 3, 0])
+	if w.custode != null:
+		items.append([w.custode.y + 6, 4, 0])
 	items.sort_custom(func(a, b): return a[0] < b[0])
 	for it in items:
 		match it[1]:
@@ -1092,6 +1104,8 @@ func _draw_entities(c: CanvasItem) -> void:
 					_draw_organ(c, w.organs[ob.organ])
 				elif ob.has("chime"):
 					Tolls.draw_chime(c, w, w.chimes[ob.chime])
+				elif MeetingView.draw_obstacle(c, w, ob):
+					pass
 				elif ob.has("npc"):
 					_draw_npc(c, ob.npc)
 				elif ob.has("column"):
@@ -1108,8 +1122,10 @@ func _draw_entities(c: CanvasItem) -> void:
 				_draw_enemy(c, en)
 				if en.stolen >= 0 and not ThiefView.is_thief(en):
 					_ring(c, _lx(en), _ly(en), en.def.radius + 4 + sin(w.tick * 0.3), _c(Fx.voice_color(en.stolen)))
+			4:
+				sagrato.draw_custode(c, w)
 			2:
-				var v = w.voices[it[2]]
+				var v = it[3]
 				if SilenzioView.shaded(w, it[2]):
 					continue  # È l'Ombra: la disegna SilenzioView.
 				var color := Fx.voice_color(it[2])
@@ -1244,7 +1260,7 @@ func _draw_entities(c: CanvasItem) -> void:
 					CampaneView.draw(c, w, p, anim, held, x, y, dash, true)
 				elif w.weapon.id == "metronomo":
 					MetronomoView.draw(c, w, p, anim, held, x, y, dash, true)
-				_draw_weapon(c, p, x, y, _c("#ff9de0" if p.next_mult > 1 else w.weapon.color))
+				_draw_weapon(c, p, x, y, _c("#ff9de0" if p.next_mult > 1 else ("#ffcf5c" if Trophies.rested(w) else w.weapon.color)))
 
 
 ## Dal momento in cui si raccoglie sul bordo l'eroe è tutto del tuffo: niente arma, scintille né passo.
@@ -1316,6 +1332,8 @@ func _draw_npc(c: CanvasItem, id: String) -> void:
 		_draw_eco(c, n.x, n.y)
 	else:
 		sagrato.draw_npc(c, id, n.x, n.y)
+	if sagrato.presence(id) <= 0:
+		return
 	var top: float = n.y - SagratoView.label_height(id)
 	PixelArt.text_shadow(c, GameData.t("hud.npc." + id), n.x, top, n.color, 1, 1)
 	if w.near_npc() == id:
@@ -1346,9 +1364,12 @@ func _draw_organ(c: CanvasItem, o: Dictionary) -> void:
 	var painted := CannetoEnv.active(w) or SilenzioEnv.active(w)
 	if painted:
 		CannetoEnv.draw_organ(c, w, o)
+	elif o.has("master"):
+		HiddenView.draw_master(c, w, o)
+		painted = true
 	else:
 		c.draw_texture(_organ, Vector2(roundi(o.x - 10), roundi(o.y + 8 - 34)))
-	if k <= 0:
+	if k <= 0 or (o.has("master") and not o.tuned):
 		return
 	# Accordata: azzurro delle Voci, cioè dalla tua parte.
 	var rgb := "111,214,255" if o.tuned else "255,140,90"
@@ -1571,6 +1592,8 @@ func _draw_enemy(c: CanvasItem, e: Enemy) -> void:
 		OrologioView.draw_over(c, w, e, x, y + def.radius)
 	if b != null and b.id == "scampanio" and BossView.has(b.id):
 		ScampanioView.draw_over(c, w, e, x, y + def.radius)
+	if b != null and b.id == "ottonaio" and BossView.has(b.id):
+		OttonaioView.draw_over(c, w, e, x, y + def.radius)
 	if b != null and BossView.has(b.id):
 		var fl := BossView.flash_texture(e)
 		if fl != null:
@@ -1764,6 +1787,9 @@ func _draw_beams(c: CanvasItem) -> void:
 		var v = w.voices[i]
 		if v.active and v.ws.beam:
 			actors.append([v, _lx(v), _ly(v), Fx.voice_color(i)])
+	for q in w.encore_voices:
+		if q.voice.ws.beam:
+			actors.append([q.voice, _lx(q.voice), _ly(q.voice), Fx.voice_color(q.voice.src)])
 	for it in actors:
 		var a = it[0]
 		var end := MetronomoView.draw_beam(c, w, a, it[1], it[2], rng, it[3])
@@ -1781,6 +1807,8 @@ func _draw_parts(c: CanvasItem, add: bool) -> void:
 func _draw_fx(c: CanvasItem) -> void:
 	if w == null:
 		return
+	MeetingView.draw_speech(c, w)
+	GoldNoteView.draw(c, w)
 	BossView.draw_death(self, c, w)
 	if CampanileEnv.active(w):
 		CampanileEnv.draw_air(c, w)

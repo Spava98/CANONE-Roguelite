@@ -63,12 +63,25 @@ static func _setup(w: World) -> void:
 			var cut: float = pool.get("cut", 0.0)
 			_fields.append(_make(pool.x - pool.rx, pool.y - pool.ry, pool.x + pool.rx, pool.y + pool.ry, CW, CH, null if cut > 0 else pool, cut))
 	# Canali: rettangoli pieni la cui acqua scorre; flow porta le onde a valle (vedi _advect).
-	for cu in w.currents:
+	var loops := [] if w.flooded or SagratoView.active(w) else NavataLoop.find(w)
+	for ci in w.currents.size():
+		var cu: Dictionary = w.currents[ci]
 		var f := _make(cu.x + 1, cu.y + 1, cu.x + cu.w - 1, cu.y + cu.h - 1, CW, CH, null)
 		f["flow"] = Vector2(cu.dx, cu.dy)
 		f["speed"] = float(cu.strength) / 60.0
 		f["acc"] = 0.0
+		for g in loops:
+			if ci >= g.first and ci < g.first + 4:
+				_round(f, g)
 		_fields.push_front(f)
+
+
+## Nei gorghi l'acqua finisce sulla curva della sponda, non nello spigolo del rettangolo.
+static func _round(f: Dictionary, g: Dictionary) -> void:
+	for y in f.ch:
+		for x in f.cw:
+			if not NavataLoop.wet(g, f.x0 + (x + 0.5) * f.sw, f.y0 + (y + 0.5) * f.sh):
+				f.mask[y * f.cw + x] = 0
 
 
 static func _make(x0: float, y0: float, x1: float, y1: float, sw: int, sh: int, pool, cut := 0.0) -> Dictionary:

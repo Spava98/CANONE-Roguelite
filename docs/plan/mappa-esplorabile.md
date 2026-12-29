@@ -1,5 +1,7 @@
 # Mappa esplorabile (stile Isaac) — scheda
 
+> **Icone sulle porte (2026-12-27):** le hanno solo le stanze speciali, vedi «Icone delle stanze» in fondo. Dove sotto si dice che la porta mostra la ricompensa, non vale più.
+>
 > Pesi delle stanze, ricompense, segrete e serrature sono cambiati il 2026-12-22: valgono i numeri di `bilanciamento-stanze.md`.
 
 Stato: prima versione approvata e fatta il 2026-12-20. **Revisione 2 (percorso ramificato) approvata dall'utente il 2026-12-20**: le
@@ -304,3 +306,33 @@ Valori scelti da Claude, da confermare giocando (costanti in cima a `sim/world.g
 - **Salvataggio:** `keys` nel checkpoint v2; una run salvata prima delle chiavi riprende con 1.
 - **Bot:** scarta le porte chiuse se non ha chiavi; in negozio compra prima una chiave se è a zero, poi una di scorta.
 - **Test:** `test_keys.gd`. Screenshot `chiave-*.png` in `docs/plan/mappa-shots/` (argomento `serrature=<n>`).
+
+## Icone delle stanze (2026-12-27)
+
+- **Stanze normali:** niente icona sulla porta, luce del varco neutra e uguale per tutte (`WorldView.NORMAL_LIGHT`), cella vuota
+  sulla mappa. La ricompensa è una sorpresa.
+- **Stanze speciali:** un disegno 24×24 in stile «lume» davanti alla porta (`art/aseprite/oggetti/h_stanze.lua`, chiavi `cat:stanza_<tipo>:`,
+  `WorldView.room_icon`). Bottega: banco con la tenda; Fonte: vasca con lo zampillo; evento: «?» con la testa di una nota
+  per punto; Offertorio: cassetta con la nota che cade; Reliquiario: teca d'oro; élite: teschio rosso con le corna;
+  maledetta: teschio viola sulle ossa; mini-boss: figura incappucciata; Anticamera e boss: teschio con la corona.
+  Incontri: il volto di chi manca nel Sagrato, col suo attrezzo (`cat:stanza_<chi>:`): il Liutaio col violino, l'Archivista con
+  penna e libro, la Campanara con la campana. Sulla mappa violino, libro e campana (`WorldView.MEET_ICONS`).
+- **Élite e maledetta non dicono la ricompensa**, solo il teschio.
+- **Mappa:** nelle celle da 9×7 sta solo un simbolo 7×7 (`PixelArt.ICONS`), diverso per ogni tipo.
+- **Bot:** non conosce più la ricompensa, usa il valore medio dei pesi (`Bot.expected_reward`). Vittorie su 96 run
+  (SIM500–SIM595): 14 prima, 15 dopo, cioè nessuna differenza misurabile.
+- Immagini: `mappa-shots/porta.png`, `mappa-shots/icone-stanze.png`. Per rifarle: `explore=2 door offerte=shop,elite,combat`.
+
+### Quando si vedono (2026-12-28, `view/door_signs.gd`)
+
+- **In combattimento niente:** né icone, né colore della grata, né simboli sulla mappa per le porte di quella stanza (celle vuote).
+  Resta visibile solo il lucchetto delle porte a chiave, che sta sulla porta.
+- **A stanza pulita:** 16 tick dopo, le icone escono una ogni 8 tick dalla luce del varco (26 tick: crescono, saltano, si assestano) e
+  restano sospese a 21 px dal muro, a tempo con la musica. I simboli sulla mappa compaiono con la prima. Una stanza senza
+  nemici è pulita appena entri.
+- **Passandoci sopra** si sciolgono in scintille; se ti allontani si riformano.
+- **Verso una stanza già visitata** niente icona e luce neutra: il simbolo resta sulla mappa. Se torni in una stanza senza aver scelto,
+  le icone ci sono già, ferme.
+- **Incontri:** come le altre stanze speciali; la vecchia finestrella con la sagoma non c'è più.
+- È solo vista. Tempi (`perf`): col bot e cinque Voci mediana 2,5 ms come prima; con tre icone ferme 3,0 ms contro 2,7.
+- Animazione: `mappa-shots/icone-animate.gif`.

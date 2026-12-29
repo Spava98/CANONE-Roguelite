@@ -20,6 +20,13 @@ static func timbro_counts(relics: Array) -> Dictionary:
 	for id in relics:
 		for t in GameData.relic_timbri(id):
 			counts[t] = int(counts.get(t, 0)) + 1
+	# Il foglio bianco prende il Timbro che hai di più (a pari merito, quello arrivato prima).
+	if relics.has("foglio_bianco") and not counts.is_empty():
+		var most = null
+		for t in counts:
+			if most == null or counts[t] > counts[most]:
+				most = t
+		counts[most] += 1
 	return counts
 
 
@@ -32,6 +39,7 @@ static func rebuild_sources(w: World) -> void:
 			w.forms.append(t)
 			w.offer_log.append("form:%s" % t)
 			w.emit({"type": "formGain", "timbro": t, "x": w.player.x, "y": w.player.y})
+			Feats.form(w, t)
 	var sources := []
 	for id in w.relics:
 		sources.append(_make_source(id, "relic", GameData.RELIC_BY_ID[id]))

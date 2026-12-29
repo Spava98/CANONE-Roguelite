@@ -9,7 +9,7 @@
 local ROOT = "C:/Users/loren/Desktop/RogueLite/"
 local SCH = dofile(ROOT .. "art/aseprite/hero_schedule.lua")
 local DEF = dofile(ROOT .. "art/aseprite/costume_defs.lua")
-local HEROES = { "corifea", "solista", "gemella", "organista", "campanaro", "muta" }
+local HEROES = { "corifea", "solista", "gemella", "organista", "campanaro", "muta", "amanuense", "prima_voce" }
 local OUTLINE = "#080a14"
 
 local W, H = SCH.W, SCH.H

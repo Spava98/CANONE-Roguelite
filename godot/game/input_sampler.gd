@@ -38,6 +38,16 @@ func poll() -> void:
 			_pressed[a] = true
 
 
+## Comandi fermi (scena nel Sagrato): si guarda dove si guardava, e i tasti premuti intanto non valgono neanche dopo.
+func still() -> InputFrame:
+	hold_until_release()
+	choose = -1
+	var inp := InputFrame.new()
+	inp.aim_x = last_aim.x
+	inp.aim_y = last_aim.y
+	return inp
+
+
 ## `mouse` è la posizione del puntatore in unità di simulazione.
 func sample(w: World, mouse: Vector2) -> InputFrame:
 	var inp := InputFrame.new()

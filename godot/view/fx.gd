@@ -458,6 +458,8 @@ func consume(w: World) -> void:
 					_banner(_t("banner.reliquary"), 1.8, "#8affc8")
 				elif ev.kind == "offering":
 					_banner(_t("banner.offering"), 1.4, "#ffa95c")
+				elif ev.kind == "meet" and w.meeting != null:
+					_banner(_t("banner.meet." + w.meeting.who), 1.8, MeetingView.NAMES[w.meeting.who])
 				elif ev.kind == "fountain":
 					_banner(_t("banner.fountain"), 1.4, "#6fd6ff")
 				elif (ev.kind == "boss" or ev.kind == "miniboss") and w.boss != null and w.boss.boss != null:
@@ -475,6 +477,20 @@ func consume(w: World) -> void:
 			"ambush":
 				_banner(_t("banner.ambush"), 1.6, "#ff6b6b")
 				_trauma(0.5)
+			"meetTalk":
+				banner_life = 0.0  # La battuta prende il posto della scritta d'ingresso.
+			"bookWrong":
+				_burst(ev.x, ev.y - 28, 16, 20, 90, 0.5, "#8a7f70", false)
+				_trauma(0.25)
+			"bookNote":
+				_popup(ev.x, ev.y - 40, "~", "#ffe9a0", 0.7)
+			"ringPass":
+				_popup(ev.x, ev.y - 22, "%d/%d" % [ev.n, Meeting.RINGS], "#ffcf5c", 0.8)
+				_burst(ev.x, ev.y, 10, 20, 90, 0.4, "#ffcf5c", true)
+			"met":
+				banner_life = 0.0
+				_ring(ev.x, ev.y - 16, 6, 60, 0.7, MeetingView.NAMES[ev.who])
+				_burst(ev.x, ev.y - 16, 30, 30, 130, 0.8, "#ffe9a0", true, 0, -1, 1.0)
 			"caseOpen":
 				_ring(ev.x, ev.y - 10, 4, 44, 0.45, "#8affc8")
 				_burst(ev.x, ev.y - 10, 30, 30, 150, 0.6, "#ffe08a", true)
@@ -715,6 +731,26 @@ func consume(w: World) -> void:
 					_banner(_t("banner.countdownWin"), 1.4, "#ffcf5c")
 				else:
 					_banner(_t("banner.countdownLost"), 1.6, "#ff5a7a")
+			"hiddenNote":
+				_ring(ev.x, ev.y, 3, 16, 0.35, "#ffe9a0")
+			"nameVoice":
+				_ring(ev.x, ev.y, 4, 26, 0.35, "#f1e6c0")
+				if ev.on:
+					_popup(ev.x, ev.y - 16, _t("banner.name"), "#f1e6c0", 0.9)
+			"spared":
+				_ring(ev.x, ev.y - 20, 5, 34, 0.7, "#ffe9a0")
+				_burst(ev.x, ev.y - 20, 12, 10, 40, 0.8, "#ffcf5c", true)
+			"rested":
+				_ring(ev.x, ev.y, 16, 5, 0.3, "#ffcf5c")
+			"encore":
+				_ring(ev.x, ev.y, 4, 14, 0.25, voice_color(ev.voice))
+			"goldOn":
+				_ring(ev.x, ev.y - 2, 3, 14, 0.25, "#ffcf5c")
+			"goldAnswer":
+				_ring(ev.x, ev.y - 2, 5, 28, 0.35, "#6fd6ff")
+				_burst(ev.x, ev.y - 2, 12, 25, 100, 0.45, "#ffcf5c", true)
+			"goldOff":
+				_burst(ev.x, ev.y - 2, 5, 8, 30, 0.4, "#8c8a86", false)
 			"tune":
 				_popup(ev.x, ev.y - 30, _t("banner.tune"), "#6fd6ff", 0.8)
 				_ring(ev.x, ev.y - 10, 20, 6, 0.3, "#6fd6ff")
@@ -888,6 +924,22 @@ func _sound(w: World, ev: Dictionary, active_voices: int) -> void:
 		"ambush":
 			a.play("doors", 0.7)
 			a.play("denied", 0.7)
+		"meetTalk":
+			a.play("choose", 0.8, 0.5)
+		"bookWrong":
+			a.play("doors", 0.8)
+			a.play("denied", 0.7)
+		"bookNote":
+			for i in MeetingView.SONG.size():
+				a.tone(MeetingView.SONG[i], SagratoView.CHORD_DUR, "triangle", 0.1, i * 0.22)
+		"ringPass":
+			a.play("parry", 0.9 + 0.15 * ev.n)
+		"ringMiss":
+			a.play("denied", 0.6)
+		"met":
+			var chord: Array = SagratoView.CHORDS[ev.who]
+			for i in chord.size():
+				a.tone(chord[i], SagratoView.CHORD_DUR, "triangle", 0.12, i * 0.14)
 		"caseOpen":
 			a.play("shieldHit", 1.4)
 			a.play("doors", 1.3)
@@ -964,11 +1016,34 @@ func _sound(w: World, ev: Dictionary, active_voices: int) -> void:
 			a.play("slam", 0.7)
 		"tune":
 			a.play("parry", 0.7)
+		"hiddenNote":
+			match ev.id:
+				"muro":
+					a.play("bell", [1.0, 1.25, 1.12, 1.5][ev.n], ev.vol)
+				"ora":
+					a.play("bell", 0.75, ev.vol)
+				"giro":
+					a.play("parry", 0.7 + 0.1 * ev.n, ev.vol)
+				_:
+					a.play("pulse", 1.0 + 0.06 * ev.n, ev.vol * 0.5)
+		"hiddenWrong":
+			a.play("denied", 0.8)
+		"spared":
+			a.play("bell", 1.5, 0.8)
+		"goldOn":
+			a.tone(1174.66, 0.5, "sine", 0.05)
+		"goldAnswer":
+			for q in [587.33, 739.99, 880.0]:
+				a.tone(q, 0.7, "sine", 0.07)
+		"rested":
+			a.play("charge", 1.2, 0.5)
+		"nameVoice":
+			a.play("relic" if ev.on else "denied", 0.7)
 		"biome":
 			a.play("bell", 0.6)
 		"victory":
 			if music != null:
-				music.fanfare()
+				music.fanfare(true)
 		"charged":
 			a.play("charge")
 

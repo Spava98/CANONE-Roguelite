@@ -93,6 +93,11 @@ func tick(w: World, a: Actor) -> void:
 	ws.t += 1
 
 
+func hasten(w: World, a: Actor) -> void:
+	if a.ws.act == "swing":
+		a.ws.t = int(w.weapon.combo[a.ws.idx].windup)
+
+
 func move_mult(_w: World, a: Actor) -> float:
 	return T.attack_move_mult if a.ws.act == "swing" else 1.0
 

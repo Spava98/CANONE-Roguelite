@@ -113,6 +113,33 @@ non è cambiata. Prova a schermo: `room=offering notes=400`.
 offribile solo il combattimento normale. Una stanza visitata può tornare entro i suoi limiti (evento: due; élite e maledetta
 senza limite). Misura su SIM1400–SIM1591: 51 vittorie su 192 (27%; 21–33%), 21,8 oggetti, circa 800 Note avanzate.
 
+## Boss del Canneto (2026-12-28)
+
+Coi boss rifatti il bot vinceva il 15% delle run e moriva nel 64% dei casi arrivato al Canneto. Due cause diverse:
+
+**1. Il bot non vedeva gli attacchi.** Per i boss del Campanile sapeva schivare, per quelli del Canneto no: quelle morti misuravano lui, non il gioco.
+Ora `away`/`hurry` di Trombettiere, Timpanista, Fanfara e Ottonaio leggono gli stessi avvisi di chi gioca, con 14 tick di ritardo
+(`Trombettiere.REACT`). Non accorda le canne e non smorza i timpani.
+
+**2. La Fanfara era davvero troppo dura**: anche schivando uccideva nel 55–65% degli scontri, perché ventagli, muri, canne e corse si sommano.
+È l'unico boss cambiato: vita 28000 → 22000, note piccole 10 → 8, onda 14 → 12, canne ogni 8 battiti invece di 4.
+
+| Morti per scontro | Prima | Bot che schiva | Verifica finale |
+|---|---|---|---|
+| Timpanista | 84% | 20% | 10% |
+| Fanfara | 76% | 62% | 33% |
+| Trombettiere | 63% | 7% | 4% |
+| Ottonaio | 29% | 33% (13% da quando vede *Canne vive*) | 20% |
+| Ventilabro | 4% | 2% | 8% |
+
+**Verifica** su 288 seed mai usati per tarare (SIM5000–SIM5287), 50–60 scontri per boss: morti per bioma 30/31/31/29%, **65 vittorie (23%; 18–28%)**.
+È vicino al 26% della fase 3. Prima: 384 seed (SIM3000–SIM3383).
+
+**Restano da guardare:** il Rilegatore (Biblioteca, 45%: *Punto* fa il 62% dei danni) e il Sagrestano (Navata, 23%). Per quelli non si sa ancora se sia
+il bot che non vede il colpo. Il Trombettiere, al 4%, per un giocatore attento può risultare facile: da confermare giocando.
+
+Per rifare le misure: `-s res://tools/scontri.gd -- runs=6 from=5000 [fino=1] [semi=3,8]`, una riga per scontro con vita, durata e danni per attacco.
+
 ## Da fare
 
 1. **Difficoltà:** confrontare il 27% del bot con run di giocatori veri. Rifare la misura dopo ogni stanza nuova.

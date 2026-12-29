@@ -3,7 +3,7 @@ extends TestCase
 ## L'aura dei Timbri è in test_timbri.gd.
 ## Controlla anche che l'arte generata (art/aseprite/costumes.lua) sia coerente con i dati del gioco.
 
-const HEROES := ["corifea", "solista", "gemella", "organista", "campanaro", "muta"]
+const HEROES := ["corifea", "solista", "gemella", "organista", "campanaro", "muta", "amanuense", "prima_voce"]
 
 
 func _slots() -> Dictionary:

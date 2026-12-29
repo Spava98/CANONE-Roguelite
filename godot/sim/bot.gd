@@ -4,7 +4,7 @@ extends RefCounted
 ## quindi è deterministico. Serve ai test di confronto con TS, alle simulazioni (tools/sim.gd) e al gioco (`bot`).
 ## Un'istanza per run: tiene la memoria anti-blocco che in TS sta in una WeakMap.
 
-const REWARD_SCORE := {"relic": 4.0, "timbro": 3.8, "notes": 2.0, "partitura": 1.5, "key": 1.5, "heal": 1.0, "none": 0.0}
+const REWARD_SCORE := {"relic": 4.0, "notes": 2.0, "partitura": 1.5, "key": 1.5, "heal": 1.0, "none": 0.0}
 
 ## Politiche come in TS: prudenza (più alta = scansa prima e da più lontano) e frazione della portata.
 const AGGRESSIVE := {"buy": true, "caution": 1.0, "reach": 1.0}
@@ -23,21 +23,32 @@ func _init(policy: Dictionary = AGGRESSIVE) -> void:
 	pol = policy
 
 
-## Quanto vale per il bot una stanza offerta alla porta ({kind, reward, timbro}), tenendo conto di vita e Note.
+## Quanto vale in media la ricompensa di un combattimento: la porta non dice quale sarà, quindi il bot ragiona sui pesi.
+static func expected_reward(w: World, risky: bool) -> float:
+	var weights: Array = MapGen.RISK_REWARD_WEIGHTS if risky else MapGen.REWARD_WEIGHTS
+	var low := w.player.hp / w.player.max_hp < 0.5
+	var sum := 0.0
+	var total := 0.0
+	for r in weights:
+		sum += r[1] * (5.0 if r[0] == "heal" and low else float(REWARD_SCORE[r[0]]))
+		total += r[1]
+	return sum / total
+
+
+## Quanto vale per il bot una stanza offerta alla porta, tenendo conto di vita e Note. Come chi gioca, vede il tipo di
+## stanza ma non la ricompensa dei combattimenti.
 static func option_score(w: World, o: Dictionary) -> float:
 	var hp_frac := w.player.hp / w.player.max_hp
-	var s: float = REWARD_SCORE.get(o.get("reward", "none"), 0.0)
-	if o.get("reward") == "heal" and hp_frac < 0.5:
-		s = 5.0
-	# A un passo da una Forma: il Timbro che la completa vale più di una reliquia qualsiasi.
-	var t = o.get("timbro")
-	if o.get("reward") == "timbro" and t != null and not w.forms.has(t) and int(Inventory.timbro_counts(w.relics).get(t, 0)) == GameData.FORM_SIZE - 1:
-		s = 4.2
+	var s := 0.0
 	match o.kind:
+		"combat":
+			s = expected_reward(w, false)
 		"shop":
 			s = 4.5 if w.notes >= 80 else 1.5
 		"reliquary":
 			s = 5.5
+		"meet":
+			s = 6.0
 		"offering":
 			s = 4.6 if w.notes >= 150 else 1.0
 		"fountain":
@@ -47,9 +58,9 @@ static func option_score(w: World, o: Dictionary) -> float:
 		"miniboss":
 			s = 3.5 if hp_frac > 0.5 else 0.8
 		"elite":
-			s += 0.3 if hp_frac > 0.6 else -2.0
+			s = expected_reward(w, true) + (0.3 if hp_frac > 0.6 else -2.0)
 		"cursed":
-			s -= 0.5
+			s = expected_reward(w, true) - 0.5
 	return s
 
 
@@ -243,6 +254,14 @@ func _weapon_tactics(w: World, target: Enemy, out: InputFrame) -> Array:
 	var d := _len_or_one(dx, dy)
 	out.aim_x = dx / d
 	out.aim_y = dy / d
+	if not w.gold.is_empty():
+		# La nota d'oro a portata: si mira quella.
+		var nx: float = w.gold.foe.x - p.x
+		var ny: float = w.gold.foe.y - p.y
+		var nd := maxf(0.01, MathX.hypot(nx, ny))
+		if nd < (38.0 if w.weapon.id == "diapason" else 110.0) and w.weapon.id != "campane":
+			out.aim_x = nx / nd
+			out.aim_y = ny / nd
 	out.aim_dist = d
 	var st := w.stats
 	var caution: float = pol.caution
@@ -392,8 +411,9 @@ func _combat(w: World, out: InputFrame) -> void:
 			gap = -gap
 		if gap > -2 and gap < 9 + 4 * caution:
 			dodge_now = true
-	var flee := Campanone.away(w) + Contrappeso.away(w) + Carillonista.away(w) + Orologio.away(w) + Scampanio.away(w) + Silenzio.away(w) + PrimaVoce.away(w)
-	if Carillonista.hurry(w) or Orologio.hurry(w) or Scampanio.hurry(w) or Silenzio.hurry(w) or PrimaVoce.hurry(w):
+	# Nel Canneto i colpi grossi pesano più delle note sparse, che spingono con la loro velocità (circa 100).
+	var flee := (Trombettiere.away(w) + Timpanista.away(w) + Fanfara.away(w) + Ottonaio.away(w)) * 300.0 + Campanone.away(w) + Contrappeso.away(w) + Carillonista.away(w) + Orologio.away(w) + Scampanio.away(w) + Silenzio.away(w) + PrimaVoce.away(w)
+	if Trombettiere.hurry(w) or Timpanista.hurry(w) or Fanfara.hurry(w) or Ottonaio.hurry(w) or Carillonista.hurry(w) or Orologio.hurry(w) or Scampanio.hurry(w) or Silenzio.hurry(w) or PrimaVoce.hurry(w):
 		dodge_now = true
 	if flee != Vector2.ZERO:
 		danger = true
@@ -410,9 +430,10 @@ func _combat(w: World, out: InputFrame) -> void:
 			var dd := d if d != 0.0 else 1.0
 			away_x += (p.x - pt.x) / dd
 			away_y += (p.y - pt.y) / dd
+	var brace := Fanfara.brace(w)
 	for pr in w.projectiles:
-		if pr.friendly:
-			continue
+		if pr.friendly or (pr.look == "passo" and pr.vy == 0.0):
+			continue  # I muri della Fanfara: ci pensa Fanfara.away.
 		var dx: float = p.x - pr.x
 		var dy: float = p.y - pr.y
 		var d := MathX.hypot(dx, dy)
@@ -423,7 +444,7 @@ func _combat(w: World, out: InputFrame) -> void:
 		danger = true
 		away_x += -pr.vy
 		away_y += pr.vx
-		if d < 12:
+		if d < 12 and not brace.hold:
 			dodge_now = true
 
 	var mv: Array
@@ -434,6 +455,15 @@ func _combat(w: World, out: InputFrame) -> void:
 	if danger:
 		var m := _len_or_one(away_x, away_y)
 		mv = [away_x / m, away_y / m]
+	elif w.flags.has("nameVoice") and not w.name_voice and w.voices.size() < SimConst.MAX_VOICES and target != null:
+		# Il trentatreesimo nome: fermo finché non canta, se niente lo minaccia.
+		mv = [0.0, 0.0]
+	if w.flags.has("restTrumpet") and not Trophies.rested(w) and p.rest_ticks >= 2 * T.beat_ticks:
+		# Tromba che sa smettere: a metà della pausa conviene finirla.
+		out.attack_held = false
+		out.special_pressed = false
+	if brace.run:
+		out.attack_held = false
 	out.move_x = mv[0]
 	out.move_y = mv[1]
 	# Partitura: appena il Fiato basta e ci sono nemici.
@@ -509,6 +539,14 @@ func _navigate(w: World, out: InputFrame) -> void:
 			tx = f.x
 			ty = f.y
 			interact = MathX.hypot(p.x - f.x, p.y - f.y) < 16
+	# Stanza d'incontro: il libro giusto, o la persona.
+	var mt = w.meeting
+	if tx < 0 and mt != null and not mt.done:
+		var goal: Array = Meeting.BOOKS[mt.right] if mt.who == "archivista" else [mt.x, mt.y]
+		tx = goal[0]
+		ty = goal[1]
+		var what: Variant = Meeting.near(w)
+		interact = what != null and (mt.who != "archivista" or (what is int and what == mt.right))
 	# Altare degli eventi.
 	var al = w.altar
 	if tx < 0 and al != null and not al.used and w.event != null:
@@ -543,6 +581,18 @@ func _navigate(w: World, out: InputFrame) -> void:
 	_track_stuck(w, tx >= 0)
 
 
+## I tre rintocchi della Campanara: fermo, e uno scatto verso la campana quando l'anello arriva.
+func _cross_rings(w: World, out: InputFrame) -> void:
+	var p := w.player
+	for r in w.tolls:
+		var gap: float = MathX.hypot(p.x - r.x, p.y - r.y) - r.r
+		if r.has("trial") and not r.hitPlayer and gap > -2 and gap < 11 and p.dash_cd <= 0 and p.state != "dash":
+			var d := _len_or_one(r.x - p.x, r.y - p.y)
+			out.move_x = (r.x - p.x) / d
+			out.move_y = (r.y - p.y) / d
+			out.dash_pressed = true
+
+
 func input(w: World) -> InputFrame:
 	var out := InputFrame.new()
 	if w.phase == "event" and w.event != null:
@@ -558,6 +608,8 @@ func input(w: World) -> InputFrame:
 	var fighting := not w.cleared or not w.enemies.is_empty() or not w.spawns.is_empty()
 	if fighting:
 		_combat(w, out)
+	elif w.meeting != null and w.meeting.who == "campanara" and not w.meeting.done:
+		_cross_rings(w, out)
 	else:
 		_navigate(w, out)
 	return out

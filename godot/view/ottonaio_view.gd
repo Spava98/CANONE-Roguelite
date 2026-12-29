@@ -10,9 +10,9 @@ const TUNED := Color("#6fd6ff")
 const STEAM := Color("#b4bcd0")
 const CANE := Vector2(34, 50)
 ## Il centro dello stampo, dove finisce il suo cammino.
-const MOULD := Vector2(240, 58)
-const HANDS := 24
-const LIGHT := 48
+const MOULD := Ottonaio.MOULD
+const HANDS := Ottonaio.HANDS
+const LIGHT := Ottonaio.LIGHT
 
 ## Croste lasciate dalle colate e impronte calde: [x, y, x2, y2, r, tick], [x, y, tick].
 static var _crusts := []
@@ -125,7 +125,9 @@ static func _draw_mould(v, c: CanvasItem, w: World, alive: bool) -> void:
 		return
 	var at := Rect2(204, 22, 72, 34)
 	var heat := clampf(t / float(LIGHT), 0, 1) if t < LIGHT + 30 else clampf(1.0 - (t - LIGHT - 30) / 110.0, 0, 1)
-	c.draw_texture_rect_region(tex, at, Rect2(72, 0, 72, 34), Color(1, 1, 1, 1.0 if t >= LIGHT else heat))
+	# La Tromba che sa smettere non resta nello stampo: esce appena l'oggetto compare.
+	if not w.node.get("forged", false) or w.pickups.any(func(pk): return pk.has("secret") and pk.t < 0):
+		c.draw_texture_rect_region(tex, at, Rect2(72, 0, 72, 34), Color(1, 1, 1, 1.0 if t >= LIGHT else heat))
 	if heat > 0:
 		c.draw_texture_rect_region(tex, at, Rect2(0, 0, 72, 34), Color(1, 1, 1, heat))
 		v._glow(c, v._glow_warm, 180, -20, Color(1, 0.8, 0.4, 0.8 * heat))
@@ -326,6 +328,29 @@ static func draw_lights(v, c: CanvasItem, w: World) -> void:
 		v._glow(c, v._glow40, e.x - 20, e.y - 46, Color(1, 0.6, 0.25, 0.3 + 0.08 * sin(w.tick * 0.2)))
 	if e.boss.phase == 3:
 		v._glow(c, v._glow_warm, e.x - 60, e.y - 62, Color(1, 0.6, 0.25, 0.28))
+	if e.boss.spared >= 0:
+		# Risparmiato: la canna sul petto resta accesa, più forte mentre ti guarda.
+		var k := _chest(w, e.boss)
+		v._glow(c, v._glow_warm, v._lx(e) - 60, v._ly(e) - 73, Color(1, 0.85, 0.45, 0.6 * k))
+
+
+static func _chest(w: World, b: BossState) -> float:
+	return 0.5 + 0.5 * clampf(1.0 - (w.tick - b.spared) / float(Trophies.LOOK * 3), 0, 1) + 0.08 * sin(w.tick * 0.15)
+
+
+## Sopra il corpo: la canna accesa sul petto. `foot` sono i piedi.
+static func draw_over(c: CanvasItem, w: World, e: Enemy, x: float, foot: float) -> void:
+	if e.boss.spared < 0 or e.boss.transition > 0:
+		return
+	var k := _chest(w, e.boss)
+	var at := Vector2(x, foot - 28).round()
+	WorldView._ellipse(c, at.x, at.y, 10, 11, Color(1, 0.7, 0.25, 0.22 * k))
+	WorldView._ellipse(c, at.x, at.y, 6, 8, Color(1, 0.8, 0.35, 0.35 * k))
+	for i in 3:
+		# Tre canne d'organo in miniatura, quella in mezzo più alta.
+		var h := 11 if i == 1 else 7
+		c.draw_rect(Rect2(at.x - 4 + i * 3, at.y + 5 - h, 2, h), Color(1, 0.88, 0.5, k))
+		c.draw_rect(Rect2(at.x - 4 + i * 3, at.y + 5 - h, 1, h), Color(1, 1, 0.88, k))
 
 
 # ─── Morte ──────────────────────────────────────────────────────────────
@@ -334,9 +359,7 @@ static func draw_lights(v, c: CanvasItem, w: World) -> void:
 static func draw_death(v, c: CanvasItem, w: World, d: Dictionary) -> bool:
 	if _end.is_empty() or int(_end.t0) != int(d.t0):
 		var from := Vector2(d.x, d.y)
-		# Prima si mette davanti allo stampo, poi sale: così non passa sopra incudine e crogiolo.
-		var turn := Vector2(MOULD.x, maxf(from.y, 112))
-		_end = {"t0": d.t0, "a": from, "b": turn, "walk": clampi(int((from.distance_to(turn) + turn.distance_to(MOULD)) / 1.7), 50, 150)}
+		_end = {"t0": d.t0, "a": from, "b": Ottonaio.last_turn(from.y), "walk": Ottonaio.last_walk(from.x, from.y)}
 		_note = false
 	var t: int = w.tick - int(_end.t0)
 	if t >= HANDS + _end.walk + LIGHT:

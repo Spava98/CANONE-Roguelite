@@ -61,6 +61,9 @@ static func can_throw(w: World) -> bool:
 ## Colpisce chi sta nel raggio; ritorna se ha preso qualcuno.
 static func _strike_at(w: World, src: int, x: float, y: float, r: float, amount: float) -> bool:
 	var hit := false
+	var note := GoldNote.target(w, src)
+	if note != null and HurtBox.dist(note, x, y) <= r + GoldNote.RADIUS:
+		GoldNote.struck(w)
 	for e in w.enemies:
 		if e.dead or e.under:
 			continue
@@ -171,6 +174,11 @@ func tick(w: World, a: Actor) -> void:
 	if ws.t >= (d.placeTotal if ws.act == "place" else d.strikeTotal):
 		ws.act = ""
 		ws.phase = 0
+
+
+func hasten(w: World, a: Actor) -> void:
+	if a.ws.act == "strike":
+		a.ws.t = int(w.weapon.strikeWindup)
 
 
 func move_mult(w: World, a: Actor) -> float:

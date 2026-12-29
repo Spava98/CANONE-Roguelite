@@ -280,9 +280,10 @@ static func _hum(w: World, e: Enemy, b: BossState, A: Dictionary, t: int, damage
 		if absi(k - at) <= int(A.slack):
 			b.verse += 1
 			b.stained = true
+			b.given += 1
 			b.spent = int(A.recall)
 			w.emit({"type": "songNote", "x": e.x, "y": e.y, "n": verse[7]})
-			w.emit({"type": "noteGiven", "x": e.x, "y": e.y, "px": p.x, "py": p.y, "n": verse[7]})
+			w.emit({"type": "noteGiven", "x": e.x, "y": e.y, "px": p.x, "py": p.y, "n": verse[7], "pen": Feats.pen(w, b)})
 			b.missing = {}
 			return [0.0, 0.0, true]
 		return _forget(w, e, b, A)

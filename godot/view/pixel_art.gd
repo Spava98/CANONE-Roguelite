@@ -21,8 +21,16 @@ const ICONS := {
 	"shop": [".#####.", "#.....#", "#.###.#", "#.#...#", "#.###.#", "#...#.#", ".#####."],
 	"offering": ["..###..", "..#....", ".##....", ".......", "###.###", "#.....#", "#######"],
 	"reliquary": ["..###..", ".#.#.#.", "#.###.#", ".#.#.#.", "..###..", "...#...", ".#####."],
+	"meet": ["..###..", "..###..", "..###..", "...#...", ".#####.", "#######", "#######"],
+	"violin": ["...#...", "...#...", "..###..", "..###..", "...#...", ".#####.", ".#####."],
+	"book": ["##...##", "###.###", "#######", "###.###", "###.###", "###.###", ".##.##."],
+	"bell": ["...#...", "..###..", ".#####.", ".#####.", ".#####.", "#######", "...#..."],
 	"fountain": ["...#...", "..###..", "..###..", ".#####.", ".#####.", "#######", ".#####."],
 	"boss": [".#####.", "#######", "##.#.##", "#######", ".#####.", ".#.#.#.", "......."],
+	"elite": ["#.....#", "##...##", ".#####.", ".#.#.#.", ".#####.", "..###..", "..#.#.."],
+	"cursed": ["..###..", ".#####.", ".#.#.#.", ".#####.", "#.###.#", ".#...#.", "#.....#"],
+	"crown": ["#..#..#", "#######", "#######", ".......", "#.###.#", "#######", ".#.#.#."],
+	"hood": ["...#...", "..###..", ".#...#.", "##.#.##", "##...##", "#######", "#######"],
 	"reroll": ["..###..", ".#...#.", "#.....#", "#..#..#", "....###", ".#...#.", "..###.."],
 	"note": [".##", ".#.", ".#.", "##.", "##."],
 	"key": ["..##.", "..#.#", "..##.", ".##..", "#.##.", "#.#.#", ".###.", "..#..", "..###", "..#..", "..##."],
@@ -144,6 +152,21 @@ static func sprite(id: String, tint: Variant = null) -> Texture2D:
 		return drawn
 	var r: Array = index().sprites.get(id, index().sprites.corifea)
 	return _region("sprites", Rect2i(r[0], r[1], r[2], r[3]), tint)
+
+
+static var _shapes := {}
+
+
+## Lo sprite come sagoma piena di un colore solo: chi non si conosce ancora.
+static func silhouette(id: String, color := "#39426a") -> Texture2D:
+	if not _shapes.has(id):
+		var img := sprite(id).get_image()
+		for y in img.get_height():
+			for x in img.get_width():
+				if img.get_pixel(x, y).a > 0:
+					img.set_pixel(x, y, col(color))
+		_shapes[id] = ImageTexture.create_from_image(img)
+	return _shapes[id]
 
 
 static func has_sprite(id: String) -> bool:
@@ -512,7 +535,7 @@ static func npc_frame(id: String, f: int) -> Texture2D:
 	return _region(id, Rect2i(frame * int(n.w), 0, n.w, n.h))
 
 
-## Icona 16x16 di un oggetto (itemIcons.ts): kind relic|partitura, oppure categoria con `cat:<nome>:<timbro>`.
+## Icona 24x24 di un oggetto (itemIcons.ts): kind relic|partitura, oppure categoria con `cat:<nome>:<timbro>`.
 ## Prima l'atlante disegnato in Aseprite (art/aseprite/items.lua → assets/anim/items.png), un disegno per oggetto;
 ## se manca, quello di bake-art.
 static func item(key: String) -> Texture2D:

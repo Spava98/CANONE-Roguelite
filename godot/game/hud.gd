@@ -18,6 +18,10 @@ var paused := false
 var pad := false
 var partitura_key := "Q"
 var interact_key := "E"
+## Scena nel Sagrato (SagratoView): bande nere, 0–1, e resto dell'HUD nascosto.
+const BAR := 30
+var scene := false
+var bars := 0.0
 ## Echi del profilo (HUD del Sagrato).
 var echi := 0
 ## Pannelli di fine run disegnati qui (solo senza menu: l'App mostra il riepilogo).
@@ -180,6 +184,12 @@ func _draw() -> void:
 
 func _draw_hud() -> void:
 	if w.mode == "hub":
+		# La scena di chi torna: solo le bande e la scritta.
+		if scene:
+			_c.draw_rect(Rect2(0, 0, VIEW_W, roundi(BAR * bars)), INK)
+			_c.draw_rect(Rect2(0, VIEW_H - roundi(BAR * bars), VIEW_W, BAR), INK)
+			_draw_banner()
+			return
 		_text(GameData.t("hud.biome.sagrato"), VIEW_W - 8, 4, CREAM, 1, 2)
 		_text("%s %d" % [GameData.t("hud.echi"), echi], 8, 4, "#c4a6ff")
 		# Con chi e con cosa si parte varcando il Portale.
@@ -264,7 +274,10 @@ func _draw_hud() -> void:
 		draw_map(_c, w, mr, 2, 0.35 if under else 1.0)
 		right_y = int(mr.end.y) + 3
 	_text("%s %d" % [GameData.t("hud.kills"), w.kills], VIEW_W - 8, right_y, "#8c95bd", 1, 2)
-	_text("%s %d" % [GameData.t("hud.chords"), w.chords], VIEW_W - 8, right_y + 8, "#ffcf5c", 1, 2)
+	# Contro un boss, finché manca il Solista, si contano gli Accordi di questo scontro: al primo il numero si spegne.
+	var alone := Feats.counting(w)
+	_text("%s %d" % [GameData.t("hud.chords"), w.room_chords if alone else w.chords], VIEW_W - 8, right_y + 8,
+		"#ffcf5c" if not alone else (CREAM if w.room_chords == 0 else "#5a6080"), 1, 2)
 	if w.countdown > 0 and not w.cleared:
 		var secs := ceili(w.countdown / 60.0)
 		_text("%s %d" % [GameData.t("hud.countdown"), secs], VIEW_W / 2, 18, "#ff5a7a" if secs <= 10 else CREAM, 2, 1)
@@ -302,10 +315,18 @@ func _draw_hud() -> void:
 	_c.draw_rect(Rect2(roundi(mx + ph * 34), my + 6, 2, 3), _col("#ffcf5c"))
 	if w.stress:
 		_text("%s %d/%d" % [GameData.t("hud.stress"), w.enemies.size(), w.projectiles.size()], VIEW_W / 2, 30, "#ff5a7a", 1, 1)
+	_draw_banner()
+
+
+func _draw_banner() -> void:
 	if fx.banner_life > 0:
 		var k := fx.banner_life / fx.banner_max
 		var a := minf(1, minf(k * 3, (1 - k) * 8 + 0.1))
-		_text(fx.banner, VIEW_W / 2, 52, Color(fx.banner_color, a), 3, 1)
+		if w.mode == "hub":
+			# Nella banda sotto, col carattere dei dialoghi: quello piccolo non ha gli accenti («è tornato»).
+			PixelArt.big_text(_c, fx.banner, VIEW_W / 2, VIEW_H - BAR + 4, Color(fx.banner_color, a), 2, 1)
+		else:
+			_text(fx.banner, VIEW_W / 2, 52, Color(fx.banner_color, a), 3, 1)
 
 
 # ─── Pannelli ──────────────────────────────────────────────────────────
@@ -397,7 +418,7 @@ func _draw_event_portrait(id: String, r: Rect2) -> void:
 		if w.event.has("biome"):
 			# Frammento di storia: il foglio ritrovato, ingrandito.
 			var sheet := PixelArt.category_icon("partitura")
-			var ss := sheet.get_size() * 4
+			var ss := sheet.get_size() * 3
 			_c.draw_texture_rect(sheet, Rect2((inner.get_center() - ss / 2).round(), ss), false)
 		elif old != null:
 			var sz := old.get_size() * 2
@@ -501,9 +522,12 @@ const MAP_MINI := [9, 7, 3]
 const MAP_FULL := [[19, 15, 4], [13, 11, 4], [11, 9, 4], [9, 7, 4], [9, 7, 3], [7, 5, 2]]
 
 
+const HIDDEN_OFFER := {"kind": "combat", "reward": "none"}
+
+
 ## Disegna la mappa del bioma in `r`: le celle entro `radius` dalla stanza di adesso (−1: tutta la mappa, centrata).
 ## Attuale bianca, visitate grigie, viste solo col bordo. Dietro ogni porta ancora da aprire, la cella con l'icona
-## del tipo offerto; le stanze scartate restano sbarrate da una X rossa, con la loro icona.
+## del tipo offerto, vuota se è un combattimento normale o se la stanza di adesso non è ancora pulita; le stanze scartate restano sbarrate da una X rossa, con la loro icona.
 static func draw_map(c: CanvasItem, w: World, r: Rect2, radius: int, alpha := 1.0) -> void:
 	var m := w.map
 	c.draw_rect(r, Color(INK, 0.55 * alpha))
@@ -562,7 +586,7 @@ static func draw_map(c: CanvasItem, w: World, r: Rect2, radius: int, alpha := 1.
 		else:
 			c.draw_rect(box, Color(0.29, 0.33, 0.53, 0.9 * alpha), false, 1.0)
 		var ic := WorldView.node_icon(n)
-		if n.kind in ["shop", "fountain", "event", "reliquary", "offering", "boss", "miniboss"] and box.size.x >= 7:
+		if ic[0] != "" and box.size.x >= 7:
 			var tex := PixelArt.icon(ic[0], ic[1])
 			var ts := tex.get_size()
 			var at := box.get_center() - (ts - Vector2.ONE) / 2
@@ -571,7 +595,7 @@ static func draw_map(c: CanvasItem, w: World, r: Rect2, radius: int, alpha := 1.
 			continue
 		var left := left_behind(w, n)
 		if left != "":
-			_map_left(c, box, left, n.kind in ["shop", "fountain", "event", "reliquary", "offering", "boss", "miniboss"], alpha)
+			_map_left(c, box, left, ic[0] != "", alpha)
 		for d in n.doors:
 			# Il corridoio nello spazio fra le due celle: grigio se collegate, d'oro verso una stanza da aprire,
 			# spento verso una scartata.
@@ -593,7 +617,9 @@ static func draw_map(c: CanvasItem, w: World, r: Rect2, radius: int, alpha := 1.
 				c.draw_rect(link, col)
 			var off = d.get("offer")
 			if off != null and not d.dead:
-				_map_cell(c, r, _map_box(center, focus, dims, t), WorldView.offer_node(off), false, alpha, off.get("locked", false))
+				# In combattimento le porte di qui non dicono dove portano: la cella resta vuota.
+				var hidden: bool = here and not DoorSigns.known(w)
+				_map_cell(c, r, _map_box(center, focus, dims, t), WorldView.offer_node(HIDDEN_OFFER if hidden else off), false, alpha, not hidden and off.get("locked", false))
 	for key in m.ghosts:
 		var parts: PackedStringArray = String(key).split(",")
 		_map_cell(c, r, _map_box(center, focus, dims, Vector2i(int(parts[0]), int(parts[1]))), WorldView.offer_node({"kind": m.ghosts[key], "reward": "none"}), true, alpha)
@@ -625,6 +651,8 @@ static func left_behind(w: World, n: Dictionary) -> String:
 	var rooms := [n]
 	if int(n.get("secretId", -1)) >= 0:
 		rooms.append(w.map.nodes[int(n.secretId)])
+	if n.has("hiddenId"):
+		rooms.append(w.map.nodes[int(n.hiddenId)])
 	for q in rooms:
 		if int(q.id) == int(w.node.id) or q.get("state") == null:
 			continue
@@ -668,14 +696,11 @@ static func _map_cell(c: CanvasItem, r: Rect2, box: Rect2, n: Dictionary, crosse
 	# Chiusa a chiave: bordo d'oro.
 	c.draw_rect(box, Color(Color("#ffb52e"), alpha) if locked else Color(0.29, 0.33, 0.53, (0.5 if crossed else 0.9) * alpha), false, 1.0)
 	var ic := WorldView.node_icon(n)
-	if n.kind in ["shop", "fountain", "event", "reliquary", "offering", "boss", "miniboss"]:
+	if ic[0] != "":
 		var tex := PixelArt.icon(ic[0], ic[1])
 		var ts := tex.get_size()
 		var at := box.get_center() - (ts - Vector2.ONE) / 2
 		c.draw_texture(tex, Vector2(roundf(at.x), roundf(at.y)), Color(1, 1, 1, (0.45 if crossed else 1.0) * alpha))
-	elif not crossed:
-		var col := Color(ic[1])
-		c.draw_rect(Rect2(box.get_center() - Vector2(1, 1), Vector2(2, 2)), Color(col, alpha))
 	if crossed:
 		var red := Color(0.85, 0.22, 0.26, alpha)
 		c.draw_line(box.position, box.end - Vector2.ONE, red, 1.0)

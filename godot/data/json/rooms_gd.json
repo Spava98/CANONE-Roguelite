@@ -3,6 +3,9 @@
   "NEW_ROOMS": {
     "soglia": {"id": "soglia", "pillars": [[120, 138, 8], [360, 138, 8]], "pools": [[112, 80, 50, 12]], "currents": [], "organs": [[368, 80, "croce", 4, 0]], "silence": [[112, 196, 36, 4, 0]], "chimes": [[368, 196, 8, 2]]},
     "evento": { "id": "evento", "pillars": [[90, 70, 9], [390, 70, 9], [90, 206, 9], [390, 206, 9]], "pools": [], "currents": [], "reward": [240, 158] },"offertorio": {"id": "offertorio", "pillars": [[150, 76, 9], [330, 76, 9], [150, 200, 9], [330, 200, 9]], "pools": [], "currents": []}, "reliquiario": {"id": "reliquiario", "pillars": [[90, 70, 9], [390, 70, 9], [90, 206, 9], [390, 206, 9]], "pools": [], "currents": []},
+    "bottega_chiusa": {"id": "bottega_chiusa", "pillars": [[90, 70, 8], [390, 70, 8]], "pools": [[92, 214, 44, 14], [402, 200, 34, 18]], "currents": [], "reward": [240, 176]},
+    "libro_mancante": {"id": "libro_mancante", "pillars": [[110, 204, 9], [370, 204, 9]], "pools": [], "currents": [], "reward": [240, 206]},
+    "tre_rintocchi": {"id": "tre_rintocchi", "pillars": [[90, 70, 9], [390, 70, 9], [90, 206, 9], [390, 206, 9]], "pools": [], "currents": [], "reward": [240, 180]},
     "boss_organaro": {"id": "boss_organaro", "pillars": [[44, 68, 10], [436, 68, 10], [44, 226, 10], [436, 226, 10]], "pools": [], "currents": []},
     "boss_acquasantiera": {"id": "boss_acquasantiera", "pillars": [[44, 58, 8], [436, 58, 8], [44, 230, 8], [436, 230, 8]], "pools": [[120, 116, 18, 8, 5], [360, 116, 18, 8, 5], [360, 212, 18, 8, 5], [120, 212, 18, 8, 5]], "currents": []},
     "boss_corale": {"id": "boss_corale", "pillars": [[92, 64, 7], [388, 64, 7], [92, 226, 7], [388, 226, 7]], "pools": [], "currents": []},
@@ -10,7 +13,7 @@
     "boss_cantoria": {"id": "boss_cantoria", "pillars": [], "pools": [[112, 158, 72, 60, 8], [368, 158, 72, 60, 8]], "currents": []},
     "boss_ottonaio": {"id": "boss_ottonaio", "pillars": [[172, 88, 8], [308, 88, 9]], "pools": [], "currents": []},
     "boss_trombettiere": {"id": "boss_trombettiere", "pillars": [], "pools": [], "currents": [], "organs": [[132, 96, "mira", 4, 0], [348, 180, "mira", 4, 0]]},
-    "boss_fanfara": {"id": "boss_fanfara", "pillars": [], "pools": [], "currents": [], "organs": [[48, 148, "mira", 4, 0], [432, 148, "mira", 4, 2]]},
+    "boss_fanfara": {"id": "boss_fanfara", "pillars": [], "pools": [], "currents": [], "organs": [[48, 148, "mira", 8, 0], [432, 148, "mira", 8, 4]]},
     "boss_timpanista": {"id": "boss_timpanista", "pillars": [[72, 150, 14], [408, 150, 14]], "pools": [], "currents": []},
     "boss_ventilabro": {"id": "boss_ventilabro", "pillars": [], "pools": [], "currents": [], "organs": [[112, 136, "mira", 4, 0], [368, 136, "mira", 4, 0]]},
     "boss_bibliotecario": {"id": "boss_bibliotecario", "pillars": [], "pools": [], "currents": []},

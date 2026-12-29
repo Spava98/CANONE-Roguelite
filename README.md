@@ -35,7 +35,7 @@ Serve Windows a 64 bit con una scheda grafica e driver aggiornati. Per ora c'è 
 
 I tasti della tastiera si cambiano in **Comandi** (menu principale o pausa): scegli l'azione, premi il tasto nuovo. Ogni azione ha due tasti; un tasto già usato passa all'azione nuova. Esc, Invio, P, Tab e i tasti F restano ai menu e non si assegnano. Il mouse e il gamepad hanno i comandi fissi.
 
-Nelle **Opzioni** trovi lingua (italiano/inglese), volume generale, di musica ed effetti, scossa dello schermo, lampi, colori per il daltonismo, velocità del gioco, telegrafi marcati e ampiezza della mira assistita.
+Nelle **Opzioni** trovi lingua (italiano/inglese), schermo intero (anche con F11 o Alt+Invio), dimensione della finestra, vsync, volume generale, di musica ed effetti, scossa dello schermo, lampi, colori per il daltonismo, velocità del gioco, telegrafi marcati e ampiezza della mira assistita.
 
 ## Salvataggi
 
@@ -44,6 +44,10 @@ Il profilo (sblocchi, Codex, Contrappunto) e la run in corso stanno in `%APPDATA
 La **run in corso** si salva da sola all'ingresso di ogni stanza. Se chiudi il gioco, o scegli *Salva ed esci* dalla pausa, la ritrovi in **Continua la run** nel menu principale: riparte dall'ingresso della stanza in cui eri. Se inizi una run nuova, quella salvata conta come abbandonata (tieni metà degli Echi).
 
 Da **Salvataggio**, nel menu principale, puoi esportare, importare o cancellare il profilo.
+
+## Segnalare un problema
+
+**Segnala un problema**, nel menu principale e in pausa, copia negli appunti versione, computer, seme della run e ultimi errori: incollali nel messaggio e racconta cosa è successo. Il gioco non manda niente da solo.
 
 ## Problemi comuni
 
@@ -54,7 +58,7 @@ Da **Salvataggio**, nel menu principale, puoi esportare, importare o cancellare 
 
 Il gioco è in `godot/` e usa Godot 4.6.2. Importa `godot/project.godot` nell'editor e premi F5. Test, argomenti per le verifiche e arte sono spiegati in [godot/README.md](godot/README.md).
 
-Per creare la build di Windows: *Progetto → Esporta → Windows* (servono i template di esportazione). I file finiscono in `godot/build/windows/`, che Git ignora.
+Per creare la build di Windows: *Progetto → Esporta → Windows* (servono i template di esportazione). I file finiscono in `godot/build/windows/`, che Git ignora. Il numero di versione sta in `meta/run_save.gd`, `project.godot` ed `export_presets.cfg`; le istruzioni per chi prova la beta in `docs/beta/LEGGIMI.txt`; l'icona si rigenera con `uv run art/icon.py`.
 
 ## Versione browser (TypeScript)
 

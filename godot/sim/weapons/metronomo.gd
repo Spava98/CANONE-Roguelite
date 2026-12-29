@@ -9,6 +9,9 @@ func _ray_hits(w: World, a: Actor, range_: float, amount: float, knock: float, h
 	var hits := 0
 	var dx := a.ws.dx
 	var dy := a.ws.dy
+	var note := GoldNote.target(w, a.src)
+	if note != null and HurtBox.on_ray(note, a.x, a.y - 3, dx, dy, range_, 4):
+		GoldNote.struck(w)
 	for e in w.enemies:
 		if e.dead or e.under:
 			continue
@@ -50,7 +53,11 @@ func start(w: World, a: Actor, s: Dictionary) -> void:
 		w.emit({"type": "beam", "x": a.x, "y": a.y, "voice": a.src, "on": false})
 	elif s.kind == "battuta":
 		var r: float = d.battutaRadius * w.stats.weaponRange
+		var rested := Trophies.take_rest(w, a)
 		w.emit({"type": "battuta", "x": a.x, "y": a.y, "r": r, "voice": a.src})
+		var note := GoldNote.target(w, a.src)
+		if note != null and HurtBox.dist(note, a.x, a.y) <= r + GoldNote.RADIUS:
+			GoldNote.struck(w)
 		for e in w.enemies:
 			if e.dead or e.under:
 				continue
@@ -59,7 +66,7 @@ func start(w: World, a: Actor, s: Dictionary) -> void:
 			var dd := MathX.hypot(dx, dy)
 			if HurtBox.dist(e, a.x, a.y) > r + e.def.radius:
 				continue
-			Combat.hit_enemy(w, e, {"amount": d.battutaDamage, "src": a.src, "dx": dx / dd if dd > 0.5 else 0.0, "dy": dy / dd if dd > 0.5 else 0.0, "knock": 260.0, "hitstop": 3, "heavy": true, "combo": 2, "kind": "weapon", "depth": 0})
+			Combat.hit_enemy(w, e, {"amount": d.battutaDamage, "src": a.src, "dx": dx / dd if dd > 0.5 else 0.0, "dy": dy / dd if dd > 0.5 else 0.0, "knock": 260.0, "hitstop": 3, "heavy": true, "combo": 2, "kind": "weapon", "depth": 0, "mult": rested})
 			if not e.def.poise and e.boss == null:
 				e.state = "recover"
 				e.t = 0

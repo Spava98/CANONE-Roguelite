@@ -3,13 +3,21 @@ class_name Unlocks
 ## Cosa comporta un insieme di sblocchi per una run sta in sim/run/meta_config.gd (MetaConfig).
 
 
+## I personaggi non si comprano e non arrivano da soli: si trovano giocando (sim/feats.gd). Vero solo per il confronto con TS.
+static var ts_rules := false
+
+
+static func _ladder() -> Array:
+	return _u().DEBUT_LADDER if ts_rules else GameData._module("secrets_gd").DEBUT_LADDER
+
+
 static func _u() -> Dictionary:
 	return GameData._module("unlocks")
 
 
 ## Si può comprare: non posseduto, prerequisiti presenti.
 static func available(p: Dictionary, u: Dictionary) -> bool:
-	if p.unlocks.has(u.id):
+	if p.unlocks.has(u.id) or (u.kind == "character" and not ts_rules):
 		return false
 	for r in u.get("requires", []):
 		if not p.unlocks.has(r):
@@ -42,15 +50,16 @@ static func buy_unlock(p: Dictionary, id: String) -> Variant:
 
 ## Gradino della scala dei debutti dopo una run: {profile, unlocked} (unlocked "" dopo la decima run).
 static func grant_debut(p: Dictionary) -> Dictionary:
-	var ladder: Array = _u().DEBUT_LADDER
+	var ladder := _ladder()
 	if p.debut >= ladder.size():
 		return {"profile": p, "unlocked": ""}
 	# Il primo gradino non ancora posseduto (qualcuno può essere già stato comprato all'Organo).
-	for i in range(p.debut, ladder.size()):
+	# Si riparte dall'inizio: chi aveva cominciato la scala vecchia, coi personaggi, non ne perde nessuno.
+	for i in ladder.size():
 		var id: String = ladder[i]
 		if not p.unlocks.has(id):
 			var q := p.duplicate(true)
-			q.debut = i + 1
+			q.debut = maxi(int(p.debut), i) + 1
 			q.unlocks.append(id)
 			return {"profile": q, "unlocked": id}
 	# Tutta la scala già posseduta: si chiude con lo sblocco disponibile meno caro, se c'è.
